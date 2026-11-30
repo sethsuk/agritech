@@ -52,7 +52,7 @@ async function run() {
   const sub = (cmd: string) => execSync(cmd, { stdio: "inherit", env: { ...process.env, ENV_FILE } });
   console.log("\n▶ Migrations + task definitions");
   sub("npx tsx scripts/migrate.ts");
-  console.log("\n▶ Trees (1035, placeholder GPS/variety/planted date)");
+  console.log("\n▶ Trees (578 from data/trees_zone_a.csv; placeholder GPS, placeholder planted date where blank)");
   sub("npx tsx supabase/seed/02_trees.ts");
   console.log("\n▶ Photo storage bucket");
   sub("npx tsx scripts/setup-storage.ts");

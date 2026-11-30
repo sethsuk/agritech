@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useT } from "@/lib/i18n/LanguageContext";
-import { KNOWN_VARIETIES, varietyName } from "@/lib/i18n/varieties";
+import { KNOWN_VARIETIES, UNSPECIFIED_VARIETY, varietyName } from "@/lib/i18n/varieties";
 import { readGps, type GpsFix } from "@/lib/geo";
 import { DateInputDMY, type DateInputState } from "@/components/DateInputDMY";
 import { FormField } from "@/components/FormField";
@@ -17,7 +17,7 @@ import { FormField } from "@/components/FormField";
 export interface VarietyValue { choice: string; custom: string }
 
 export function varietyFromStored(stored: string): VarietyValue {
-  const known = KNOWN_VARIETIES.includes(stored);
+  const known = KNOWN_VARIETIES.includes(stored) || stored === UNSPECIFIED_VARIETY;
   return { choice: known ? stored : "other", custom: known ? "" : stored };
 }
 export const varietyOf = (v: VarietyValue) => (v.choice === "other" ? v.custom.trim() : v.choice);
@@ -35,6 +35,8 @@ export function VarietyField({ value, onChange }: { value: VarietyValue; onChang
         {/* The stored value stays the canonical romanized name; only the label is translated. */}
         {KNOWN_VARIETIES.map((v) => <option key={v} value={v}>{varietyName(v, lang)}</option>)}
         <option value="other">{tr("otherOption")}</option>
+        {/* Last, so a new tree never defaults to it; shown for trees the survey left blank. */}
+        <option value={UNSPECIFIED_VARIETY}>{varietyName(UNSPECIFIED_VARIETY, lang)}</option>
       </select>
       {value.choice === "other" && (
         <input

@@ -6,6 +6,7 @@
  */
 import { useQuery, keepPreviousData } from "@tanstack/react-query";
 import { api } from "./api";
+import type { Side } from "@/lib/treeId";
 import type {
   AlertCategory, AlertStatus, AlertTier, DbAlert, DbTaskDefinition, DbTree, SetState,
   TreeSummary, ValidationStatus, WorkerLanguage, WorkerTrustTier, EffectiveTaskLog,
@@ -56,7 +57,7 @@ export interface Overview {
   generatedAt: string;
   staleDays: number;
   bounds: { today: string; week: string; month: string; year: string };
-  zones: { zone: string; side: "L" | "R"; trees: number }[];
+  zones: { zone: string; side: Side; trees: number }[];
   logCounts: ({ zone: string; side: string } & RangeCounts)[];
   fruit: ({ zone: string; side: string; grade: string } & RangeCounts)[];
   alerts: {

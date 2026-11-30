@@ -1,12 +1,15 @@
-// Tree ID convention: [zone letter][side L|R][row]-[column], e.g. "AL13-7".
+// Tree ID convention: [zone letter][side L|R|N][row]-[column], e.g. "AL13-7".
+// Side N is the newer, younger section of zone A ("AN"), alongside left/right.
 // Format is validated (any zone letter, any row/column number) — uniqueness against
 // existing trees is the real guard, so the farm can add new zones/rows without a code change.
 
-const TREE_ID_PATTERN = /^([A-Z])(L|R)(\d{1,2})-(\d{1,2})$/;
+export type Side = "L" | "R" | "N";
+
+const TREE_ID_PATTERN = /^([A-Z])(L|R|N)(\d{1,2})-(\d{1,2})$/;
 
 export interface ParsedTreeId {
   zone: string;
-  side: "L" | "R";
+  side: Side;
   rowNum: number;
   position: number;
 }
@@ -17,7 +20,7 @@ export function parseTreeId(treeId: string): ParsedTreeId | null {
   const [, zone, side, row, col] = match;
   return {
     zone,
-    side: side as "L" | "R",
+    side: side as Side,
     rowNum: parseInt(row, 10),
     position: parseInt(col, 10),
   };
@@ -34,13 +37,13 @@ export function qrCodeForTreeId(treeId: string): string {
 // --- Zone keys: a zone letter + side, e.g. "AL". The one parser for zone filters, so
 // a new zone (B, C…) shows up everywhere as soon as its first tree exists. ---
 
-const ZONE_KEY_PATTERN = /^([A-Z])(L|R)$/;
+const ZONE_KEY_PATTERN = /^([A-Z])(L|R|N)$/;
 
 export function zoneKey(zone: string, side: string): string {
   return `${zone}${side}`;
 }
 
-export function parseZoneKey(key: string | null | undefined): { zone: string; side: "L" | "R" } | null {
+export function parseZoneKey(key: string | null | undefined): { zone: string; side: Side } | null {
   const m = key ? ZONE_KEY_PATTERN.exec(key) : null;
-  return m ? { zone: m[1], side: m[2] as "L" | "R" } : null;
+  return m ? { zone: m[1], side: m[2] as Side } : null;
 }
