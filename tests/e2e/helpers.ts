@@ -27,13 +27,17 @@ export function th(key: DictKey, vars?: Record<string, string | number>): string
 }
 
 /**
- * Pin the UI to Thai (the default) before signing in. Without this, a worker's first
- * sign-in switches the UI to the language their manager set (Burmese for the seeded
- * workers) — correct behaviour, but it would break the Thai text lookups in tests.
+ * Pin the UI to Thai (the default) before signing in. Without this, signing in switches
+ * the UI to the language the worker's manager set (Burmese for the seeded workers) —
+ * correct behaviour, but it would break the Thai text lookups in tests. Recorded as a
+ * pick made on the login screen (lang_picked), which the sign-in honours.
  */
 export async function pinThai(page: Page) {
   await page.addInitScript(() => {
-    try { if (!localStorage.getItem("app_lang")) localStorage.setItem("app_lang", "th"); } catch {}
+    try {
+      if (!localStorage.getItem("app_lang")) localStorage.setItem("app_lang", "th");
+      if (!localStorage.getItem("app_user")) sessionStorage.setItem("lang_picked", "th");
+    } catch {}
   });
 }
 
@@ -84,8 +88,9 @@ export async function workerId(username: string): Promise<string> {
 export async function openTask(page: Page, treeId: string, taskDefId: string) {
   await page.goto(`/tree/${treeId}`);
   await page.evaluate(([id]) => {
-    sessionStorage.setItem("qr_value", `QR_${id}_v1`);
-    sessionStorage.setItem("qr_scanned_at", new Date(Date.now() - 60_000).toISOString());
+    sessionStorage.setItem("scan", JSON.stringify({
+      treeId: id, qrValue: `QR_${id}_v1`, scannedAt: new Date(Date.now() - 60_000).toISOString(),
+    }));
   }, [treeId]);
   await page.goto(`/tree/${treeId}/task/${taskDefId}`);
   await page.getByRole("button", { name: th("submitButton") }).waitFor();

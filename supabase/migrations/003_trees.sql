@@ -15,7 +15,7 @@ CREATE TABLE public.trees (
   retired_date DATE,
 
   -- No cached derived_* columns: last log, open alerts and open sets are computed live
-  -- by the tree_status view (013_views.sql). Cached copies had no reliable writer.
+  -- by the tree_summary view (016_rollups.sql). Cached copies had no reliable writer.
 
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()

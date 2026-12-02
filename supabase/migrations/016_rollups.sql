@@ -138,17 +138,21 @@ $$;
 
 -- worker_stats — totals from daily_log_counts (one row per worker-day-type-status, not
 -- one per log); last log via a top-1 index lookup. "Recent" = the last 90 Bangkok days.
+-- A record the worker voided while it was flagged still counts (total and flagged):
+-- voiding removes it from the rollups, and must not be a way to clean one's own record.
 CREATE OR REPLACE VIEW public.worker_stats WITH (security_invoker = true) AS
 SELECT
   w.worker_id,
-  COALESCE(SUM(d.n), 0)::int                                                    AS logs_total,
-  COALESCE(SUM(d.n) FILTER (WHERE d.validation_status = 'flagged'), 0)::int     AS logs_flagged,
+  (COALESCE(SUM(d.n), 0) + vf.n_all)::int                                       AS logs_total,
+  (COALESCE(SUM(d.n) FILTER (WHERE d.validation_status = 'flagged'), 0) + vf.n_all)::int
+                                                                                AS logs_flagged,
   COALESCE(SUM(d.completion_seconds_sum) / NULLIF(SUM(d.completion_samples), 0), 0)::float8
                                                                                 AS avg_completion_seconds,
-  COALESCE(SUM(d.n) FILTER (WHERE d.day >= (NOW() AT TIME ZONE 'Asia/Bangkok')::date - 90), 0)::int
+  (COALESCE(SUM(d.n) FILTER (WHERE d.day >= (NOW() AT TIME ZONE 'Asia/Bangkok')::date - 90), 0) + vf.n_recent)::int
                                                                                 AS recent_logs_total,
-  COALESCE(SUM(d.n) FILTER (WHERE d.day >= (NOW() AT TIME ZONE 'Asia/Bangkok')::date - 90
-                              AND d.validation_status = 'flagged'), 0)::int     AS recent_logs_flagged,
+  (COALESCE(SUM(d.n) FILTER (WHERE d.day >= (NOW() AT TIME ZONE 'Asia/Bangkok')::date - 90
+                              AND d.validation_status = 'flagged'), 0) + vf.n_recent)::int
+                                                                                AS recent_logs_flagged,
   COALESCE(SUM(d.completion_seconds_sum) FILTER (WHERE d.day >= (NOW() AT TIME ZONE 'Asia/Bangkok')::date - 90)
            / NULLIF(SUM(d.completion_samples) FILTER (WHERE d.day >= (NOW() AT TIME ZONE 'Asia/Bangkok')::date - 90), 0), 0)::float8
                                                                                 AS recent_avg_completion_seconds,
@@ -161,7 +165,23 @@ LEFT JOIN LATERAL (
     AND NOT EXISTS (SELECT 1 FROM public.task_logs v WHERE v.correction_of_log_id = r.log_id AND v.correction_type = 'void')
   ORDER BY r.submitted_at DESC LIMIT 1
 ) l ON TRUE
-GROUP BY w.worker_id, l.last_log_at;
+-- Voided records that were flagged when voided (their latest non-void version). Void rows
+-- carry the record's worker_id, so this is an index lookup on (worker_id, …); voids are rare.
+LEFT JOIN LATERAL (
+  SELECT
+    COUNT(*)::int AS n_all,
+    COUNT(*) FILTER (WHERE (r.submitted_at AT TIME ZONE 'Asia/Bangkok')::date
+                           >= (NOW() AT TIME ZONE 'Asia/Bangkok')::date - 90)::int AS n_recent
+  FROM public.task_logs v
+  JOIN public.task_logs r ON r.log_id = v.correction_of_log_id
+  CROSS JOIN LATERAL (
+    SELECT c.validation_status FROM public.task_logs c
+    WHERE c.log_id = r.log_id OR (c.correction_of_log_id = r.log_id AND c.correction_type = 'correction')
+    ORDER BY c.submitted_at DESC LIMIT 1
+  ) last
+  WHERE v.worker_id = w.worker_id AND v.correction_type = 'void' AND last.validation_status = 'flagged'
+) vf ON TRUE
+GROUP BY w.worker_id, l.last_log_at, vf.n_all, vf.n_recent;
 
 -- tree_summary — last log per tree as a top-1 index lookup (was a GROUP BY over all logs).
 CREATE OR REPLACE VIEW public.tree_summary WITH (security_invoker = true) AS

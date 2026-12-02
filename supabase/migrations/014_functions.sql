@@ -321,12 +321,21 @@ $$;
 -- a new submission on the same tree serialize: sync_set then always sees the other's
 -- committed rows (otherwise a void and a set-emptying harvest could leave a set closed
 -- with fruit remaining).
-CREATE OR REPLACE FUNCTION public.lock_log_root(p_log_id UUID, p_worker UUID)
+--
+-- Who may amend: a worker only their OWN record, and only on the Bangkok day it was
+-- logged (correction_window_closed after that); staff (p_staff) any record, any time.
+-- The earlier (p_log_id, p_worker) signatures are dropped so a re-run leaves no overload.
+DROP FUNCTION IF EXISTS public.lock_log_root(UUID, UUID);
+DROP FUNCTION IF EXISTS public.correct_task_log(UUID, UUID, JSONB, validation_status, TEXT[], TEXT);
+DROP FUNCTION IF EXISTS public.void_task_log(UUID, UUID, TEXT);
+
+CREATE OR REPLACE FUNCTION public.lock_log_root(p_log_id UUID, p_actor UUID, p_staff BOOLEAN)
 RETURNS JSONB LANGUAGE plpgsql AS $$
 DECLARE
-  v_root_id UUID;
-  v_tree    TEXT;
-  v_owner   UUID;
+  v_root_id   UUID;
+  v_tree      TEXT;
+  v_owner     UUID;
+  v_submitted TIMESTAMPTZ;
 BEGIN
   SELECT COALESCE(correction_of_log_id, log_id), tree_id INTO v_root_id, v_tree
   FROM public.task_logs WHERE log_id = p_log_id;
@@ -335,9 +344,15 @@ BEGIN
   END IF;
 
   PERFORM 1 FROM public.trees WHERE tree_id = v_tree FOR UPDATE;
-  SELECT worker_id INTO v_owner FROM public.task_logs WHERE log_id = v_root_id FOR UPDATE;
-  IF v_owner <> p_worker THEN
-    RETURN jsonb_build_object('error', 'forbidden');
+  SELECT worker_id, submitted_at INTO v_owner, v_submitted
+  FROM public.task_logs WHERE log_id = v_root_id FOR UPDATE;
+  IF NOT p_staff THEN
+    IF v_owner <> p_actor THEN
+      RETURN jsonb_build_object('error', 'forbidden');
+    END IF;
+    IF (v_submitted AT TIME ZONE 'Asia/Bangkok')::date <> (NOW() AT TIME ZONE 'Asia/Bangkok')::date THEN
+      RETURN jsonb_build_object('error', 'correction_window_closed');
+    END IF;
   END IF;
   IF EXISTS (SELECT 1 FROM public.task_logs
              WHERE correction_of_log_id = v_root_id AND correction_type = 'void') THEN
@@ -366,12 +381,12 @@ $$;
 -- cannot be changed: that would silently move fruit between sets. Void and re-log.
 --
 -- p_flags carries the presence/timing flags of the original visit plus recomputed
--- value-range flags (from TypeScript); domain flags are owned here. p_status is ignored —
--- the status follows the final flags.
+-- value-range flags (from TypeScript); domain flags are owned here. The status follows
+-- the final flags. The correction row stays the record's worker's (worker_id) and names
+-- who made it (amended_by): the worker themself, or a manager (p_staff).
 -- ---------------------------------------------------------------------------------
 CREATE OR REPLACE FUNCTION public.correct_task_log(
-  p_log_id UUID, p_worker UUID, p_form JSONB,
-  p_status validation_status, p_flags TEXT[], p_reason TEXT
+  p_log_id UUID, p_actor UUID, p_staff BOOLEAN, p_form JSONB, p_flags TEXT[], p_reason TEXT
 ) RETURNS JSONB LANGUAGE plpgsql AS $$
 DECLARE
   v_guard     JSONB;
@@ -385,7 +400,7 @@ DECLARE
   v_total     INTEGER;
   v_exceeds   BOOLEAN := FALSE;
 BEGIN
-  v_guard := public.lock_log_root(p_log_id, p_worker);
+  v_guard := public.lock_log_root(p_log_id, p_actor, p_staff);
   IF v_guard ? 'error' THEN
     RETURN v_guard;
   END IF;
@@ -428,14 +443,14 @@ BEGIN
     submitted_at, form_opened_at, qr_scanned_at, qr_value, gps_lat, gps_long, gps_delta_meters,
     form_data, photo_required, photo_requirement_reason, photo_url,
     validation_status, validation_flags,
-    correction_of_log_id, correction_type, correction_reason
+    correction_of_log_id, correction_type, correction_reason, amended_by
   ) VALUES (
-    v_root.tree_id, v_root.task_def_id, v_root.task_type, v_root.assignment_id, p_worker, v_root.set_id,
+    v_root.tree_id, v_root.task_def_id, v_root.task_type, v_root.assignment_id, v_root.worker_id, v_root.set_id,
     -- clock_timestamp(), not NOW(): two amendments in one transaction must still order.
     clock_timestamp(), clock_timestamp(), v_root.qr_scanned_at, v_root.qr_value, v_root.gps_lat, v_root.gps_long, v_root.gps_delta_meters,
     p_form, FALSE, 'none', v_root.photo_url,
     CASE WHEN cardinality(v_flags) > 0 THEN 'flagged' ELSE 'passed' END::validation_status, v_flags,
-    v_root.log_id, 'correction', p_reason
+    v_root.log_id, 'correction', p_reason, p_actor
   )
   RETURNING log_id INTO v_new;
   PERFORM public.rollup_apply(v_root.log_id, 1); -- …and add the corrected one
@@ -456,11 +471,12 @@ $$;
 
 -- ---------------------------------------------------------------------------------
 -- void_task_log — append a void row. A bloom can't be voided once its set has fruit
--- checks or harvests (those would be orphaned). Open farm-health/compliance alerts the
--- log raised are dismissed with it; fraud alerts are deliberately kept, or voiding
--- would be a way to erase evidence.
+-- checks or harvests (those would be orphaned). Open tier-2/3 farm-health/compliance
+-- alerts the log raised are dismissed with it. Fraud alerts and every tier-1 (urgent)
+-- alert are deliberately kept open — otherwise voiding would be a way to erase evidence,
+-- e.g. a severe-pest report retracted seconds after it was raised.
 -- ---------------------------------------------------------------------------------
-CREATE OR REPLACE FUNCTION public.void_task_log(p_log_id UUID, p_worker UUID, p_reason TEXT)
+CREATE OR REPLACE FUNCTION public.void_task_log(p_log_id UUID, p_actor UUID, p_staff BOOLEAN, p_reason TEXT)
 RETURNS JSONB LANGUAGE plpgsql AS $$
 DECLARE
   v_guard JSONB;
@@ -468,7 +484,7 @@ DECLARE
   v_new   UUID;
   v_set   UUID;
 BEGIN
-  v_guard := public.lock_log_root(p_log_id, p_worker);
+  v_guard := public.lock_log_root(p_log_id, p_actor, p_staff);
   IF v_guard ? 'error' THEN
     RETURN v_guard;
   END IF;
@@ -487,13 +503,13 @@ BEGIN
     submitted_at, form_opened_at, qr_scanned_at, qr_value,
     form_data, photo_required, photo_requirement_reason,
     validation_status, validation_flags,
-    correction_of_log_id, correction_type, correction_reason
+    correction_of_log_id, correction_type, correction_reason, amended_by
   ) VALUES (
-    v_root.tree_id, v_root.task_def_id, v_root.task_type, v_root.assignment_id, p_worker, v_root.set_id,
+    v_root.tree_id, v_root.task_def_id, v_root.task_type, v_root.assignment_id, v_root.worker_id, v_root.set_id,
     clock_timestamp(), clock_timestamp(), v_root.qr_scanned_at, v_root.qr_value,
     '{}'::jsonb, FALSE, 'none',
     'passed', '{}',
-    v_root.log_id, 'void', p_reason
+    v_root.log_id, 'void', p_reason, p_actor
   )
   RETURNING log_id INTO v_new;
 
@@ -504,7 +520,8 @@ BEGIN
       resolution_notes = p_reason
   WHERE triggered_by_log_id = v_root.log_id
     AND status IN ('open', 'reviewed')
-    AND category IN ('farm_health', 'compliance');
+    AND category IN ('farm_health', 'compliance')
+    AND tier <> 'tier_1';
 
   IF v_set IS NOT NULL THEN
     PERFORM public.sync_set(v_set);
@@ -665,9 +682,9 @@ $$;
 -- EXECUTE on new public functions to anon/authenticated by default; revoke it so they
 -- can't be called directly through PostgREST with a user's JWT.
 REVOKE EXECUTE ON FUNCTION public.submit_task_log(JSONB) FROM PUBLIC, anon, authenticated;
-REVOKE EXECUTE ON FUNCTION public.correct_task_log(UUID, UUID, JSONB, validation_status, TEXT[], TEXT) FROM PUBLIC, anon, authenticated;
-REVOKE EXECUTE ON FUNCTION public.void_task_log(UUID, UUID, TEXT) FROM PUBLIC, anon, authenticated;
-REVOKE EXECUTE ON FUNCTION public.lock_log_root(UUID, UUID) FROM PUBLIC, anon, authenticated;
+REVOKE EXECUTE ON FUNCTION public.correct_task_log(UUID, UUID, BOOLEAN, JSONB, TEXT[], TEXT) FROM PUBLIC, anon, authenticated;
+REVOKE EXECUTE ON FUNCTION public.void_task_log(UUID, UUID, BOOLEAN, TEXT) FROM PUBLIC, anon, authenticated;
+REVOKE EXECUTE ON FUNCTION public.lock_log_root(UUID, UUID, BOOLEAN) FROM PUBLIC, anon, authenticated;
 REVOKE EXECUTE ON FUNCTION public.sync_set(UUID) FROM PUBLIC, anon, authenticated;
 REVOKE EXECUTE ON FUNCTION public.dashboard_snapshot(INTEGER) FROM PUBLIC, anon, authenticated;
 REVOKE EXECUTE ON FUNCTION public.set_available_at(UUID, TIMESTAMPTZ, UUID) FROM PUBLIC, anon, authenticated;

@@ -5,8 +5,8 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { replaceQuery } from "@/lib/client/replaceQuery";
 import { useT } from "@/lib/i18n/LanguageContext";
-import { flagLabel, sortTaskDefs, taskLabel, validationStatusLabel } from "@/lib/i18n/labels";
-import { taskDisplayName } from "@/lib/i18n/t";
+import { flagLabel, formValueLabel, sortTaskDefs, taskLabel, validationStatusLabel } from "@/lib/i18n/labels";
+import { t, taskDisplayName, type Lang } from "@/lib/i18n/t";
 import { useLogGrades, useLogs, useOverview, useTaskDefs, useWorkers, type LogFilters } from "@/lib/client/queries";
 import { formatDateTime, RANGE_KEYS, type RangeKey } from "@/lib/time";
 import { parseZoneKey, zoneKey } from "@/lib/treeId";
@@ -139,6 +139,9 @@ function Logs() {
                 <p className="truncate text-xs text-muted">
                   {formatDateTime(log.submitted_at, lang)} · {log.worker_name ?? "—"} · {zoneKey(log.zone, log.side)}
                 </p>
+                {valueSummary(log.task_def_id, log.form_data, taskDefs.data, lang) && (
+                  <p className="truncate text-xs text-body">{valueSummary(log.task_def_id, log.form_data, taskDefs.data, lang)}</p>
+                )}
               </div>
               <span className={`flex-shrink-0 rounded-full px-2 py-0.5 text-xs font-semibold ${validationBadgeClass(log.validation_status)}`}>
                 {log.validation_status === "flagged" && log.validation_flags[0]
@@ -191,4 +194,17 @@ function Select({
       </select>
     </div>
   );
+}
+
+/** The record's values on one line ("Amount (kg): 5 · Type: NPK 16-16-16"), set pickers skipped. */
+function valueSummary(
+  taskDefId: string, formData: Record<string, unknown> | null | undefined,
+  defs: import("@/types/database").DbTaskDefinition[] | undefined, lang: Lang,
+): string {
+  const def = defs?.find((d) => d.task_def_id === taskDefId);
+  if (!def || !formData) return "";
+  return def.fields
+    .filter((f) => f.type !== "set_picker" && formData[f.field_id] !== undefined)
+    .map((f) => `${t(f.label, lang)}: ${formValueLabel(f, formData[f.field_id], lang)}`)
+    .join(" · ");
 }

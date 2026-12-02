@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useCallback, useEffect } from "react";
+import { useState, useCallback, useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { toast } from "sonner";
@@ -8,9 +8,12 @@ import { QrScanner } from "@/components/worker/QrScanner";
 import { WorkerHeader } from "@/components/worker/WorkerHeader";
 import { useT } from "@/lib/i18n/LanguageContext";
 import { errorMessage } from "@/lib/i18n/labels";
+import { RECENT_TREES_KEY, setScan } from "@/lib/client/scanContext";
 
-const RECENT_KEY = "recent_trees";
+const RECENT_KEY = RECENT_TREES_KEY;
 const RECENT_MAX = 5;
+/** The camera decodes ~10 frames a second: ignore a code that just failed for this long. */
+const FAILED_COOLDOWN_MS = 3000;
 
 function readRecent(): string[] {
   try { return JSON.parse(localStorage.getItem(RECENT_KEY) ?? "[]").slice(0, RECENT_MAX); } catch { return []; }
@@ -27,38 +30,46 @@ export default function ScanPage() {
   const { lang, tr } = useT();
   const [manualId, setManualId] = useState("");
   const [checking, setChecking] = useState(false);
-  const [scanned, setScanned] = useState(false);
   const [recent, setRecent] = useState<string[]>([]);
   useEffect(() => setRecent(readRecent()), []);
+  // Refs, not state: the camera fires several decodes before a re-render, and each must
+  // see that a lookup is already running (or already succeeded).
+  const busy = useRef(false);
+  const lastFailed = useRef<{ value: string; at: number } | null>(null);
 
   const navigateToTree = useCallback(
     async (qrValue: string, scannedAt: string) => {
-      if (checking || scanned) return;
+      if (busy.current) return;
+      const failed = lastFailed.current;
+      if (failed && failed.value === qrValue && Date.now() - failed.at < FAILED_COOLDOWN_MS) return;
+      busy.current = true;
       setChecking(true);
+      const fail = (message: string) => {
+        lastFailed.current = { value: qrValue, at: Date.now() };
+        toast.error(message);
+        busy.current = false;
+        setChecking(false);
+      };
 
       try {
         const res = await fetch(`/api/trees/${encodeURIComponent(qrValue)}`);
         if (!res.ok) {
           const body = await res.json().catch(() => null);
-          toast.error(res.status === 404 ? tr("scanNotFound") : errorMessage(body, lang));
-          setChecking(false);
+          fail(res.status === 404 ? tr("scanNotFound") : errorMessage(body, lang));
           return;
         }
         const { tree } = await res.json();
-        setScanned(true);
         rememberTree(tree.tree_id);
-        sessionStorage.setItem("qr_scanned_at", scannedAt);
         // A real QR payload is stored as scanned; anything else matched by tree ID was typed,
         // so store the canonical ID ("al1-1" → "AL1-1") — presence.ts then flags it as a
         // manual entry instead of a tier-1 QR mismatch.
-        sessionStorage.setItem("qr_value", qrValue === tree.qr_code ? qrValue : tree.tree_id);
-        router.push(`/tree/${tree.tree_id}`);
+        setScan({ treeId: tree.tree_id, qrValue: qrValue === tree.qr_code ? qrValue : tree.tree_id, scannedAt });
+        router.push(`/tree/${tree.tree_id}`); // busy stays set: we're leaving this page
       } catch {
-        toast.error(tr("err_network"));
-        setChecking(false);
+        fail(tr("err_network"));
       }
     },
-    [router, checking, scanned, lang], // eslint-disable-line react-hooks/exhaustive-deps
+    [router, lang], // eslint-disable-line react-hooks/exhaustive-deps
   );
 
   const handleQrDecode = useCallback(
@@ -142,7 +153,7 @@ export default function ScanPage() {
                 <Link
                   key={id}
                   href={`/tree/${id}`}
-                  onClick={() => { sessionStorage.setItem("qr_scanned_at", new Date().toISOString()); sessionStorage.setItem("qr_value", id); }}
+                  onClick={() => setScan({ treeId: id, qrValue: id, scannedAt: new Date().toISOString() })}
                   className="inline-flex min-h-15 items-center rounded-lg border border-line bg-surface px-4 font-mono text-lg font-semibold text-ink active:bg-surface-alt"
                 >
                   {id}

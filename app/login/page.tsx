@@ -5,8 +5,8 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
 import { createClient } from "@/lib/supabase/client";
 import { clearDrafts } from "@/lib/client/useSignOut";
-import { useLang, useT } from "@/lib/i18n/LanguageContext";
-import { hasStoredLang } from "@/lib/i18n/LanguageContext";
+import { clearScan } from "@/lib/client/scanContext";
+import { forgetUser, rememberUser, storedLangFor, takePreLoginPick, useLang, useT } from "@/lib/i18n/LanguageContext";
 import { toAuthPassword } from "@/lib/auth/pin";
 import { LanguageToggle } from "@/components/LanguageToggle";
 import { FormField } from "@/components/FormField";
@@ -30,22 +30,31 @@ function Login() {
   const router = useRouter();
   const params = useSearchParams();
   const { tr } = useT();
-  const { setLang } = useLang();
+  const { setLang, applyLang } = useLang();
   const queryClient = useQueryClient();
-  const [username, setUsername] = useState("");
-  const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Workers sign in with a 4–6 digit PIN: open the number pad by default. Managers'
+  // passwords have letters — one tap switches the keyboard.
+  const [letters, setLetters] = useState(false);
   const inactive = params.get("reason") === "inactive";
 
   // A deactivated worker bounced here by the layout still has a session — end it.
   useEffect(() => {
-    if (inactive) createClient().auth.signOut();
+    if (inactive) { forgetUser(); createClient().auth.signOut(); }
   }, [inactive]);
 
-  async function handleSubmit(e: React.FormEvent) {
+  async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (!username || !password) return;
+    // Read the inputs at submit time (uncontrolled): on a slow phone people start typing
+    // before the page has finished loading, and controlled inputs dropped that text.
+    const form = new FormData(e.currentTarget);
+    const username = String(form.get("username") ?? "").trim();
+    const password = String(form.get("password") ?? "");
+    if (!username || !password) {
+      setError(tr("loginMissing"));
+      return;
+    }
 
     setLoading(true);
     setError(null);
@@ -62,16 +71,23 @@ function Login() {
       return;
     }
 
-    // First sign-in on this phone: use the language the manager set for this worker,
-    // unless they already picked one with the toggle above.
-    if (!hasStoredLang()) {
+    // Language follows the person (shared phones — see LanguageContext): a language just
+    // picked on this screen, else their own earlier pick on this phone, else the one
+    // their manager set.
+    const picked = takePreLoginPick();
+    rememberUser(data.user.id);
+    const own = storedLangFor(data.user.id);
+    if (picked) setLang(picked);
+    else if (own) applyLang(own);
+    else {
       const { data: worker } = await supabase.from("workers").select("language").eq("worker_id", data.user.id).maybeSingle();
-      if (worker?.language) setLang(worker.language as Lang);
+      if (worker?.language) applyLang(worker.language as Lang);
     }
 
     // Nothing cached from whoever used this phone before may leak into this session.
     queryClient.clear();
     clearDrafts();
+    clearScan();
     router.push("/");
     router.refresh();
   }
@@ -99,10 +115,8 @@ function Login() {
           <FormField htmlFor="login-username" label={tr("usernameOrEmailLabel")} hint={tr("usernameOrEmailHint")}>
             <input
               id="login-username"
+              name="username"
               type="text"
-              value={username}
-              onChange={(e) => setUsername(e.target.value)}
-              required
               autoComplete="username"
               autoCapitalize="none"
               autoCorrect="off"
@@ -114,19 +128,25 @@ function Login() {
           <FormField htmlFor="login-password" label={tr("passwordLabel")} error={error ?? undefined}>
             <input
               id="login-password"
+              name="password"
               type="password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              required
+              inputMode={letters ? "text" : "numeric"}
               autoComplete="current-password"
               aria-invalid={!!error || undefined}
               className="h-12 w-full rounded-lg border border-line px-4 text-base focus:border-primary focus:outline-none"
             />
+            <button
+              type="button"
+              onClick={() => setLetters((v) => !v)}
+              className="mt-2 min-h-11 text-sm font-semibold text-primary-ink underline sm:min-h-0"
+            >
+              {letters ? tr("keyboardNumbers") : tr("keyboardLetters")}
+            </button>
           </FormField>
 
           <button
             type="submit"
-            disabled={loading || !username || !password}
+            disabled={loading}
             className="h-12 w-full rounded-lg bg-primary text-base font-semibold text-white transition active:bg-primary-press disabled:bg-surface-press"
           >
             {loading ? tr("loginLoading") : tr("loginButton")}

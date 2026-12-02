@@ -173,6 +173,8 @@ export interface DbTaskLog {
   correction_of_log_id: string | null;
   correction_type: CorrectionType | null;
   correction_reason: string | null;
+  /** Who made a correction/void (the worker, or a manager); null on submissions. */
+  amended_by: string | null;
   /** The set a fruit check / harvest was logged against (bloom logs: NULL — see sets.bloom_log_id). */
   set_id: string | null;
 }

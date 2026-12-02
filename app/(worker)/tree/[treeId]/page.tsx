@@ -8,6 +8,7 @@ import { useT } from "@/lib/i18n/LanguageContext";
 import { colorName, sortTaskDefs } from "@/lib/i18n/labels";
 import { varietyName } from "@/lib/i18n/varieties";
 import { useTaskDefs, useWorkerTree } from "@/lib/client/queries";
+import { clearScan } from "@/lib/client/scanContext";
 import { zoneKey } from "@/lib/treeId";
 import { WorkerHeader } from "@/components/worker/WorkerHeader";
 import { ErrorState } from "@/components/QueryState";
@@ -41,8 +42,7 @@ function TreeDetail() {
   const defsQuery = useTaskDefs();
 
   const backToScan = () => {
-    sessionStorage.removeItem("qr_scanned_at");
-    sessionStorage.removeItem("qr_value");
+    clearScan();
     router.push("/scan");
   };
 

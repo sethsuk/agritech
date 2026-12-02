@@ -11,6 +11,7 @@ import { varietyName } from "@/lib/i18n/varieties";
 import { firstMissingRequiredField } from "@/lib/validation/fields";
 import { api, ApiError, errorBody } from "@/lib/client/api";
 import { qk, useTaskDefs, useWorkerTree } from "@/lib/client/queries";
+import { scanFor } from "@/lib/client/scanContext";
 import { zoneKey } from "@/lib/treeId";
 import { WorkerHeader } from "@/components/worker/WorkerHeader";
 import { TaskFormRenderer, fieldDomId } from "@/components/worker/TaskFormRenderer";
@@ -103,7 +104,7 @@ export default function TaskFormPage() {
   const openForm = useCallback(async (previousToken?: string) => {
     setStartError(null);
     try {
-      const qrScannedAt = sessionStorage.getItem("qr_scanned_at") ?? new Date().toISOString();
+      const qrScannedAt = scanFor(treeId)?.scannedAt ?? new Date().toISOString();
       setStartLog(await api<StartLogResponse>("/api/start-log", {
         method: "POST",
         json: { treeId, taskDefId, qrScannedAt, previousToken },
@@ -158,7 +159,8 @@ export default function TaskFormPage() {
         method: "POST",
         json: {
           logToken: startLog.logToken,
-          qrValue: sessionStorage.getItem("qr_value") ?? treeId,
+          // Only a scan of THIS tree counts; otherwise the bare ID → a reviewable manual entry.
+          qrValue: scanFor(treeId)?.qrValue ?? treeId,
           gpsLat: gps.status === "ok" ? gps.lat : null,
           gpsLong: gps.status === "ok" ? gps.long : null,
           formData,

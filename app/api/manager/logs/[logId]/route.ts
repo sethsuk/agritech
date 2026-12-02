@@ -19,7 +19,7 @@ export async function GET(_request: Request, ctx: { params: Promise<{ logId: str
   const [effective, trail, alerts, root] = await Promise.all([
     admin.from("effective_task_logs").select("*").eq("log_id", rootId).maybeSingle(),
     admin.from("task_logs")
-      .select("log_id, correction_type, correction_reason, submitted_at, form_data, validation_status, validation_flags")
+      .select("log_id, correction_type, correction_reason, submitted_at, form_data, validation_status, validation_flags, amender:users!task_logs_amended_by_fkey(display_name)")
       .or(`log_id.eq.${rootId},correction_of_log_id.eq.${rootId}`)
       .order("submitted_at", { ascending: true }),
     admin.from("alerts").select("alert_id, tier, subtype, status, created_at").eq("triggered_by_log_id", rootId),
@@ -27,7 +27,7 @@ export async function GET(_request: Request, ctx: { params: Promise<{ logId: str
     // the name is two hops away. (`users:worker_id(…)` looked up display_name on workers,
     // failed, and — unchecked — left `root` null, so every log page showed an error.)
     admin.from("task_logs")
-      .select("log_id, tree_id, task_def_id, worker_id, submitted_at, gps_delta_meters, photo_url, validation_flags, form_data, workers(users(display_name))")
+      .select("log_id, tree_id, task_def_id, task_type, worker_id, submitted_at, gps_delta_meters, photo_url, validation_flags, form_data, workers(users(display_name)), set:sets!task_logs_set_id_fkey(color, bloom_date)")
       .eq("log_id", rootId)
       .maybeSingle(),
   ]);
@@ -46,7 +46,10 @@ export async function GET(_request: Request, ctx: { params: Promise<{ logId: str
     // Null when the record was voided — the root row is still returned for the trail.
     effective: effective.data,
     root: { ...rootRow, worker_name: workers?.users?.display_name ?? null },
-    trail: trail.data ?? [],
+    trail: (trail.data ?? []).map(({ amender, ...r }) => ({
+      ...r,
+      amended_by_name: (amender as unknown as { display_name: string } | null)?.display_name ?? null,
+    })),
     alerts: alerts.data ?? [],
   });
 }

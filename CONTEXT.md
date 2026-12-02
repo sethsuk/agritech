@@ -78,12 +78,12 @@ Same worker, same tree, same task, same day → same answer. Next day → fresh 
 
 ## Staff
 
-`manager` or `owner`. Written once, as `isStaff()` in `lib/auth/currentUser.ts`.
+`manager` or `owner`. Written once, as `isStaff()` in `lib/auth/gate.ts`.
 
 Two gates share that predicate, differing only in how they refuse:
 
 - `requireStaff()` — for route handlers; returns a 401/403 `NextResponse`.
-- `currentUser()` + `isStaff()` — for server components and layouts; the caller redirects.
+- `getSession()` + `isStaff()` — for server components and layouts; the caller redirects.
 
 Before this split the comparison was spelled three different ways across `app/page.tsx`
 and the two route-group layouts. Note the historical cost of it being an idiom rather than

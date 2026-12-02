@@ -99,6 +99,10 @@ export function useAlerts() {
   return useQuery({
     queryKey: qk.alerts,
     queryFn: () => api<{ alerts: AlertRow[] }>("/api/manager/alerts").then((r) => r.alerts),
+    // Like the dashboard snapshot: a tab left open must not keep showing old alerts while
+    // the dashboard's counts (refreshed every minute) move on.
+    staleTime: 60_000,
+    refetchOnWindowFocus: true,
   });
 }
 
@@ -212,14 +216,18 @@ export interface LogDetail {
   rootId: string;
   effective: EffectiveTaskLog | null;
   root: {
-    log_id: string; tree_id: string; task_def_id: string; worker_id: string; submitted_at: string;
+    log_id: string; tree_id: string; task_def_id: string; task_type: string; worker_id: string; submitted_at: string;
     gps_delta_meters: number | string | null; photo_url: string | null; validation_flags: string[];
     form_data: Record<string, unknown>; worker_name: string | null;
+    /** The set a harvest / fruit check was logged against (null for other tasks). */
+    set: { color: string; bloom_date: string } | null;
   };
   trail: {
     log_id: string; correction_type: "correction" | "void" | null; correction_reason: string | null;
     submitted_at: string; form_data: Record<string, unknown>;
     validation_status: ValidationStatus; validation_flags: string[];
+    /** Who made a correction/void — the worker or a manager (null on the original). */
+    amended_by_name: string | null;
   }[];
   alerts: { alert_id: string; tier: AlertTier; subtype: string; status: AlertStatus; created_at: string }[];
 }

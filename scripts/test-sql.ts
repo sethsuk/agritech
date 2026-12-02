@@ -88,7 +88,7 @@ async function concurrencyTest() {
     const h1 = await submit(a, "harvest", "harvest_log_v1", { set_id: setId, grade_counts: { A: 5 } }, 2);
 
     await a.query("BEGIN");
-    await a.query("SELECT void_task_log($1, $2, 'race')", [h1.log_id, worker]); // holds the tree lock
+    await a.query("SELECT void_task_log($1, $2, FALSE, 'race')", [h1.log_id, worker]); // holds the tree lock
     await b.query("BEGIN");
     const pending = submit(b, "harvest", "harvest_log_v1", { set_id: setId, grade_counts: { A: 5 } }, 3); // blocks
     await new Promise((r) => setTimeout(r, 300));
