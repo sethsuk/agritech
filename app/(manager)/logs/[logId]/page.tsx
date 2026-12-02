@@ -1,14 +1,17 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
+import { useQueryClient } from "@tanstack/react-query";
 import { useT } from "@/lib/i18n/LanguageContext";
-import { alertSubtypeLabel, flagLabel, formValueLabel, taskLabel, validationStatusLabel } from "@/lib/i18n/labels";
+import { alertSubtypeLabel, colorName, flagLabel, formValueLabel, taskLabel, validationStatusLabel } from "@/lib/i18n/labels";
 import { t } from "@/lib/i18n/t";
-import { useLogDetail, useTaskDefs } from "@/lib/client/queries";
-import { formatDateTime } from "@/lib/time";
+import { qk, useLogDetail, useTaskDefs } from "@/lib/client/queries";
+import { formatDate, formatDateTime } from "@/lib/time";
 import { ALERT_TIER, validationBadgeClass } from "@/lib/ui/badges";
 import { ErrorState } from "@/components/QueryState";
+import { AmendLogForm, type AmendMode } from "@/components/AmendLogForm";
 
 /**
  * One log as a manager sees it: current values (corrections applied), who/when/where,
@@ -21,6 +24,8 @@ export default function LogDetailPage() {
   const { lang, tr } = useT();
   const detail = useLogDetail(logId);
   const taskDefs = useTaskDefs();
+  const queryClient = useQueryClient();
+  const [mode, setMode] = useState<AmendMode | null>(null);
 
   if (detail.isPending) {
     return <div className="mx-auto max-w-2xl px-4 py-6"><div className="h-48 animate-pulse rounded-lg bg-surface-alt" /></div>;
@@ -36,6 +41,16 @@ export default function LogDetailPage() {
   const flags = effective?.validation_flags ?? root.validation_flags;
   const voided = effective === null;
   const distance = root.gps_delta_meters !== null ? Math.round(Number(root.gps_delta_meters)) : null;
+  const setLabel = root.set ? `🎗️ ${colorName(root.set.color, lang)} · ${tr("bloomedOn", { date: formatDate(root.set.bloom_date, lang) })}` : "—";
+
+  // A correction/void changes this record, the lists and every count derived from it.
+  const amended = () => {
+    for (const key of [qk.log(logId), ["logs"], ["logGrades"], qk.overview, qk.workers, qk.worker(root.worker_id),
+      qk.trees, qk.tree(root.tree_id), qk.alerts]) {
+      queryClient.invalidateQueries({ queryKey: key });
+    }
+    setMode(null);
+  };
 
   return (
     <div className="mx-auto max-w-2xl px-4 py-6">
@@ -76,7 +91,7 @@ export default function LogDetailPage() {
             <div key={field.field_id}>
               <dt className="text-xs text-muted">{field.label_icon} {t(field.label, lang)}</dt>
               <dd className="font-semibold text-ink">
-                {field.type === "set_picker" ? "🎗️" : formValueLabel(field, values[field.field_id], lang)}
+                {field.type === "set_picker" ? setLabel : formValueLabel(field, values[field.field_id], lang)}
               </dd>
             </div>
           ))}
@@ -102,6 +117,35 @@ export default function LogDetailPage() {
         )}
       </div>
 
+      {!voided && def && (
+        <div className="mb-4 rounded-lg border border-line bg-surface p-5">
+          {mode === null ? (
+            <div className="flex flex-wrap gap-3">
+              <button type="button" onClick={() => setMode("correct")} className="min-h-11 rounded-lg border-2 border-primary px-4 text-sm font-semibold text-primary-ink active:bg-primary-tint">
+                {tr("correctButton")}
+              </button>
+              <button type="button" onClick={() => setMode("void")} className="min-h-11 rounded-lg border-2 border-warning px-4 text-sm font-semibold text-warning-ink active:bg-warning-tint">
+                {tr("voidButton")}
+              </button>
+            </div>
+          ) : (
+            <>
+              <button type="button" onClick={() => setMode(null)} className="mb-3 inline-flex min-h-11 items-center text-sm text-muted sm:min-h-0">
+                ‹ {tr("cancel")}
+              </button>
+              <AmendLogForm
+                mode={mode}
+                endpoint={`/api/manager/logs/${root.log_id}`}
+                taskDef={def}
+                taskType={root.task_type}
+                currentFormData={values}
+                onDone={amended}
+              />
+            </>
+          )}
+        </div>
+      )}
+
       {alerts.length > 0 && (
         <div className="mb-4 rounded-lg border border-line bg-surface p-5">
           <h2 className="mb-3 text-sm font-semibold text-body">{tr("navAlerts")}</h2>
@@ -126,7 +170,10 @@ export default function LogDetailPage() {
               <li key={row.log_id} className="border-l-2 border-line pl-3 text-sm">
                 <p className="font-semibold text-ink">
                   {row.correction_type === "void" ? tr("voidLabel") : row.correction_type === "correction" ? tr("correctionLabel") : tr("originalSubmissionLabel")}
-                  <span className="ml-2 text-xs font-normal text-muted">{formatDateTime(row.submitted_at, lang)}</span>
+                  <span className="ml-2 text-xs font-normal text-muted">
+                    {formatDateTime(row.submitted_at, lang)}
+                    {row.correction_type && row.amended_by_name && ` · ${tr("amendedBy", { name: row.amended_by_name })}`}
+                  </span>
                 </p>
                 {row.correction_reason && <p className="text-xs italic text-body">“{row.correction_reason}”</p>}
                 {row.correction_type !== "void" && def && (

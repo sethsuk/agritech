@@ -1,7 +1,7 @@
 /**
  * Worker reliability — shapes and formatting (the pure half).
  *
- * The numbers are computed in Postgres by the `worker_stats` view (013_views.sql) from
+ * The numbers are computed in Postgres by the `worker_stats` view (016_rollups.sql) from
  * `effective_task_logs`, so corrected records count once and voided ones not at all.
  * They used to be folded in JS from every task_logs row, which PostgREST silently caps
  * at 1000 rows — so totals stopped growing once a farm had real volume.

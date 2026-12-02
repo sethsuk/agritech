@@ -20,10 +20,10 @@ RETURNS jsonb LANGUAGE sql AS $$
 $$;
 
 CREATE FUNCTION pg_temp.correct(log_id uuid, form jsonb) RETURNS jsonb LANGUAGE sql AS
-$$ SELECT public.correct_task_log(log_id, pg_temp.worker(), form, 'passed', '{}', 'sql test') $$;
+$$ SELECT public.correct_task_log(log_id, pg_temp.worker(), FALSE, form, '{}', 'sql test') $$;
 
 CREATE FUNCTION pg_temp.void(log_id uuid) RETURNS jsonb LANGUAGE sql AS
-$$ SELECT public.void_task_log(log_id, pg_temp.worker(), 'sql test') $$;
+$$ SELECT public.void_task_log(log_id, pg_temp.worker(), FALSE, 'sql test') $$;
 
 CREATE FUNCTION pg_temp.set_row(set_id uuid) RETURNS public.set_state LANGUAGE sql AS
 $$ SELECT * FROM public.set_state WHERE set_state.set_id = set_row.set_id $$;

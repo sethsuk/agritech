@@ -80,6 +80,11 @@ only be reset (manager → worker page → Reset PIN).
 brute-forced against predictable usernames, limited only by Supabase's per-IP rate limit (no
 lockout/CAPTCHA). The deterministic photo-audit draw (`lib/photoAudit.ts`) can be probed via
 `start-log` to learn which trees need a photo today — the price of it not being re-rollable.
+The QR payload is guessable (`QR_<treeId>_v1`, `qrCodeForTreeId`) and the labels are already
+printed and laminated: typing it into the scan page's manual field counts as a real scan, so
+presence rests on GPS once trees are located. A worker can also reuse one of their own
+uploaded photos for a later audit (`submit-log` only checks the photo is in their folder).
+The farm is a closed system, so the owner accepts both.
 
 ## Architecture
 
@@ -227,8 +232,11 @@ highlight it.
 
 ### Corrections & voids — `task_logs` stays append-only
 
-Workers can fix or retract their own submissions (`/my-logs`, `app/api/my-logs/[logId]/correct`
-and `.../void`), but these never UPDATE or DELETE a `task_logs` row. They insert a new row with
+Workers can fix or retract their own submissions **on the Bangkok day they logged them**
+(`/my-logs`, `app/api/my-logs/[logId]/correct` and `.../void`); after that only a manager can
+(`app/api/manager/logs/[logId]/correct` and `.../void`, from the log detail page). Both share
+`lib/server/amendLog.ts`; the RPCs enforce ownership and the day window (`lock_log_root`,
+`correction_window_closed`). Amendments never UPDATE or DELETE a `task_logs` row. They insert a new row with
 `correction_type` = `correction` | `void`, `correction_of_log_id` = the **root** log's id (never
 another correction), and a required `correction_reason` (migration `012_task_log_corrections.sql`).
 A record's full history is therefore `log_id = :root OR correction_of_log_id = :root`; the latest
@@ -239,8 +247,10 @@ Both go through RPCs (`correct_task_log`, `void_task_log`) that lock the root ro
 record's set. Corrections re-run field and bounds checks (presence/timing flags from the original
 visit carry over). Fields that identify a set — a bloom's ribbon colour, a harvest's set — are
 locked (`locked_field`): moving fruit between sets is void-and-relog. A bloom can't be voided once
-its set has fruit counts or harvests. Voiding dismisses farm-health/compliance alerts the record
-raised; fraud alerts are kept deliberately.
+its set has fruit counts or harvests. Voiding dismisses tier-2/3 farm-health/compliance alerts
+the record raised; fraud alerts and every tier-1 alert are kept deliberately, and a record voided
+while flagged still counts in `worker_stats` — voiding must not erase evidence. The amendment row
+keeps the record's `worker_id`; `amended_by` (`021`) names who made it.
 
 **To read logs for anything that counts or displays them, use the `effective_task_logs` view**:
 one row per live record, latest correction applied, voided records removed. Reading `task_logs`

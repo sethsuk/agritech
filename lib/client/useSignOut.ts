@@ -3,6 +3,8 @@
 import { useRouter } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
 import { createClient } from "@/lib/supabase/client";
+import { RECENT_TREES_KEY, clearScan } from "@/lib/client/scanContext";
+import { forgetUser } from "@/lib/i18n/LanguageContext";
 
 /** Remove this tab's unsaved task-form drafts (they hold the previous user's entries). */
 export function clearDrafts() {
@@ -22,6 +24,9 @@ export function useSignOut() {
   return async () => {
     queryClient.clear();
     clearDrafts();
+    clearScan();
+    forgetUser();
+    try { localStorage.removeItem(RECENT_TREES_KEY); } catch { /* storage blocked */ }
     await createClient().auth.signOut();
     router.push("/login");
     router.refresh();

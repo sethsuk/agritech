@@ -37,6 +37,10 @@ export default function ManagerTreeDetailPage() {
   const [confirmRetire, setConfirmRetire] = useState(false);
 
   const tree = detail.data?.tree;
+  // Reset the form only when the saved values change (another tree, or after a save) —
+  // not on every refetch: toggling a set or a background refresh used to wipe unsaved
+  // edits, including a GPS fix that took a walk to the tree to capture.
+  const savedKey = tree ? [tree.tree_id, tree.variety, tree.planted_date, tree.lat, tree.long].join("|") : null;
   useEffect(() => {
     if (tree) {
       setVariety(varietyFromStored(tree.variety));
@@ -44,7 +48,7 @@ export default function ManagerTreeDetailPage() {
       setGps(null);
       setSubmitted(false);
     }
-  }, [tree]);
+  }, [savedKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const patch = useMutation({
     mutationFn: (body: Record<string, unknown>) =>

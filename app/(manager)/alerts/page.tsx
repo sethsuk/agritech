@@ -79,11 +79,12 @@ function Alerts() {
     },
   });
 
-  function act(alert: AlertRow, status: AlertStatusTab) {
+  function act(alert: AlertRow, status: AlertRow["status"], notes?: string) {
     const from = alert.status; // exact previous status (incl. "reviewed") for Undo
-    update.mutate({ alertId: alert.alert_id, status }, {
+    update.mutate({ alertId: alert.alert_id, status, notes: notes?.trim() || undefined }, {
       onSuccess: () => {
         const msg = status === "open" ? tr("alertReopenedToast")
+          : status === "reviewed" ? tr("alertSeenToast")
           : status === "resolved" ? tr("alertResolvedToast") : tr("alertDismissedToast");
         toast.success(msg, {
           action: { label: tr("undoAction"), onClick: () => update.mutate({ alertId: alert.alert_id, status: from }) },
@@ -148,18 +149,20 @@ function Alerts() {
 
       <ul className="space-y-3">
         {visible.map((alert) => (
-          <AlertCard key={alert.alert_id} alert={alert} onAct={(s) => act(alert, s)} />
+          <AlertCard key={alert.alert_id} alert={alert} onAct={(s, notes) => act(alert, s, notes)} />
         ))}
       </ul>
     </div>
   );
 }
 
-function AlertCard({ alert, onAct }: { alert: AlertRow; onAct: (s: AlertStatusTab) => void }) {
+function AlertCard({ alert, onAct }: { alert: AlertRow; onAct: (s: AlertRow["status"], notes?: string) => void }) {
   const { lang, tr } = useT();
   const tier = ALERT_TIER[alert.tier];
   const tab = tabOf(alert);
   const [confirming, setConfirming] = useState(false);
+  // Optional note saved with Resolved / No action needed (what was done, why it's fine).
+  const [note, setNote] = useState("");
 
   return (
     <li className="rounded-lg border border-line bg-surface p-4">
@@ -169,6 +172,9 @@ function AlertCard({ alert, onAct }: { alert: AlertRow; onAct: (s: AlertStatusTa
           <div className="flex flex-wrap items-center gap-2">
             {tier && <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${tier.className}`}>{tr(tier.key)}</span>}
             <p className="text-sm font-semibold text-ink">{alertSubtypeLabel(alert.subtype, lang)}</p>
+            {alert.status === "reviewed" && (
+              <span className="rounded-full bg-surface-alt px-2 py-0.5 text-xs font-semibold text-body">👁 {tr("seenBadge")}</span>
+            )}
           </div>
           {alert.trees && (
             <p className="mt-0.5 text-xs text-muted">
@@ -191,12 +197,35 @@ function AlertCard({ alert, onAct }: { alert: AlertRow; onAct: (s: AlertStatusTa
         </div>
       </div>
 
+      {tab === "open" && (
+        <label className="mt-3 block">
+          <span className="text-xs text-muted">{tr("alertNoteLabel")}</span>
+          <input
+            type="text"
+            value={note}
+            maxLength={500}
+            onChange={(e) => setNote(e.target.value)}
+            placeholder={tr("alertNotePlaceholder")}
+            className="mt-1 h-11 w-full rounded-lg border border-line px-3 text-sm focus:border-primary focus:outline-none"
+          />
+        </label>
+      )}
+
       <div className="mt-3 flex flex-wrap justify-end gap-2">
         {tab === "open" ? (
           <>
+            {alert.status === "open" && (
+              <button
+                type="button"
+                onClick={() => onAct("reviewed")}
+                className="inline-flex min-h-11 items-center rounded-lg border border-line bg-surface px-4 text-sm font-semibold text-body active:bg-surface-alt"
+              >
+                {tr("seenAction")}
+              </button>
+            )}
             <button
               type="button"
-              onClick={() => onAct("resolved")}
+              onClick={() => onAct("resolved", note)}
               className="inline-flex min-h-11 items-center rounded-lg bg-primary px-4 text-sm font-semibold text-white active:bg-primary-press"
             >
               {tr("statusResolved")}
@@ -204,7 +233,7 @@ function AlertCard({ alert, onAct }: { alert: AlertRow; onAct: (s: AlertStatusTa
             {confirming ? (
               <button
                 type="button"
-                onClick={() => { setConfirming(false); onAct("dismissed"); }}
+                onClick={() => { setConfirming(false); onAct("dismissed", note); }}
                 className="inline-flex min-h-11 items-center rounded-lg border border-warning bg-warning-tint px-4 text-sm font-semibold text-warning-ink"
               >
                 {tr("confirmAction")}: {tr("dismissAction")}

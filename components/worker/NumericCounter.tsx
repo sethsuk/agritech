@@ -41,9 +41,15 @@ export function NumericCounter({ value, min = 0, max = 9999, default_value, step
     if (next >= min) onChange(next);
   }
 
+  // A measured decimal with no sensible resting value (a pH reading) must be typed:
+  // tapping opens an empty input with the keypad instead of filling in the floor (0.0),
+  // which a worker could submit without measuring.
+  const typeToSet = default_value === undefined && !Number.isInteger(step) && min <= 0;
+
   // Tapping the placeholder just initialises the field at its resting value, so a
   // legitimate min reading (0 flowers, 0 kg) is still one tap away.
   function initialize() {
+    if (typeToSet) { setDraft(""); return; }
     setDraft(null);
     onChange(initialValue);
   }
@@ -51,10 +57,11 @@ export function NumericCounter({ value, min = 0, max = 9999, default_value, step
   function increment() {
     setDraft(null);
     if (value === null) {
-      // "+" means add one step — from an unset field that's the task's default if it
-      // has one, otherwise one step above the floor. Tapping + should never leave the
-      // counter sitting on min.
-      onChange(default_value !== undefined ? default_value : Math.min(max, stepped(min, 1, step)));
+      if (typeToSet) { setDraft(""); return; }
+      // "+" from an unset field gives the task's default if it has one, otherwise the
+      // smallest real amount: one step above a 0 floor (a 0 reading is what "tap to set"
+      // is for), or the floor itself when it's already above 0 (5 min, 0.5 kg).
+      onChange(default_value !== undefined ? default_value : min > 0 ? min : Math.min(max, stepped(min, 1, step)));
       return;
     }
     const next = stepped(value, 1, step);
@@ -101,6 +108,7 @@ export function NumericCounter({ value, min = 0, max = 9999, default_value, step
           max={max}
           step={step}
           inputMode={Number.isInteger(step) ? "numeric" : "decimal"}
+          autoFocus={draft === ""}
           onChange={(e) => { setDraft(e.target.value); setRangeNotice(false); }}
           onBlur={commitDraft}
           className="h-15 w-28 rounded-lg border border-line text-center text-2xl font-bold text-ink focus:border-primary focus:outline-none [&::-webkit-inner-spin-button]:hidden [&::-webkit-outer-spin-button]:hidden"

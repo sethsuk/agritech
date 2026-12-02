@@ -53,7 +53,8 @@ test("M4 — a lower-case typed tree ID is stored as the canonical ID", async ({
   await page.getByLabel(th("treeIdLabel")).fill(treeId.toLowerCase());
   await page.getByRole("button", { name: th("scanSearch") }).click();
   await expect(page).toHaveURL(new RegExp(`/tree/${treeId}`));
-  expect(await page.evaluate(() => sessionStorage.getItem("qr_value"))).toBe(treeId);
+  expect(await page.evaluate(() => JSON.parse(sessionStorage.getItem("scan") ?? "null")))
+    .toMatchObject({ treeId, qrValue: treeId });
 });
 
 test("M5 — a last pick with no fruit closes the set", async ({ page }) => {
