@@ -5,6 +5,7 @@ import { parseTreeId, qrCodeForTreeId } from "@/lib/treeId";
 import { plantedDateProblem } from "@/lib/time";
 import { fetchAll } from "@/lib/supabase/fetchAll";
 import { canonicalVariety } from "@/lib/i18n/varieties";
+import { TREE_LOCATION_MAX_ACCURACY_M } from "@/lib/geo";
 import type { DbTree, TreeSummary } from "@/types/database";
 
 // GET  /api/manager/trees — EVERY tree (active and retired) with its live status from
@@ -49,6 +50,8 @@ const CreateTreeSchema = z.object({
   treeId: z.string().min(1),
   lat: z.number().min(-90).max(90),
   long: z.number().min(-180).max(180),
+  /** ± metres of the fix; must be ≤ TREE_LOCATION_MAX_ACCURACY_M (lib/geo.ts). */
+  accuracy: z.number().nonnegative(),
   variety: z.string().trim().min(1),
   plantedDate: z.string(),
 });
@@ -62,7 +65,10 @@ export async function POST(request: Request) {
   const parsed = CreateTreeSchema.safeParse(body);
   if (!parsed.success) return NextResponse.json({ error: "bad_request" }, { status: 400 });
 
-  const { treeId: rawTreeId, lat, long, variety, plantedDate } = parsed.data;
+  const { treeId: rawTreeId, lat, long, accuracy, variety, plantedDate } = parsed.data;
+  if (accuracy > TREE_LOCATION_MAX_ACCURACY_M) {
+    return NextResponse.json({ error: "location_imprecise" }, { status: 422 });
+  }
   const treeId = rawTreeId.trim().toUpperCase();
   const parsedId = parseTreeId(treeId);
   if (!parsedId) return NextResponse.json({ error: "bad_request" }, { status: 400 });
@@ -79,6 +85,7 @@ export async function POST(request: Request) {
       lat,
       long,
       location_set_at: new Date().toISOString(), // captured on site by the form
+      location_accuracy_m: accuracy,
       zone: parsedId.zone,
       side: parsedId.side,
       row_num: parsedId.rowNum,

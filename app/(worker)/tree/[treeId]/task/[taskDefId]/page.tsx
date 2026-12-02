@@ -86,18 +86,38 @@ export default function TaskFormPage() {
 
   const clearDraft = () => { try { sessionStorage.removeItem(key); } catch { /* ignore */ } };
 
-  // --- GPS: read on open, show the result, allow retry (it used to fail silently and
-  // quietly flag the log as gps_missing). ---
+  // --- GPS: watched while the form is open, keeping the MOST ACCURATE fix (a phone's
+  // first fix is often ±30 m+ and sharpens over the next seconds). Its ± radius is sent
+  // with the log, so the server allows for it instead of flagging "too far". Shown, with
+  // a retry, when it fails (it used to fail silently → gps_missing). ---
+  const gpsRef = useRef<GpsState>({ status: "reading" });
+  const watchId = useRef<number | null>(null);
   const readGps = useCallback(() => {
-    if (!navigator.geolocation) { setGps({ status: "off" }); return; }
-    setGps({ status: "reading" });
-    navigator.geolocation.getCurrentPosition(
-      (pos) => setGps({ status: "ok", lat: pos.coords.latitude, long: pos.coords.longitude, accuracy: Math.round(pos.coords.accuracy) }),
-      () => setGps({ status: "off" }),
-      { enableHighAccuracy: true, timeout: 10_000, maximumAge: 30_000 },
+    if (!navigator.geolocation) { setGps((gpsRef.current = { status: "off" })); return; }
+    if (watchId.current !== null) navigator.geolocation.clearWatch(watchId.current);
+    setGps((gpsRef.current = { status: "reading" }));
+    watchId.current = navigator.geolocation.watchPosition(
+      (pos) => {
+        const accuracy = Math.round(pos.coords.accuracy);
+        const prev = gpsRef.current;
+        if (prev.status === "ok" && prev.accuracy <= accuracy) return; // keep the sharper fix
+        setGps((gpsRef.current = { status: "ok", lat: pos.coords.latitude, long: pos.coords.longitude, accuracy }));
+      },
+      () => { if (gpsRef.current.status !== "ok") setGps((gpsRef.current = { status: "off" })); },
+      { enableHighAccuracy: true, timeout: 20_000, maximumAge: 0 },
     );
   }, []);
-  useEffect(readGps, [readGps]);
+  useEffect(() => {
+    readGps();
+    return () => { if (watchId.current !== null) navigator.geolocation?.clearWatch(watchId.current); };
+  }, [readGps]);
+  /** At submit: if the first fix hasn't arrived yet, wait a little for it (≤ 10 s). */
+  const settledGps = async (): Promise<GpsState> => {
+    for (let waited = 0; gpsRef.current.status === "reading" && waited < 10_000; waited += 250) {
+      await new Promise((r) => setTimeout(r, 250));
+    }
+    return gpsRef.current;
+  };
 
   // --- Signed token + photo decision. Re-callable: an expired token is replaced
   // without losing what the worker has entered. ---
@@ -154,6 +174,7 @@ export default function TaskFormPage() {
     }
 
     setSubmitting(true);
+    const fix = await settledGps();
     try {
       const data = await api<{ validationFlags: string[] }>("/api/submit-log", {
         method: "POST",
@@ -161,8 +182,9 @@ export default function TaskFormPage() {
           logToken: startLog.logToken,
           // Only a scan of THIS tree counts; otherwise the bare ID → a reviewable manual entry.
           qrValue: scanFor(treeId)?.qrValue ?? treeId,
-          gpsLat: gps.status === "ok" ? gps.lat : null,
-          gpsLong: gps.status === "ok" ? gps.long : null,
+          gpsLat: fix.status === "ok" ? fix.lat : null,
+          gpsLong: fix.status === "ok" ? fix.long : null,
+          gpsAccuracy: fix.status === "ok" ? fix.accuracy : null,
           formData,
           photoUrl,
           notesText: null,

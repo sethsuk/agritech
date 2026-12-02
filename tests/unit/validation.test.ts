@@ -37,6 +37,18 @@ describe("validate — presence and timing (skipped in e2e by SKIP_VALIDATION)",
     // The QR check still runs.
     expect(validate(base({ tree: unlocated, qrValue: "QR_AL2-2_v1" })).flags).toEqual(["qr_mismatch"]);
   });
+  it("allows for GPS accuracy before calling a fix 'too far from the tree'", () => {
+    const located = { ...tree, location_accuracy_m: 5 };
+    // ~25 m north of the tree. ±20 m fix + ±5 m tree spot: could really be at the tree.
+    const near = { tree: located, gpsLat: 18.700225, gpsLong: 98.9 };
+    expect(validate(base({ ...near, gpsAccuracy: 20 })).flags).toEqual([]);
+    // Same distance with a precise fix (±2 m): 25 − 2 − 5 = 18 m > 15 m → flagged.
+    expect(validate(base({ ...near, gpsAccuracy: 2 })).flags).toContain("gps_off_tree");
+    // A tree location with unknown accuracy is assumed ±10 m.
+    expect(validate(base({ tree, gpsLat: 18.700225, gpsLong: 98.9, gpsAccuracy: 2 })).flags).toEqual([]);
+    // Accuracy never excuses a wrong QR.
+    expect(validate(base({ ...near, gpsAccuracy: 50, qrValue: "QR_AL2-2_v1" })).flags).toEqual(["qr_mismatch"]);
+  });
   it("flags too-fast completion and QR-to-submit", () => {
     const fast = validate(base({ submittedAt: new Date("2026-01-01T00:00:15Z") }));
     expect(fast.flags).toEqual(expect.arrayContaining(["completion_too_fast", "qr_to_submit_too_fast"]));

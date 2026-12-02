@@ -82,7 +82,7 @@ export default function ManagerTreeDetailPage() {
       return;
     }
     patch.mutate(
-      { variety: varietyValue, plantedDate: planted.iso, ...(gps ? { lat: gps.lat, long: gps.long } : {}) },
+      { variety: varietyValue, plantedDate: planted.iso, ...(gps ? { lat: gps.lat, long: gps.long, accuracy: gps.accuracyMeters } : {}) },
       { onSuccess: () => toast.success(tr("savedToast")) },
     );
   }

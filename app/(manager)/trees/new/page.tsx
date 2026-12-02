@@ -48,7 +48,7 @@ export default function NewTreePage() {
     try {
       const data = await api<{ tree: DbTree }>("/api/manager/trees", {
         method: "POST",
-        json: { treeId: treeIdTrimmed, lat: gps.lat, long: gps.long, variety: varietyValue, plantedDate: planted.iso },
+        json: { treeId: treeIdTrimmed, lat: gps.lat, long: gps.long, accuracy: gps.accuracyMeters, variety: varietyValue, plantedDate: planted.iso },
       });
       // A new zone must appear in every zone filter: refresh the cached lists.
       queryClient.invalidateQueries({ queryKey: qk.trees });

@@ -25,6 +25,7 @@ test("H1 — Back to an earlier tree doesn't send the other tree's QR value", as
   await submitTask(page);
   const body = (await request).postDataJSON();
   expect(body.qrValue).toBe(treeA); // a reviewable manual entry — never tree B's value (a fraud alert)
+  expect(typeof body.gpsAccuracy).toBe("number"); // the fix's ± radius goes with it (H4)
 });
 
 test("amend window — a worker can't change an earlier day's record; a manager can void it", async ({ page }) => {
@@ -65,4 +66,19 @@ test("alerts — a manager can mark an alert as seen", async ({ page }) => {
   await expect(card.getByText(th("seenBadge"))).toBeVisible();
   await expect.poll(async () => (await admin.from("alerts").select("status").eq("tree_id", treeId).single()).data?.status)
     .toBe("reviewed");
+});
+
+test("H4 — a tree's location is only saved from a precise GPS fix", async ({ page }) => {
+  const treeId = await freshTree();
+  await loginAs(page, "manager");
+  const url = `/api/manager/trees/${treeId}`;
+  const imprecise = await page.request.patch(url, { data: { lat: 18.75, long: 98.95, accuracy: 30 } });
+  expect(imprecise.status()).toBe(422);
+  expect((await imprecise.json()).error).toBe("location_imprecise");
+
+  const precise = await page.request.patch(url, { data: { lat: 18.75, long: 98.95, accuracy: 6 } });
+  expect(precise.ok()).toBe(true);
+  const { data } = await admin.from("trees").select("location_accuracy_m, location_set_at").eq("tree_id", treeId).single();
+  expect(Number(data?.location_accuracy_m)).toBe(6);
+  expect(data?.location_set_at).not.toBeNull();
 });

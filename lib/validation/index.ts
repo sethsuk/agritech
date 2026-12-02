@@ -16,6 +16,8 @@ export interface ValidationInput {
   submittedAt: Date;
   gpsLat: number | null;
   gpsLong: number | null;
+  /** ± metres of the worker's fix; optional (older clients don't send it). */
+  gpsAccuracy?: number | null;
   formData: Record<string, unknown>;
 }
 
@@ -42,6 +44,7 @@ export function validate(input: ValidationInput): ValidationOutput {
       tree: input.tree,
       gpsLat: input.gpsLat,
       gpsLong: input.gpsLong,
+      gpsAccuracy: input.gpsAccuracy,
     });
     allFlags.push(...presence.flags);
     gpsDistanceMeters = presence.gpsDistanceMeters;
