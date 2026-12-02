@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useT } from "@/lib/i18n/LanguageContext";
 import { KNOWN_VARIETIES, UNSPECIFIED_VARIETY, varietyName } from "@/lib/i18n/varieties";
-import { readGps, type GpsFix } from "@/lib/geo";
+import { readPreciseGps, TREE_LOCATION_MAX_ACCURACY_M, type GpsFix } from "@/lib/geo";
 import { DateInputDMY, type DateInputState } from "@/components/DateInputDMY";
 import { FormField } from "@/components/FormField";
 
@@ -114,14 +114,22 @@ export function GpsField({
   const { tr } = useT();
   const [reading, setReading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Live accuracy while waiting for a precise fix: "±23 m… ±8 m".
+  const [live, setLive] = useState<number | null>(null);
 
   async function capture() {
     setReading(true);
     setError(null);
+    setLive(null);
     try {
-      onChange(await readGps());
+      onChange(await readPreciseGps((fix) => setLive(fix.accuracyMeters)));
     } catch (e) {
-      setError(tr(e === "unsupported" ? "gpsUnsupported" : "gpsReadFailedRetry"));
+      const { code, best } = (e ?? {}) as { code?: string; best?: GpsFix };
+      setError(
+        code === "unsupported" ? tr("gpsUnsupported")
+        : code === "imprecise" && best ? tr("gpsNotPrecise", { m: best.accuracyMeters, max: TREE_LOCATION_MAX_ACCURACY_M })
+        : tr("gpsReadFailedRetry"),
+      );
     } finally {
       setReading(false);
     }
@@ -159,7 +167,7 @@ export function GpsField({
         }`}
       >
         {reading
-          ? tr("readingLocation")
+          ? live !== null ? tr("gpsWaitingPrecise", { m: live, max: TREE_LOCATION_MAX_ACCURACY_M }) : tr("readingLocation")
           : value
           ? <span className="font-mono">✓ {value.lat.toFixed(6)}, {value.long.toFixed(6)}</span>
           : buttonLabel}

@@ -15,13 +15,19 @@ function haversineMeters(
   return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
 }
 
-const GPS_TOLERANCE_METERS = Number(process.env.GPS_TOLERANCE_METERS ?? 15);
+const parsedTolerance = Number(process.env.GPS_TOLERANCE_METERS ?? 15);
+// A typo'd env value (NaN) would make `distance > NaN` always false — the check silently off.
+const GPS_TOLERANCE_METERS = Number.isFinite(parsedTolerance) ? parsedTolerance : 15;
+/** Assumed accuracy of a tree location captured before accuracy was recorded (022). */
+const UNKNOWN_TREE_ACCURACY_METERS = 10;
 
 export function checkPresence(params: {
   qrValue: string;
   tree: DbTree;
   gpsLat: number | null;
   gpsLong: number | null;
+  /** The worker's fix ± radius (m); unknown → treated as exact. */
+  gpsAccuracy?: number | null;
 }): { flags: string[]; gpsDistanceMeters: number | null } {
   const flags: string[] = [];
   let gpsDistanceMeters: number | null = null;
@@ -49,7 +55,12 @@ export function checkPresence(params: {
       params.gpsLat, params.gpsLong,
       Number(params.tree.lat), Number(params.tree.long),
     );
-    if (gpsDistanceMeters > GPS_TOLERANCE_METERS) {
+    // Both positions are fuzzy: the worker's fix (±gpsAccuracy) and the tree's saved spot
+    // (±location_accuracy_m). Flag only when even the closest the two could really be is
+    // beyond the tolerance — a ±35 m fix 25 m from the tree proves nothing.
+    const fixAccuracy = Math.max(0, params.gpsAccuracy ?? 0);
+    const treeAccuracy = Math.max(0, Number(params.tree.location_accuracy_m ?? UNKNOWN_TREE_ACCURACY_METERS));
+    if (gpsDistanceMeters - fixAccuracy - treeAccuracy > GPS_TOLERANCE_METERS) {
       flags.push("gps_off_tree");
     }
   }

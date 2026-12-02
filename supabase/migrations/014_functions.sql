@@ -264,7 +264,7 @@ BEGIN
   INSERT INTO public.task_logs (
     tree_id, task_def_id, task_type, worker_id, set_id, submission_id,
     submitted_at, form_opened_at, qr_scanned_at, qr_value,
-    gps_lat, gps_long, gps_delta_meters,
+    gps_lat, gps_long, gps_delta_meters, gps_accuracy_m,
     form_data, photo_required, photo_requirement_reason, photo_audit_selection_seed, photo_url,
     validation_status, validation_flags, notes_text
   ) VALUES (
@@ -272,6 +272,7 @@ BEGIN
     v_at, (p->>'form_opened_at')::timestamptz,
     (p->>'qr_scanned_at')::timestamptz, p->>'qr_value',
     (p->>'gps_lat')::numeric, (p->>'gps_long')::numeric, (p->>'gps_delta_meters')::numeric,
+    (p->>'gps_accuracy_m')::numeric,
     v_form, COALESCE((p->>'photo_required')::boolean, FALSE),
     COALESCE((p->>'photo_requirement_reason')::photo_requirement_reason, 'none'),
     p->>'photo_audit_selection_seed', p->>'photo_url',
@@ -293,10 +294,18 @@ BEGIN
     PERFORM public.sync_pest_alert(v_log_id, v_form->>'severity', v_tree, v_worker);
   END IF;
 
-  SELECT f INTO v_fraud FROM unnest(v_flags) AS f WHERE f IN ('qr_mismatch', 'gps_off_tree') LIMIT 1;
+  -- Presence alerts. A scanned QR that belongs to another tree is urgent (tier 1). Being
+  -- too far from the tree is "needs review" (tier 2): phone GPS is often off by 20–40 m
+  -- and trees stand ~9 m apart, so a distance flag alone is weak evidence.
+  IF 'qr_mismatch' = ANY(v_flags) THEN
+    v_fraud := 'qr_mismatch';
+  ELSIF 'gps_off_tree' = ANY(v_flags) THEN
+    v_fraud := 'gps_off_tree';
+  END IF;
   IF v_fraud IS NOT NULL THEN
     INSERT INTO public.alerts (tier, category, subtype, tree_id, worker_id, triggered_by_log_id)
-    VALUES ('tier_1', 'fraud_signal', v_fraud, v_tree, v_worker, v_log_id);
+    VALUES (CASE WHEN v_fraud = 'qr_mismatch' THEN 'tier_1' ELSE 'tier_2' END::alert_tier,
+            'fraud_signal', v_fraud, v_tree, v_worker, v_log_id);
   END IF;
 
   IF v_type = 'harvest' THEN
@@ -440,14 +449,14 @@ BEGIN
   PERFORM public.rollup_apply(v_root.log_id, -1); -- remove the old contribution…
   INSERT INTO public.task_logs (
     tree_id, task_def_id, task_type, assignment_id, worker_id, set_id,
-    submitted_at, form_opened_at, qr_scanned_at, qr_value, gps_lat, gps_long, gps_delta_meters,
+    submitted_at, form_opened_at, qr_scanned_at, qr_value, gps_lat, gps_long, gps_delta_meters, gps_accuracy_m,
     form_data, photo_required, photo_requirement_reason, photo_url,
     validation_status, validation_flags,
     correction_of_log_id, correction_type, correction_reason, amended_by
   ) VALUES (
     v_root.tree_id, v_root.task_def_id, v_root.task_type, v_root.assignment_id, v_root.worker_id, v_root.set_id,
     -- clock_timestamp(), not NOW(): two amendments in one transaction must still order.
-    clock_timestamp(), clock_timestamp(), v_root.qr_scanned_at, v_root.qr_value, v_root.gps_lat, v_root.gps_long, v_root.gps_delta_meters,
+    clock_timestamp(), clock_timestamp(), v_root.qr_scanned_at, v_root.qr_value, v_root.gps_lat, v_root.gps_long, v_root.gps_delta_meters, v_root.gps_accuracy_m,
     p_form, FALSE, 'none', v_root.photo_url,
     CASE WHEN cardinality(v_flags) > 0 THEN 'flagged' ELSE 'passed' END::validation_status, v_flags,
     v_root.log_id, 'correction', p_reason, p_actor

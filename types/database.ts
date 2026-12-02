@@ -115,6 +115,8 @@ export interface DbTree {
   long: number | string;
   /** When lat/long were captured on site; null = placeholder, GPS check skipped (019). */
   location_set_at: string | null;
+  /** ± metres of the fix the location was captured with (022); null = unknown. */
+  location_accuracy_m: number | string | null;
   zone: string;
   side: Side;
   row_num: number;
@@ -158,6 +160,7 @@ export interface DbTaskLog {
   gps_lat: number | null;
   gps_long: number | null;
   gps_delta_meters: number | null;
+  gps_accuracy_m: number | null;
   form_data: Record<string, unknown>;
   photo_required: boolean;
   photo_requirement_reason: PhotoRequirementReason;

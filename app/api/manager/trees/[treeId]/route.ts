@@ -3,6 +3,7 @@ import { z } from "zod";
 import { requireStaff } from "@/lib/auth/gate";
 import { plantedDateProblem, todayBkk } from "@/lib/time";
 import { canonicalVariety } from "@/lib/i18n/varieties";
+import { TREE_LOCATION_MAX_ACCURACY_M } from "@/lib/geo";
 import type { DbTree } from "@/types/database";
 
 // GET   /api/manager/trees/:treeId — tree + live status + every set (with derived
@@ -47,6 +48,7 @@ const PatchSchema = z.object({
   plantedDate: z.string().optional(),
   lat: z.number().min(-90).max(90).optional(),
   long: z.number().min(-180).max(180).optional(),
+  accuracy: z.number().nonnegative().optional(),
   status: z.enum(["active", "retired"]).optional(),
 });
 
@@ -60,7 +62,7 @@ export async function PATCH(request: Request, ctx: { params: Promise<{ treeId: s
   const parsed = PatchSchema.safeParse(body);
   if (!parsed.success) return NextResponse.json({ error: "bad_request" }, { status: 400 });
 
-  const { variety, plantedDate, lat, long, status } = parsed.data;
+  const { variety, plantedDate, lat, long, accuracy, status } = parsed.data;
   if ([variety, plantedDate, lat, long, status].every((v) => v === undefined)) {
     return NextResponse.json({ error: "bad_request" }, { status: 400 });
   }
@@ -70,6 +72,11 @@ export async function PATCH(request: Request, ctx: { params: Promise<{ treeId: s
   if ((lat === undefined) !== (long === undefined)) {
     return NextResponse.json({ error: "bad_request" }, { status: 400 });
   }
+  // A saved location switches the GPS check on for this tree — it must be precise, or
+  // every scan of it (and its neighbours ~9 m away) would be judged against a bad spot.
+  if (lat !== undefined && (accuracy === undefined || accuracy > TREE_LOCATION_MAX_ACCURACY_M)) {
+    return NextResponse.json({ error: "location_imprecise" }, { status: 422 });
+  }
 
   const update: Partial<DbTree> = {};
   if (variety !== undefined) update.variety = canonicalVariety(variety);
@@ -78,6 +85,7 @@ export async function PATCH(request: Request, ctx: { params: Promise<{ treeId: s
     update.lat = lat;
     update.long = long;
     update.location_set_at = new Date().toISOString(); // switches the GPS check on
+    update.location_accuracy_m = accuracy ?? null;
   }
   if (status !== undefined) {
     update.status = status;

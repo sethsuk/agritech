@@ -11,6 +11,7 @@ const BodySchema = z.object({
   qrValue: z.string(),
   gpsLat: z.number().nullable(),
   gpsLong: z.number().nullable(),
+  gpsAccuracy: z.number().nonnegative().max(100000).nullable().optional(),
   formData: z.record(z.string(), z.unknown()),
   photoUrl: z.string().url().nullable().optional(),
   notesText: z.string().nullable().optional(),
@@ -47,7 +48,7 @@ export async function POST(request: Request) {
   if (!parsed.success) {
     return NextResponse.json({ error: "bad_request" }, { status: 400 });
   }
-  const { logToken, qrValue, gpsLat, gpsLong, photoUrl, notesText } = parsed.data;
+  const { logToken, qrValue, gpsLat, gpsLong, gpsAccuracy, photoUrl, notesText } = parsed.data;
 
   const verified = verifyToken(logToken);
   if (!verified.ok) {
@@ -89,6 +90,7 @@ export async function POST(request: Request) {
     submittedAt,
     gpsLat,
     gpsLong,
+    gpsAccuracy,
     formData,
   });
 
@@ -112,6 +114,7 @@ export async function POST(request: Request) {
       qr_value: qrValue,
       gps_lat: gpsLat,
       gps_long: gpsLong,
+      gps_accuracy_m: gpsAccuracy != null ? Math.min(Math.round(gpsAccuracy * 10) / 10, 99999.9) : null,
       gps_delta_meters: validation.gpsDistanceMeters !== null
         ? Math.min(validation.gpsDistanceMeters, 999999.99)
         : null,

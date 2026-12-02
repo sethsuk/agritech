@@ -78,6 +78,8 @@ test("M6 — after logout, the next user never sees the previous user's records"
   await expect(page.locator("main li a").filter({ hasText: treeId }).first()).toBeVisible();
 
   await page.getByRole("button", { name: th("myLogsTitle") }).or(page.getByRole("button", { name: th("back") })).first().click();
+  // Let the Back navigation land first — tapping logout mid-navigation raced it.
+  await expect(page).toHaveURL(/\/scan/);
   await page.getByRole("button", { name: th("logout") }).click();
   await expect(page).toHaveURL(/\/login/);
   await loginAs(page, "worker2");

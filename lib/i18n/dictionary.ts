@@ -235,6 +235,21 @@ export const dict = {
     my: "GPS တည်နေရာ ဖတ်၍မရပါ ဒီပင်ဆီမှာ ထပ်စမ်းကြည့်ပါ",
     en: "Couldn't read GPS — try again at the tree",
   },
+  gpsWaitingPrecise: {
+    th: "กำลังรอสัญญาณที่แม่นยำ… ตอนนี้ ±{m} ม. (ต้องไม่เกิน ±{max} ม.) — ยืนนิ่งๆ ข้างต้น",
+    my: "တိကျသော အချက်ပြကို စောင့်နေသည်… ယခု ±{m} မီ (±{max} မီ အထိ လိုအပ်) — ပင်ဘေးတွင် ငြိမ်ငြိမ်ရပ်ပါ",
+    en: "Waiting for a precise fix… now ±{m} m (needs ±{max} m) — stand still by the tree",
+  },
+  gpsNotPrecise: {
+    th: "สัญญาณ GPS ยังไม่แม่นพอ (±{m} ม. ต้องไม่เกิน ±{max} ม.) — ลองใหม่ในที่โล่ง ห่างจากหลังคา",
+    my: "GPS မတိကျသေးပါ (±{m} မီ၊ ±{max} မီ အထိ လိုအပ်) — အမိုးနှင့်ဝေးသော ဟင်းလင်းပြင်တွင် ထပ်စမ်းပါ",
+    en: "GPS isn't precise enough yet (±{m} m, needs ±{max} m) — try again in the open, away from roofs",
+  },
+  err_location_imprecise: {
+    th: "ตำแหน่งต้นไม้ต้องแม่นยำไม่เกิน ±10 ม. กรุณาบันทึกตำแหน่งใหม่",
+    my: "ပင်၏တည်နေရာသည် ±10 မီ အတွင်း တိကျရမည် — ထပ်မံမှတ်တမ်းတင်ပါ",
+    en: "A tree's location must be precise to ±10 m — capture it again",
+  },
   warnBelow: { th: "ค่าต่ำกว่าเกณฑ์ปกติ", my: "ပုံမှန်ထက် နည်းနေသည်", en: "Below normal range" },
   warnAbove: { th: "ค่าสูงกว่าเกณฑ์ปกติ", my: "ပုံမှန်ထက် များနေသည်", en: "Above normal range" },
 
