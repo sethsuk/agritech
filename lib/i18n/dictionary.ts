@@ -205,9 +205,9 @@ export const dict = {
   newTreeTitle: { th: "เพิ่มต้นไม้ใหม่", my: "ဒူးရင်းပင် အသစ် ထည့်ရန်", en: "Add new tree" },
   treeIdLabel: { th: "รหัสต้นไม้", my: "ပင်နံပါတ်", en: "Tree ID" },
   treeIdFormatHint: {
-    th: "รูปแบบ: [โซน][ฝั่ง L/R][แถว]-[คอลัมน์] เช่น AL13-7",
-    my: "ပုံစံ: [ဇုန်][ဘက် L/R][အတန်း]-[ကော်လံ] ဥပမာ AL13-7",
-    en: "Format: [zone][side L/R][row]-[column] e.g. AL13-7",
+    th: "รูปแบบ: [โซน][ฝั่ง L/R/N][แถว]-[คอลัมน์] เช่น AL13-7",
+    my: "ပုံစံ: [ဇုန်][ဘက် L/R/N][အတန်း]-[ကော်လံ] ဥပမာ AL13-7",
+    en: "Format: [zone][side L/R/N][row]-[column] e.g. AL13-7",
   },
   invalidFormat: { th: "รูปแบบไม่ถูกต้อง", my: "ပုံစံ မမှန်ကန်ပါ", en: "Invalid format" },
   otherOption: { th: "อื่นๆ...", my: "အခြား...", en: "Other..." },

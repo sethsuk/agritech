@@ -1,6 +1,8 @@
 // Hand-written types matching our SQL schema.
 // Run `supabase gen types typescript` to regenerate automatically after schema changes.
 
+import type { Side } from "@/lib/treeId";
+
 export type UserRole = "worker" | "manager" | "owner";
 export type TreeStatus = "active" | "retired" | "dead";
 /** Why a set closed. All but "failed" are derived by sync_set() (014_functions.sql). */
@@ -114,7 +116,7 @@ export interface DbTree {
   /** When lat/long were captured on site; null = placeholder, GPS check skipped (019). */
   location_set_at: string | null;
   zone: string;
-  side: "L" | "R";
+  side: Side;
   row_num: number;
   position: number;
   planted_date: string;
@@ -197,7 +199,7 @@ export interface EffectiveTaskLog {
   log_id: string;
   tree_id: string;
   zone: string;
-  side: "L" | "R";
+  side: Side;
   task_def_id: string;
   task_type: string;
   set_id: string | null;
@@ -248,7 +250,7 @@ export interface WorkerStats {
 export interface TreeSummary {
   tree_id: string;
   zone: string;
-  side: "L" | "R";
+  side: Side;
   status: TreeStatus;
   last_log_at: string | null;
   open_alerts: number;

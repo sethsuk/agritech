@@ -26,7 +26,8 @@ test("bug 13 — worker metrics use plain names with explanations", async ({ pag
   await expect(page.getByText(th("flagRatePrefix")).filter({ visible: true }).first()).toBeVisible();
   await expect(page.getByText("แฟลก")).toHaveCount(0);
 
-  await page.getByRole("link", { name: /U Aung/ }).click();
+  // ^: not seed:demo's "(ทดสอบ) U Aung" on the dev DB
+  await page.getByRole("link", { name: /^U Aung/ }).click();
   await page.getByRole("button", { name: new RegExp(th("moreInfo")) }).filter({ visible: true }).first().click();
   await expect(page.locator("[data-infotip-panel]")).toContainText("ระบบตั้งข้อสังเกต");
 });

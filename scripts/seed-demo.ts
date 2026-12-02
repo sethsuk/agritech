@@ -242,7 +242,10 @@ async function seedActivity(workers: Record<string, string>) {
   }
   const { rows: trees } = await pg.query<Tree>(
     `SELECT tree_id, qr_code, variety, side, row_num, position FROM trees
-     WHERE zone = 'A' AND status = 'active' AND row_num <= 4 AND position <= 12 ORDER BY side, row_num, position`);
+     WHERE zone = 'A' AND status = 'active' AND row_num <= 4 AND position <= 12
+       -- mature, known-variety trees only: young plantings don't bloom or bear fruit
+       AND variety <> 'Unspecified' AND planted_date < current_date - interval '4 years'
+     ORDER BY side, row_num, position`);
   if (trees.length < 20) throw new Error(`expected zone A trees, found ${trees.length}`);
   const items = buildActivity(trees, workers);
 

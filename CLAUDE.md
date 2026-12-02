@@ -22,7 +22,10 @@ npm run test:unit       # Vitest: lib/time, validation (incl. presence/timing), 
 npm run test:sql        # RPC/view tests in rolled-back transactions + a two-connection race test
 
 npm run db:migrate      # runs supabase/migrations/*.sql in order via scripts/migrate.ts, then seeds task_definitions
-npm run db:seed:trees   # inserts 1035 trees in zone A (AL1-1…AL23-23, AR1-1…AR22-23)
+npm run db:seed:trees   # empty DB only: inserts zone A's 578 trees (AL, AR, AN) from data/trees_zone_a.csv
+npm run trees:sync      # dry run: diff zone A in the DB vs data/trees_zone_a.csv; `-- --apply` writes it (ENV_FILE for prod)
+npm run qr:labels       # printable QR label PDFs per section → qr-labels/ (gitignored); `-- --sample AL1-1` for one
+npx tsx scripts/normalize-tree-sheet.ts "<sheet export>.csv"   # field team's wide sheet → data/trees_zone_a.csv
 tsx scripts/seed-users.ts   # creates/repairs the 5 dummy accounts (owner, manager, 3 workers)
 npm run setup:storage   # creates the `task-photos` Supabase Storage bucket
 ENV_FILE=.env.prod npm run seed:demo   # test_ accounts (random creds, printed once) + ~4 weeks of sample logs
@@ -333,7 +336,16 @@ Three languages (`th` default, `my` Burmese, `en`). `lib/i18n/t.ts` resolves an 
   `display_name_*` columns via `taskDisplayName()`).
 - **Durian varieties** (`lib/i18n/varieties.ts`): `trees.variety` stores the romanized name
   (`Monthong`, …) whatever the UI language is. Translations are display-only, through
-  `varietyName()`. Never store a translated variety.
+  `varietyName()`. Never store a translated variety. A tree whose variety nobody has recorded
+  stores `UNSPECIFIED_VARIETY` ("Unspecified", shown as ไม่ระบุ) — never a guessed cultivar.
+- **The tree list** comes from the field team's survey: `data/trees_zone_a.csv` (made by
+  `scripts/normalize-tree-sheet.ts`) is read by the QR labels, `trees:sync` and the dev tree
+  seed. Zone A has three sections: `AL`, `AR` and the newer `AN` (side `N`, migration `020`).
+  The sheet records only ages, so `planted_date` is 1 January of the planting year
+  (`plantedDateFor` in `scripts/treeCsv.ts`; only the year matters to the farm). A twin tree
+  (ต้นคู่ — a second tree planted beside a failing one) shares one QR code and is **one** tree.
+  `trees:sync` deletes zone A trees that aren't in the survey, and refuses while anything
+  (logs, sets, alerts, assignments) still points to one.
 
 ### Route groups
 

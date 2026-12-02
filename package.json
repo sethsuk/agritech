@@ -19,7 +19,9 @@
     "test:sql": "tsx scripts/test-sql.ts",
     "test:unit": "vitest run",
     "setup:prod": "tsx scripts/setup-prod.ts",
-    "seed:demo": "tsx scripts/seed-demo.ts"
+    "seed:demo": "tsx scripts/seed-demo.ts",
+    "qr:labels": "tsx scripts/qr-labels.ts",
+    "trees:sync": "tsx scripts/sync-trees.ts"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.0",
@@ -41,6 +43,7 @@
   },
   "devDependencies": {
     "@eslint/eslintrc": "^3.3.7",
+    "@pdf-lib/fontkit": "^1.1.1",
     "@playwright/test": "1.62.0",
     "@tailwindcss/postcss": "^4.0.0",
     "@types/leaflet": "^1.9.15",
@@ -53,6 +56,7 @@
     "dotenv": "^17.4.2",
     "eslint": "^9.39.5",
     "eslint-config-next": "15.5",
+    "pdf-lib": "^1.17.1",
     "pg": "^8.21.0",
     "postcss": "^8.5.1",
     "tailwindcss": "^4.0.0",
