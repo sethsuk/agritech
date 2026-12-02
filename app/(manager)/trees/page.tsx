@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { replaceQuery } from "@/lib/client/replaceQuery";
 import { useT } from "@/lib/i18n/LanguageContext";
-import { useTrees, useOverview, type TreeRow } from "@/lib/client/queries";
+import { useTrees, useFarmConfig, type TreeRow } from "@/lib/client/queries";
 import { ZonePills } from "@/components/manager/FilterGroups";
 import { parseZoneKey, zoneKey } from "@/lib/treeId";
 import { daysSince } from "@/lib/time";
@@ -35,9 +35,7 @@ function Trees() {
   const { lang, tr } = useT();
   const params = useSearchParams();
   const trees = useTrees();
-  // Only for staleDays, which the dashboard snapshot already carries (cached).
-  const overview = useOverview();
-  const staleDays = overview.data?.staleDays ?? 3;
+  const staleDays = useFarmConfig().data?.staleDays ?? 3;
 
   const zone = parseZoneKey(params.get("zone")) ? params.get("zone")! : null;
   const staleOnly = params.get("stale") === "1";

@@ -2,7 +2,6 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireStaff } from "@/lib/auth/gate";
 import { toAuthPassword } from "@/lib/auth/pin";
-import { fetchAll } from "@/lib/supabase/fetchAll";
 import { reliabilityByWorker, emptyReliability } from "@/lib/derived";
 
 // GET  /api/manager/workers — every worker (active and deactivated) with live
@@ -59,11 +58,6 @@ export async function POST(request: Request) {
   const { displayName, username, password, language } = parsed.data;
   const email = `${username}@farm.local`;
 
-  // Workers currently see all zones — assign every zone that exists.
-  const { data: zoneRows } = await fetchAll((from, to) =>
-    admin.from("trees").select("zone").order("tree_id").range(from, to));
-  const zones = Array.from(new Set((zoneRows ?? []).map((r) => r.zone))).sort();
-
   const { data: authData, error: authErr } = await admin.auth.admin.createUser({
     email,
     password: toAuthPassword(password),
@@ -98,7 +92,9 @@ export async function POST(request: Request) {
 
   const { error: workerErr } = await admin
     .from("workers")
-    .insert({ worker_id: userId, language, assigned_zones: zones, trust_tier: "audit" });
+    // assigned_zones isn't read anywhere (workers see every zone; the RLS policy that
+    // used it is disabled) — it used to be filled by paging through every tree.
+    .insert({ worker_id: userId, language, assigned_zones: [], trust_tier: "audit" });
   if (workerErr) {
     console.error("workers insert error:", workerErr);
     await rollback();
@@ -107,5 +103,5 @@ export async function POST(request: Request) {
 
   // The PIN is echoed back once so the manager can hand it over; it's stored only as a
   // hash inside Supabase Auth and can't be retrieved later (only reset).
-  return NextResponse.json({ worker: { id: userId, displayName, username, email, password, language, zones } });
+  return NextResponse.json({ worker: { id: userId, displayName, username, email, password, language } });
 }

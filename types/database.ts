@@ -340,17 +340,21 @@ export interface Database {
       submit_task_log: { Args: { p: Record<string, unknown> }; Returns: RpcResult };
       correct_task_log: {
         Args: {
-          p_log_id: string; p_worker: string; p_form: Record<string, unknown>;
-          p_status: ValidationStatus; p_flags: string[]; p_reason: string;
+          p_log_id: string; p_actor: string; p_staff: boolean; p_form: Record<string, unknown>;
+          p_flags: string[]; p_reason: string;
         };
         Returns: RpcResult;
       };
-      void_task_log: { Args: { p_log_id: string; p_worker: string; p_reason: string }; Returns: RpcResult };
+      void_task_log: { Args: { p_log_id: string; p_actor: string; p_staff: boolean; p_reason: string }; Returns: RpcResult };
       dashboard_snapshot: { Args: { p_stale_days: number }; Returns: unknown };
       manager_set_failed: { Args: { p_set: string; p_failed: boolean }; Returns: RpcResult };
       fruit_by_grade: {
         Args: { p_since?: string | null; p_zone?: string | null; p_side?: string | null; p_worker?: string | null; p_status?: ValidationStatus | null };
         Returns: Record<string, number>;
+      };
+      log_total: {
+        Args: { p_since?: string | null; p_zone?: string | null; p_side?: string | null; p_task?: string | null; p_worker?: string | null; p_status?: ValidationStatus | null };
+        Returns: number;
       };
     };
   };

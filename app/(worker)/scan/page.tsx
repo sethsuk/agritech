@@ -2,6 +2,7 @@
 
 import { useState, useCallback, useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
+import { useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { toast } from "sonner";
 import { QrScanner } from "@/components/worker/QrScanner";
@@ -9,6 +10,7 @@ import { WorkerHeader } from "@/components/worker/WorkerHeader";
 import { useT } from "@/lib/i18n/LanguageContext";
 import { errorMessage } from "@/lib/i18n/labels";
 import { RECENT_TREES_KEY, setScan } from "@/lib/client/scanContext";
+import { qk } from "@/lib/client/queries";
 
 const RECENT_KEY = RECENT_TREES_KEY;
 const RECENT_MAX = 5;
@@ -27,6 +29,7 @@ function rememberTree(id: string) {
 
 export default function ScanPage() {
   const router = useRouter();
+  const queryClient = useQueryClient();
   const { lang, tr } = useT();
   const [manualId, setManualId] = useState("");
   const [checking, setChecking] = useState(false);
@@ -58,7 +61,10 @@ export default function ScanPage() {
           fail(res.status === 404 ? tr("scanNotFound") : errorMessage(body, lang));
           return;
         }
-        const { tree } = await res.json();
+        const found = await res.json();
+        const { tree } = found;
+        // Same response the tree page needs ({ tree, sets }) — hand it over, don't refetch.
+        queryClient.setQueryData(qk.workerTree(tree.tree_id), found);
         rememberTree(tree.tree_id);
         // A real QR payload is stored as scanned; anything else matched by tree ID was typed,
         // so store the canonical ID ("al1-1" → "AL1-1") — presence.ts then flags it as a

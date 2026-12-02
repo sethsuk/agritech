@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { requireStaff } from "@/lib/auth/gate";
+import { STALE_TREE_DAYS } from "@/lib/server/config";
 
 /**
  * GET /api/manager/overview
@@ -13,8 +14,6 @@ import { requireStaff } from "@/lib/auth/gate";
  * filter click and summed fruit in JS (silently capped at 1000 rows).
  */
 
-// Days without a log before a tree counts as "not checked recently". Deployment config.
-const STALE_TREE_DAYS = Number(process.env.STALE_TREE_DAYS ?? "3");
 
 export async function GET() {
   const gate = await requireStaff();

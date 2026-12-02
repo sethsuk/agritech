@@ -28,6 +28,7 @@ export const qk = {
   myLogs: ["myLogs"] as const,
   managers: ["managers"] as const,
   myLog: (id: string) => ["myLog", id] as const,
+  farmConfig: ["farmConfig"] as const,
 };
 
 // --- Shared ---
@@ -44,8 +45,10 @@ export function useWorkerTree(treeId: string) {
   return useQuery({
     queryKey: qk.workerTree(treeId),
     queryFn: () => api<{ tree: DbTree; sets: SetState[] }>(`/api/trees/${encodeURIComponent(treeId)}`),
-    // Set counts change whenever anyone logs a harvest — keep this one fresh.
-    staleTime: 0,
+    // Set counts change whenever anyone logs a harvest, so this stays fresher than the
+    // Infinity default — but not 0: scan → tree page → task form → back used to fetch the
+    // same tree 3–4 times in a minute. The scan page seeds it; a submit invalidates it.
+    staleTime: 30_000,
   });
 }
 
@@ -112,6 +115,14 @@ export type AlertStatusTab = Extract<AlertStatus, "open" | "resolved" | "dismiss
 
 export type TreeRow = Pick<DbTree, "tree_id" | "qr_code" | "zone" | "side" | "row_num" | "position" | "variety" | "status">
   & Pick<TreeSummary, "last_log_at" | "open_alerts" | "has_tier1_alert" | "open_sets">;
+
+/** Zone list + stale threshold for the Trees / Logs filters — tiny, cached for the session. */
+export function useFarmConfig() {
+  return useQuery({
+    queryKey: qk.farmConfig,
+    queryFn: () => api<{ zones: string[]; staleDays: number }>("/api/manager/farm-config"),
+  });
+}
 
 export function useTrees() {
   return useQuery({
