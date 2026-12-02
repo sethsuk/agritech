@@ -53,20 +53,34 @@ export async function GET(request: Request) {
   }
 
   let q = admin.from("effective_task_logs")
-    .select("log_id, tree_id, zone, side, task_def_id, task_type, worker_id, worker_name, submitted_at, validation_status, validation_flags, form_data, latest_correction_id", { count: "exact" });
+    .select("log_id, tree_id, zone, side, task_def_id, task_type, worker_id, worker_name, submitted_at, validation_status, validation_flags, form_data, latest_correction_id"); // no exact count: see log_total below
   if (f.since) q = q.gte("submitted_at", f.since.toISOString());
   if (f.zone) q = q.eq("zone", f.zone.zone).eq("side", f.zone.side);
   if (f.task) q = q.eq("task_type", f.task);
   if (f.worker) q = q.eq("worker_id", f.worker);
   if (f.status) q = q.eq("validation_status", f.status);
 
-  const { data, count, error } = await q
-    .order("submitted_at", { ascending: false })
-    .range(f.page * PAGE_SIZE, f.page * PAGE_SIZE + PAGE_SIZE - 1);
-  if (error) {
-    console.error("logs load failed:", error);
+  // The page of rows and the total run in parallel. The total comes from the daily
+  // rollups (log_total) — an exact COUNT over effective_task_logs rescanned every log on
+  // each page change, which is what the rollups exist to avoid.
+  const [rows, total] = await Promise.all([
+    q.order("submitted_at", { ascending: false })
+      .range(f.page * PAGE_SIZE, f.page * PAGE_SIZE + PAGE_SIZE - 1),
+    admin.rpc("log_total", {
+      p_since: f.since ? bkkDate(f.since) : null,
+      p_zone: f.zone?.zone ?? null,
+      p_side: f.zone?.side ?? null,
+      p_task: f.task,
+      p_worker: f.worker,
+      p_status: f.status,
+    }),
+  ]);
+  const { data, error } = rows;
+  if (error || total.error) {
+    console.error("logs load failed:", error ?? total.error);
     return NextResponse.json({ error: "server_error" }, { status: 500 });
   }
+  const count = total.data ?? 0;
 
   return NextResponse.json({ logs: data ?? [], total: count ?? 0, page: f.page, pageSize: PAGE_SIZE });
 }

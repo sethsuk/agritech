@@ -7,7 +7,7 @@ import { replaceQuery } from "@/lib/client/replaceQuery";
 import { useT } from "@/lib/i18n/LanguageContext";
 import { flagLabel, formValueLabel, sortTaskDefs, taskLabel, validationStatusLabel } from "@/lib/i18n/labels";
 import { t, taskDisplayName, type Lang } from "@/lib/i18n/t";
-import { useLogGrades, useLogs, useOverview, useTaskDefs, useWorkers, type LogFilters } from "@/lib/client/queries";
+import { useLogGrades, useLogs, useFarmConfig, useTaskDefs, useWorkers, type LogFilters } from "@/lib/client/queries";
 import { formatDateTime, RANGE_KEYS, type RangeKey } from "@/lib/time";
 import { parseZoneKey, zoneKey } from "@/lib/treeId";
 import { validationBadgeClass } from "@/lib/ui/badges";
@@ -38,7 +38,7 @@ function Logs() {
   const params = useSearchParams();
   const taskDefs = useTaskDefs();
   const workers = useWorkers();
-  const overview = useOverview(); // cached — only for the zone list
+  const farmConfig = useFarmConfig(); // zone list (tiny, cached)
 
   const filters: LogFilters = {
     range: (RANGE_KEYS as string[]).includes(params.get("range") ?? "") ? params.get("range")! : "all",
@@ -81,7 +81,7 @@ function Logs() {
         <ZonePills
           label={tr("zoneLabel")}
           allLabel={tr("filterZoneAll")}
-          zones={(overview.data?.zones ?? []).map((z) => zoneKey(z.zone, z.side))}
+          zones={farmConfig.data?.zones ?? []}
           value={filters.zone || null}
           onChange={(z) => setFilter("zone", z ?? "")}
         />

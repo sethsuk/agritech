@@ -131,6 +131,21 @@ CREATE OR REPLACE FUNCTION public.fruit_by_grade(
   ) t
 $$;
 
+-- How many live records match the Logs page's filters — from the rollups, so paging
+-- through "all time" no longer runs an exact COUNT over every log. Same filters as the
+-- page (since = a Bangkok calendar day; the rollup day is the record's Bangkok date).
+CREATE OR REPLACE FUNCTION public.log_total(
+  p_since DATE DEFAULT NULL, p_zone TEXT DEFAULT NULL, p_side TEXT DEFAULT NULL,
+  p_task TEXT DEFAULT NULL, p_worker UUID DEFAULT NULL, p_status validation_status DEFAULT NULL
+) RETURNS INTEGER LANGUAGE sql STABLE AS $$
+  SELECT COALESCE(SUM(n), 0)::int FROM public.daily_log_counts
+  WHERE (p_since IS NULL OR day >= p_since)
+    AND (p_zone IS NULL OR (zone = p_zone AND side = p_side))
+    AND (p_task IS NULL OR task_type = p_task)
+    AND (p_worker IS NULL OR worker_id = p_worker)
+    AND (p_status IS NULL OR validation_status = p_status)
+$$;
+
 -- ---------------------------------------------------------------------------------
 -- Readers rebuilt on the rollups / per-row index lookups (moved here from 013 because
 -- they now depend on the rollup tables).
@@ -217,6 +232,7 @@ LEFT JOIN (
 REVOKE EXECUTE ON FUNCTION public.rollup_apply(UUID, INTEGER) FROM PUBLIC, anon, authenticated;
 REVOKE EXECUTE ON FUNCTION public.rollup_rebuild() FROM PUBLIC, anon, authenticated;
 REVOKE EXECUTE ON FUNCTION public.fruit_by_grade(DATE, TEXT, TEXT, UUID, validation_status) FROM PUBLIC, anon, authenticated;
+REVOKE EXECUTE ON FUNCTION public.log_total(DATE, TEXT, TEXT, TEXT, UUID, validation_status) FROM PUBLIC, anon, authenticated;
 
 -- Backfill once (a fresh or newly-upgraded database has empty rollups).
 DO $$

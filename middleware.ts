@@ -25,8 +25,12 @@ export async function middleware(request: NextRequest) {
     },
   );
 
-  // Refresh session — required for SSR auth to work
-  const { data: { user } } = await supabase.auth.getUser();
+  // Refresh the session cookies (required for SSR auth) and learn whether anyone is
+  // signed in. getClaims verifies the JWT locally when the project signs with asymmetric
+  // keys (falling back to a getUser round trip otherwise); pages re-check the user and
+  // role authoritatively in lib/auth/gate.ts, so this is only the "anyone?" redirect.
+  const { data } = await supabase.auth.getClaims();
+  const user = data?.claims?.sub ?? null;
 
   const { pathname } = request.nextUrl;
 
@@ -35,7 +39,7 @@ export async function middleware(request: NextRequest) {
   const publicPaths = ["/login", "/auth"];
   const isPublic = publicPaths.some((p) => pathname === p || pathname.startsWith(`${p}/`));
 
-  if (!user && !isPublic && !pathname.startsWith("/api")) {
+  if (!user && !isPublic) {
     // Not logged in → send to worker login (default)
     const url = request.nextUrl.clone();
     url.pathname = "/login";
@@ -45,8 +49,11 @@ export async function middleware(request: NextRequest) {
   return supabaseResponse;
 }
 
+// /api is excluded: every route authenticates itself through lib/auth/gate.ts (whose
+// cookie client also refreshes an expired session), so running the middleware there only
+// added an extra Supabase Auth round trip to every API call.
 export const config = {
   matcher: [
-    "/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)",
+    "/((?!api/|_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)",
   ],
 };

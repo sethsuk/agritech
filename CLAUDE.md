@@ -378,7 +378,12 @@ deliberately different shapes with 📅 / 📍 labels, because identical chip ro
 ### Deployment (Vercel)
 
 Pushing to `main` deploys production; any other branch deploys a preview (Vercel Authentication
-required to view). Production uses the prod Supabase project (Singapore), previews the dev one
+required to view). **CI** (`.github/workflows/ci.yml`) runs lint, `tsc`, unit tests and a build on
+every PR, and `main` requires it to pass before merging. The SQL and e2e suites need the dev
+Supabase project, so they are NOT in CI — run `npm run test:sql` and `npm run test:e2e` locally
+before merging anything that touches SQL, API routes or flows. A PR that changes an RPC's
+signature must run `ENV_FILE=.env.prod npm run db:migrate` right after its deploy (or before
+merging, when the new SQL is backward compatible). Production uses the prod Supabase project (Singapore), previews the dev one
 (Ohio). `vercel.ts` runs all functions in `sin1`, next to the prod DB — every request makes
 several Supabase round trips, so the region must match production's. Vercel reads `vercel.ts`
 statically on git deploys, so values must be literals (a `VERCEL_ENV` check is dropped and the
