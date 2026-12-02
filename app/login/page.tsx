@@ -35,7 +35,8 @@ function Login() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // Workers sign in with a 4–6 digit PIN: open the number pad by default. Managers'
-  // passwords have letters — one tap switches the keyboard.
+  // passwords have letters — one tap switches the keyboard. TODO: every account moves to
+  // a numeric PIN later (see CLAUDE.md "Planned: PINs for everyone"); then drop this toggle.
   const [letters, setLetters] = useState(false);
   const inactive = params.get("reason") === "inactive";
 
