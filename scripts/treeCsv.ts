@@ -58,3 +58,42 @@ export function readTreeCsv(path = TREE_CSV_PATH): TreeCsvRow[] {
     return { ...cols, parsed };
   });
 }
+
+// --- Survey rules (the owner's decisions, Dec 2026) ---
+
+// The year the field survey was taken: ages in the sheet count back from it. A constant, not
+// "this year", so re-running the normalizer later doesn't shift every planted date.
+export const SURVEY_YEAR = 2026;
+
+const TYPOS: [RegExp, string][] = [
+  [/ต้นคู้/g, "ต้นคู่"],
+  [/ไม่ค่อนสวย/g, "ไม่ค่อยสวย"],
+];
+
+export function fixSurveyTypos(text: string): string {
+  return TYPOS.reduce((s, [from, to]) => s.replace(from, to), text);
+}
+
+/** A note like "ปลูก2026", "ปลูกใหม่" or "ปลูกทดแทน 2023" marks a (re)planted young tree. */
+export const isNewPlanting = (notes: string) => notes.includes("ปลูก");
+
+/** A new planting with no age in the sheet is a year old. */
+export function surveyAge(age: string, notes: string): string {
+  return !age && isNewPlanting(notes) ? "1" : age;
+}
+
+/**
+ * The survey only records age, so the planted date is 1 January of the planting year: the
+ * year written in the note when there is one ("ปลูกทดแทน 2023"); SURVEY_YEAR for any other
+ * new planting (the sheet's own ones say "ปลูก2026"); else SURVEY_YEAR − age.
+ * Only the year matters to the farm. Returns "" when none of these is known.
+ */
+export function plantedDateFor(age: string, notes: string): string {
+  const noted = /(\d{4})/.exec(notes)?.[1];
+  const years = Number.parseInt(age, 10);
+  const year = noted ? Number(noted)
+    : isNewPlanting(notes) ? SURVEY_YEAR
+    : Number.isFinite(years) ? SURVEY_YEAR - years
+    : null;
+  return year ? `${year}-01-01` : "";
+}

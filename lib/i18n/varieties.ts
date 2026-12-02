@@ -29,6 +29,20 @@ const VARIETY_NAMES: Record<string, I18nString> = {
   Puangmanee: { th: "พวงมณี", my: "ပွမ်မဏီ", en: "Puangmanee" },
 };
 
+/**
+ * The value to store for a typed variety: a known cultivar's name in any language (or case)
+ * becomes its romanized key, so "หมอนทอง" typed into "other" is stored as "Monthong".
+ * Anything else is kept as typed.
+ */
+export function canonicalVariety(input: string): string {
+  const typed = input.trim();
+  const lower = typed.toLowerCase();
+  for (const [key, names] of Object.entries(VARIETY_NAMES)) {
+    if (key.toLowerCase() === lower || Object.values(names).some((n) => n.toLowerCase() === lower)) return key;
+  }
+  return typed;
+}
+
 /** Display name for a stored variety. Custom varieties render unchanged. */
 export function varietyName(variety: string, lang: Lang = "th"): string {
   const known = VARIETY_NAMES[variety];

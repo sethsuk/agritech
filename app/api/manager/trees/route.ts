@@ -4,6 +4,7 @@ import { requireStaff } from "@/lib/auth/gate";
 import { parseTreeId, qrCodeForTreeId } from "@/lib/treeId";
 import { plantedDateProblem } from "@/lib/time";
 import { fetchAll } from "@/lib/supabase/fetchAll";
+import { canonicalVariety } from "@/lib/i18n/varieties";
 import type { DbTree, TreeSummary } from "@/types/database";
 
 // GET  /api/manager/trees — EVERY tree (active and retired) with its live status from
@@ -82,7 +83,7 @@ export async function POST(request: Request) {
       side: parsedId.side,
       row_num: parsedId.rowNum,
       position: parsedId.position,
-      variety,
+      variety: canonicalVariety(variety),
       planted_date: plantedDate,
       status: "active",
     })

@@ -341,6 +341,11 @@ Three languages (`th` default, `my` Burmese, `en`). `lib/i18n/t.ts` resolves an 
 - **The tree list** comes from the field team's survey: `data/trees_zone_a.csv` (made by
   `scripts/normalize-tree-sheet.ts`) is read by the QR labels, `trees:sync` and the dev tree
   seed. Zone A has three sections: `AL`, `AR` and the newer `AN` (side `N`, migration `020`).
+  The sheet records only ages, so `planted_date` is 1 January of the planting year
+  (`plantedDateFor` in `scripts/treeCsv.ts`; only the year matters to the farm). A twin tree
+  (ต้นคู่ — a second tree planted beside a failing one) shares one QR code and is **one** tree.
+  `trees:sync` deletes zone A trees that aren't in the survey, and refuses while anything
+  (logs, sets, alerts, assignments) still points to one.
 
 ### Route groups
 

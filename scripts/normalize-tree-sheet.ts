@@ -6,14 +6,24 @@
  *
  * The sheet is a wide grid laid out like the field: every 6 columns are one tree —
  * code, age (years), variety (Thai), condition, problem, notes — and header rows
- * ("อายุ(ปี)", …) separate the sections. planted_date is left empty: it is filled in by
- * hand (the sheet only has age), and scripts/sync-trees.ts skips trees without it.
+ * ("อายุ(ปี)", …) separate the sections.
+ *
+ * The owner's rules for the survey (treeCsv.ts):
+ * - known typos are fixed (ต้นคู้ → ต้นคู่, ไม่ค่อนสวย → ไม่ค่อยสวย);
+ * - a new planting (note contains ปลูก) with no age is age 1;
+ * - a tree with no condition filled in is ปกติ;
+ * - planted_date = 1 January of the planting year (plantedDateFor) — the sheet has only ages.
+ * Condition / problem / notes are otherwise kept as the farm wrote them. A twin tree (ต้นคู่:
+ * a second tree planted beside a failing one) shares one QR code and is one tree.
  * Re-running overwrites data/trees_zone_a.csv but keeps any planted_date / variety already
- * filled in there for the same tree.
+ * filled in there for the same tree, so a real date typed in later is never overwritten.
  */
 import { existsSync, readFileSync, writeFileSync } from "fs";
 import { parseTreeId } from "../lib/treeId";
-import { TREE_CSV_COLUMNS, TREE_CSV_PATH, csvLine, parseCsv, readTreeCsv } from "./treeCsv";
+import {
+  TREE_CSV_COLUMNS, TREE_CSV_PATH, csvLine, fixSurveyTypos, parseCsv, plantedDateFor,
+  readTreeCsv, surveyAge,
+} from "./treeCsv";
 
 // Thai variety names in the survey → the romanized name stored in trees.variety
 // (see lib/i18n/varieties.ts). An unknown name stops the script rather than guessing.
@@ -41,8 +51,10 @@ function main() {
 
   grid.forEach((cells, r) => {
     for (let c = 0; c < cells.length; c += BLOCK) {
-      const [code = "", age = "", varietyTh = "", condition = "", problem = "", notes = ""] =
-        cells.slice(c, c + BLOCK).map((v) => v.trim());
+      const [code = "", rawAge = "", varietyTh = "", rawCondition = "", problem = "", notes = ""] =
+        cells.slice(c, c + BLOCK).map((v) => fixSurveyTypos(v.trim()));
+      const age = surveyAge(rawAge, notes);
+      const condition = rawCondition || "ปกติ";
       if (!code) continue;
       if (code === "อายุ(ปี)" || !/^[A-Za-z]/.test(code)) continue; // header cells
       const treeId = code.toUpperCase();
@@ -62,7 +74,7 @@ function main() {
         age_years: age,
         variety_th: varietyTh,
         variety: variety || prev?.variety || "",
-        planted_date: prev?.planted_date ?? "",
+        planted_date: prev?.planted_date || plantedDateFor(age, notes),
         condition,
         problem,
         notes,

@@ -12,8 +12,10 @@
  * - In the CSV, not in the DB (e.g. the AN section) → inserted with placeholder coordinates
  *   and location_set_at NULL (GPS check off until someone captures it on site). Needs a
  *   planted_date (NOT NULL): rows without one are listed and skipped — re-run once filled in.
- * - Active zone A trees not in the CSV (the old placeholder grid) → retired, not deleted,
- *   so any logs on them keep their tree.
+ * - Zone A trees not in the CSV (the old placeholder grid) → deleted: they never existed on
+ *   the farm. A tree that anything still points to (task_logs, sets, alerts, assignments) is
+ *   listed instead, and --apply refuses until it's cleared (e.g. seed:demo -- --reset), so
+ *   no real history is ever lost or orphaned.
  * Only zone A is read or written; the e2e zone Z and any other zone are left alone.
  * Re-running after --apply is a no-op unless the CSV changed.
  */
@@ -21,7 +23,6 @@ import { Client } from "pg";
 import { config } from "dotenv";
 import { resolve } from "path";
 import { qrCodeForTreeId } from "../lib/treeId";
-import { todayBkk } from "../lib/time";
 import { UNSPECIFIED_VARIETY } from "../lib/i18n/varieties";
 import { readTreeCsv, type TreeCsvRow } from "./treeCsv";
 
@@ -87,7 +88,16 @@ async function main() {
       if (existing.status === "dead") notReactivated.push(t.tree_id);
       if (what.length) updates.push({ t, variety, plantedDate, reactivate, what });
     }
-    const retire = rows.filter((r) => !inCsv.has(r.tree_id) && r.status === "active").map((r) => r.tree_id);
+    const missing = rows.filter((r) => !inCsv.has(r.tree_id)).map((r) => r.tree_id);
+    const { rows: refRows } = await client.query<{ tree_id: string }>(
+      `SELECT DISTINCT tree_id FROM (
+         SELECT tree_id FROM public.task_logs UNION ALL SELECT tree_id FROM public.sets
+         UNION ALL SELECT tree_id FROM public.alerts UNION ALL SELECT tree_id FROM public.assignments
+       ) refs WHERE tree_id = ANY($1)`,
+      [missing],
+    );
+    const referenced = refRows.map((r) => r.tree_id).sort();
+    const remove = missing.filter((id) => !referenced.includes(id));
 
     const target = process.env.ENV_FILE ?? ".env.local";
     console.log(`${APPLY ? "Applying" : "Dry run"} against ${target}: ${csv.length} trees in the CSV, ${rows.length} zone ${ZONE} trees in the DB\n`);
@@ -98,7 +108,11 @@ async function main() {
     for (const u of updates.slice(0, 5)) console.log(`             ${u.t.tree_id}: ${u.what.join(", ")}`);
     if (updates.length > 5) console.log(`             … and ${updates.length - 5} more`);
     console.log(`  insert   ${inserts.length} trees${inserts.length ? `: ${preview(inserts.map((t) => t.tree_id))}` : ""}`);
-    console.log(`  retire   ${retire.length} trees not in the survey${retire.length ? `: ${preview(retire)}` : ""}`);
+    console.log(`  delete   ${remove.length} trees not in the survey${remove.length ? `: ${preview(remove)}` : ""}`);
+    if (referenced.length) {
+      console.log(`\n  ⛔ ${referenced.length} trees not in the survey still have logs/sets/alerts/assignments: ${preview(referenced)}` +
+        `\n     Clear that data first (e.g. seed:demo -- --reset); --apply refuses until then.`);
+    }
     if (skipped.length) {
       console.log(`\n  ⚠ ${skipped.length} new trees NOT inserted — no planted_date in the CSV yet: ${preview(skipped)}`);
     }
@@ -110,6 +124,7 @@ async function main() {
       console.log("\nNothing written. Re-run with --apply to write these changes.");
       return;
     }
+    if (referenced.length) throw new Error("refusing to apply: trees not in the survey still have data (see above)");
 
     await client.query("BEGIN");
     try {
@@ -132,18 +147,15 @@ async function main() {
             t.parsed.position, t.variety || UNSPECIFIED_VARIETY, t.planted_date],
         );
       }
-      if (retire.length) {
-        await client.query(
-          `UPDATE public.trees SET status = 'retired', retired_date = $2 WHERE tree_id = ANY($1)`,
-          [retire, todayBkk()],
-        );
+      if (remove.length) {
+        await client.query(`DELETE FROM public.trees WHERE zone = $2 AND tree_id = ANY($1)`, [remove, ZONE]);
       }
       await client.query("COMMIT");
     } catch (err) {
       await client.query("ROLLBACK");
       throw err;
     }
-    console.log(`\n✓ Written: ${updates.length} updated, ${inserts.length} inserted, ${retire.length} retired.`);
+    console.log(`\n✓ Written: ${updates.length} updated, ${inserts.length} inserted, ${remove.length} deleted.`);
   } finally {
     await client.end();
   }

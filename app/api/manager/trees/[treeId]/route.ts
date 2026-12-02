@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireStaff } from "@/lib/auth/gate";
 import { plantedDateProblem, todayBkk } from "@/lib/time";
+import { canonicalVariety } from "@/lib/i18n/varieties";
 import type { DbTree } from "@/types/database";
 
 // GET   /api/manager/trees/:treeId — tree + live status + every set (with derived
@@ -71,7 +72,7 @@ export async function PATCH(request: Request, ctx: { params: Promise<{ treeId: s
   }
 
   const update: Partial<DbTree> = {};
-  if (variety !== undefined) update.variety = variety;
+  if (variety !== undefined) update.variety = canonicalVariety(variety);
   if (plantedDate !== undefined) update.planted_date = plantedDate;
   if (lat !== undefined && long !== undefined) {
     update.lat = lat;

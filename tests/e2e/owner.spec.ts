@@ -27,7 +27,8 @@ test.describe.serial("owner: create, view, and remove a manager", () => {
   test("owner sees the Managers nav link and the existing manager", async ({ page }) => {
     await page.getByRole("link", { name: "ผู้จัดการ" }).click();
     await expect(page).toHaveURL(/\/managers/);
-    await expect(page.getByText("manager@farm.local")).toBeVisible();
+    // exact: the dev DB may also hold seed:demo's test_manager@farm.local
+    await expect(page.getByText("manager@farm.local", { exact: true })).toBeVisible();
   });
 
   test("creates a new manager", async ({ page }) => {

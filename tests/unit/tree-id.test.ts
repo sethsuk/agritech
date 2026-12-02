@@ -1,6 +1,15 @@
 import { describe, expect, it } from "vitest";
 import { parseTreeId, parseZoneKey, qrCodeForTreeId } from "@/lib/treeId";
-import { UNSPECIFIED_VARIETY, varietyName } from "@/lib/i18n/varieties";
+import { UNSPECIFIED_VARIETY, canonicalVariety, varietyName } from "@/lib/i18n/varieties";
+
+describe("canonicalVariety", () => {
+  it("stores a known cultivar's romanized name whatever language it was typed in", () => {
+    expect(canonicalVariety(" หมอนทอง ")).toBe("Monthong");
+    expect(canonicalVariety("ก้านยาว")).toBe("Kanyao");
+    expect(canonicalVariety("monthong")).toBe("Monthong");
+    expect(canonicalVariety("Musang King")).toBe("Musang King");
+  });
+});
 
 describe("tree IDs", () => {
   it("parses all three sections of zone A, including the newer AN", () => {
