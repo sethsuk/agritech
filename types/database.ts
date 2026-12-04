@@ -439,6 +439,46 @@ export interface EffectiveCaseLog {
   latest_correction_id: string | null;
 }
 
+/** A product offered on an apply to-do, with this tree's dose (028). */
+export interface CareTodoProduct {
+  product_id: string;
+  name: string;
+  status: ProductStatus;
+  rank: number;
+  farm_rate: string | null;
+  measure_hint: string | null;
+  dose_amount: number | null;
+  dose_unit: string | null;
+}
+
+/** One step occurrence a tree still needs, due within 7 days or overdue (028, derived). */
+export interface CareTodo {
+  tree_id: string;
+  zone: string;
+  side: string;
+  row_num: number;
+  position: number;
+  case_id: string;
+  problem_code: string;
+  case_status: CaseStatus;
+  plan_id: string;
+  plan_version: number;
+  step_id: string;
+  step_code: string;
+  kind: PlanStepKind;
+  occurrence: number;
+  action_th: string;
+  action_my: string | null;
+  action_en: string | null;
+  photo_required: boolean;
+  approval_required: boolean;
+  due_on: string;
+  state: "overdue" | "due" | "upcoming";
+  size_class: TreeSizeClass;
+  blocked_reason: "no_product" | "product_unverified" | "awaiting_approval" | null;
+  products: CareTodoProduct[];
+}
+
 /**
  * Write RPCs return either a success payload or `{ error: <code>, ...details }` — never
  * raise — so API routes can map the code to a translated message.
@@ -487,6 +527,7 @@ export interface Database {
       worker_stats: { Row: Flatten<WorkerStats>; Relationships: [] };
       tree_summary: { Row: Flatten<TreeSummary>; Relationships: [] };
       effective_case_logs: { Row: Flatten<EffectiveCaseLog>; Relationships: [] };
+      care_todos: { Row: Flatten<CareTodo>; Relationships: [] };
     };
     Functions: {
       submit_task_log: { Args: { p: Record<string, unknown> }; Returns: RpcResult };

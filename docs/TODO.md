@@ -177,13 +177,18 @@ T-027 + T-028 + T-040 + T-041 ── T-038 load confirmed products & plans into 
     plus `manager_open_case` (with an optional back-dated open — T-037 uses it). Resolving or
     cancelling closes the case's `case_*` alerts. Tested in `13_case_flow.sql`.
 
-- [ ] **T-025** `care_todos` view `area:sql` `size:L`
+- [x] **T-025** `care_todos` view `area:sql` `size:L`
   - Files: `supabase/migrations/028_care_todos.sql`, `tests/sql/15_care_todos.sql`, `types/database.ts`
   - Blocked by: T-022
   - Done when: per the design (due_on, state, occurrences, `blocked_reason`, size class, doses);
     SQL tests: plan day offsets (master AT01-style), a voided step log reopens the to-do, a
     repeat step generates occurrences only to today+7, a resolved case drops its to-dos,
     unverified products block; `EXPLAIN ANALYZE` on demo data in the PR.
+  - Result: `028_care_todos.sql`; `tests/sql/14_care_todos.sql` (offsets, today/overdue/upcoming,
+    open-ended repeats to today+7, doses by size, the three blocked reasons, log/void/resolve/
+    retired tree). Worst case on dev — a case on all 578 zone A trees, 8-step plan, 12.7k to-do
+    rows — 172 ms execution; real reads filter by tree/zone. "Done" is checked against
+    `task_logs` root rows directly (same rule as `effective_case_logs`, uses the index).
 
 - [ ] **T-026** Task definitions + `problem_picker` / `product_picker` field types `area:worker-ui` `size:L`
   - Files: `supabase/seed/01_task_definitions.sql`, `types/database.ts` (TaskField),

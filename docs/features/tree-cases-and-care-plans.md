@@ -210,7 +210,8 @@ blocked_reason = 'product_unverified' when every product of the step is unverifi
                  'awaiting_approval'  when approval_required (until Q1 is decided)
 ```
 
-Open-ended repeats are generated only up to `today + 7` (`generate_series`). The view also
+Open-ended repeats are generated only up to `today + 7` (`generate_series`). Built in T-025; `blocked_reason` also has
+`no_product` (an apply step whose plan lists no usable product). Retired products are left out. The view also
 returns the tree's size class and, per allowed product, the dose for that size — so the to-do
 can say "R046 · 2 L of mix".
 
