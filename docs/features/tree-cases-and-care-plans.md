@@ -192,12 +192,25 @@ the step's products **and verified** (else `{error: "product_unverified"}`).
 |---|---|---|
 | `problem_report_v1` | worker finds a problem → **opens a case** (like bloom opens a set) | `problem` (`problem_picker`), `severity` 1–4, photo always |
 | `case_inspection_v1` | inspection steps | `severity` 1–4, `propose_close` toggle, note |
-| `treatment_application_v1` | product steps | `product` (`product_picker`, limited to the step's products), amount, unit |
+| `treatment_application_v1` | product steps | `product_id` (`product_picker`, limited to the step's products), `product_amount`, `product_unit` (L/kg/g) |
+| `case_checklist_v1` | `other` steps | `done` toggle, note |
+
+As built (T-023): field ids are `problem_code`, `severity` ("1"–"4"), `propose_close`,
+`product_id`/`product_amount`/`product_unit`, `done`. All four are seeded **inactive** with
+photo `always`; T-026 adds the two widgets and switches them on. The case, step and occurrence
+come from the signed form token (`start-log` binds them), never from the request body. The
+product is copied, FK-checked, from `form_data` into `task_logs.product_*` on submit and on
+correction rows. Alerts: `case_opened` (tier 1 at severity ≥ 3, else tier 2),
+`case_worsening` (tier 1 — inspection at ≥ 3 and worse than before, rule S10),
+`case_closure_proposed` (tier 3); resolving or cancelling a case closes them. Manager RPCs
+(T-024, `027_case_logic.sql`): `manager_open_case` (optionally back-dated, for T-037),
+`manager_resolve_case`, `manager_continue_case`, `manager_cancel_case` (reason required),
+`manager_relapse_case`.
 
 Two new field types, `problem_picker` and `product_picker`: options come from the DB, not from
 the field JSON, so `lib/validation/fields.ts` validates them against the tables (via the RPC).
 
-## To-dos — the `care_todos` view (`027`)
+## To-dos — the `care_todos` view (`028`)
 
 For every case with status `open` or `closure_proposed`, on an `active` tree, and every step of
 its pinned plan version, and every occurrence `k` (0, or 0..repeat_count):

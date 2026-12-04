@@ -67,7 +67,12 @@ export type TaskType =
   | "pest_inspection"
   | "soil_check"
   | "fruit_check"
-  | "harvest";
+  | "harvest"
+  // Cases (027) — seeded inactive until the worker UI ships (T-026)
+  | "problem_report"
+  | "case_inspection"
+  | "treatment_application"
+  | "case_checklist";
 
 export interface TaskField {
   field_id: string;
@@ -544,6 +549,14 @@ export interface Database {
       verify_product: { Args: { p_product: string; p_by: string }; Returns: RpcResult };
       activate_plan: { Args: { p_plan: string; p_version: number }; Returns: RpcResult };
       retire_plan: { Args: { p_plan: string; p_version: number }; Returns: RpcResult };
+      manager_open_case: {
+        Args: { p_tree: string; p_problem: string; p_severity: CaseSeverity; p_by: string; p_note?: string | null; p_opened_at?: string | null; p_reopens?: string | null };
+        Returns: RpcResult;
+      };
+      manager_resolve_case: { Args: { p_case: string; p_by: string; p_note?: string | null }; Returns: RpcResult };
+      manager_continue_case: { Args: { p_case: string; p_by: string; p_note?: string | null }; Returns: RpcResult };
+      manager_cancel_case: { Args: { p_case: string; p_by: string; p_note: string }; Returns: RpcResult };
+      manager_relapse_case: { Args: { p_case: string; p_severity: CaseSeverity; p_by: string; p_note?: string | null }; Returns: RpcResult };
       tree_size_class_for: { Args: { p_planted: string; p_on: string }; Returns: TreeSizeClass };
       fruit_by_grade: {
         Args: { p_since?: string | null; p_zone?: string | null; p_side?: string | null; p_worker?: string | null; p_status?: ValidationStatus | null };
