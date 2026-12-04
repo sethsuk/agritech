@@ -107,7 +107,8 @@ T-036 i18n keys (after T-020, any time)
 T-027 + T-028 + T-040 + T-041 ── T-038 load confirmed products & plans into prod
 ```
 
-- [ ] **T-020** Schema: products and per-size doses `area:sql` `size:M`
+- [x] **T-020** Schema: products and per-size doses `area:sql` `size:M`
+  - Result: `024_products.sql` applied to dev; `test:sql` 11/11 (incl. new `10_products.sql`); size thresholds live in `tree_size_class_for()`.
   - Why: treatment steps point at products; nothing can be prescribed without them.
   - Files: `supabase/migrations/024_products.sql`, `types/database.ts`, `tests/sql/10_products.sql`
   - Blocked by: —
