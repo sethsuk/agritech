@@ -90,7 +90,7 @@ product_doses                     -- how much per tree, by tree size
 ```
 problem_types
   problem_code    TEXT PK           -- 'T01'
-  name_th/_my/_en TEXT NOT NULL
+  name_th TEXT NOT NULL, name_my, name_en   -- my/en fall back to Thai until translated
   symptoms_th, closure_criteria_th TEXT    -- shown to workers & managers
   default_followup_days INTEGER     -- from the TH tab 2 "ตรวจติดตามทุกกี่วัน"
   active          BOOLEAN NOT NULL DEFAULT TRUE
@@ -112,8 +112,8 @@ plan_steps
   offset_day      INTEGER NOT NULL  -- days after the anchor (week 2 = 7)
   repeat_every_days INTEGER NULL    -- optional: repeat this step …
   repeat_count    INTEGER NULL      -- … this many more times (NULL with repeat = until case closes)
-  action_th/_my/_en TEXT NOT NULL   -- what to do
-  task_def_id     TEXT FK task_definitions   -- which form the worker fills
+  action_th TEXT NOT NULL, action_my, action_en   -- what to do (my/en fall back to Thai)
+  kind            plan_step_kind NOT NULL   -- inspect | apply | other; the app maps a kind to its form
   photo_required  BOOLEAN NOT NULL
   approval_required BOOLEAN NOT NULL DEFAULT FALSE   -- see open question Q1
   UNIQUE (plan_id, version, step_code)
@@ -125,9 +125,19 @@ plan_step_products                  -- "#46 or #47": the allowed products, in pr
   PRIMARY KEY (step_id, product_id)
 ```
 
-**Versioning** (master acceptance test AT09): editing a plan creates a new version; a case keeps
-the version it was opened with. Plans are imported/edited as a whole version, never row by row
-in place.
+**Versioning** (master acceptance test AT09): editing a plan creates a new *draft* version;
+`activate_plan(plan, version)` makes it live and retires the previous version in one
+transaction; `retire_plan` takes a plan out of use. Active and retired versions are **frozen**
+(triggers refuse edits to their steps and step products, and deleting them), and status only
+moves forward. A case keeps the version it was opened with. At most one active version per plan
+and one active treatment plan per problem.
+
+**Step kinds instead of task definitions** (decided in T-021): a step says *what kind* of work
+it is — `inspect`, `apply` or `other` — and the app maps each kind to its form
+(`case_inspection_v1`, `treatment_application_v1`, a plain checklist). This keeps plan data free
+of form ids, so plans can be imported before the forms exist. Only `apply` steps carry products
+(`activate_plan` refuses otherwise); an `apply` step with no product yet (e.g. Trichoderma, not
+in the register) is allowed and comes back as a warning — its to-do shows as blocked.
 
 ### Cases (`026`)
 
