@@ -201,7 +201,7 @@ T-027 + T-028 + T-040 + T-041 ── T-038 load confirmed products & plans into 
     pickers load options from the DB; product picker can be limited to a list of product ids
     and shows the dose for the tree's size; severity 1–4 picker with the TH level descriptions.
 
-- [ ] **T-027** Products import: normalise the register → `data/products.csv` → `products:sync` `area:ops` `size:M`
+- [x] **T-027** Products import: normalise the register → `data/products.csv` → `products:sync` `area:ops` `size:M`
   - Files: `scripts/normalize-product-sheet.ts`, `scripts/sync-products.ts`, `scripts/productCsv.ts`,
     `data/products.csv`, `package.json` (script entry)
   - Blocked by: T-020
@@ -209,6 +209,10 @@ T-027 + T-028 + T-040 + T-041 ── T-038 load confirmed products & plans into 
     adds/changes/retires, `-- --apply` writes; never sets `verified` from a blank "อัตราที่ไร่ใช้";
     works with `ENV_FILE`; for now `data/products.csv` holds the 17 products in TH tab 4, all
     `unverified`.
+  - Result: 17 products from TH tab 4 in `data/products.csv` (none has a farm rate or doses
+    yet). Category is guessed from the name; R011 (นูริช, Ca 7% B 1%) was set to `fertilizer`
+    by hand. Hand fixes to category/form survive a re-normalise. Loaded on dev; a second
+    `products:sync` is a no-op. `tests/unit/product-sheet.test.ts`.
 
 - [ ] **T-028** Problems & plans import → `data/problems.csv`, `data/plan_steps.csv` → `plans:sync` `area:ops` `size:M`
   - Files: `scripts/normalize-plan-sheet.ts`, `scripts/sync-plans.ts`, `data/problems.csv`,
