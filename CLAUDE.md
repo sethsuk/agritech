@@ -212,15 +212,17 @@ gpsDistanceMeters, rejection? }`. A `rejection` is structured — `{ code, field
 (`rejection.ts`) — never prose, so the form can name the field in the worker's language and
 highlight it.
 - `presence.ts` — QR value must match `tree.qr_code`; a typed tree ID gets `manual_entry`
-  (reviewable, not fraud); GPS distance (haversine) **minus both accuracies** (the worker's fix,
-  `task_logs.gps_accuracy_m`, and the tree's saved spot, `trees.location_accuracy_m`, assumed
-  ±10 m when unknown; `022`) vs. `GPS_TOLERANCE_METERS` (default 15m) → `qr_mismatch` /
-  `gps_missing` / `gps_off_tree` flags. `qr_mismatch` raises a tier-1 fraud alert; `gps_off_tree`
-  alone a tier-2 one (phone GPS is ±20–40 m, trees ~9 m apart). The task form watches GPS and
-  sends its sharpest fix. The GPS part is skipped (no flags, no distance) for a tree whose
-  `location_set_at` is null — seeded trees have placeholder coordinates until a manager
-  captures the real spot (new-tree form or "re-capture location", `019`); capture waits for a
-  ±10 m fix (`readPreciseGps`, `lib/geo.ts`) and the API refuses worse (`location_imprecise`).
+  (reviewable, not fraud) and another tree's QR `qr_mismatch` (tier-1 fraud alert). GPS is an
+  **"at the farm" check only**: a fix whose distance from the farm centre minus its accuracy
+  (`task_logs.gps_accuracy_m`, `022`) exceeds the fence radius → `gps_off_farm` (tier-2 alert);
+  no fix → `gps_missing` (flag, no alert). The fence is `FARM_LAT` / `FARM_LONG` /
+  `FARM_RADIUS_M` (defaults: middle of zone A, 1000 m; `farmFence()`). **Per-tree GPS is not
+  judged** — trees are ~9 m apart, phones under canopy are off by 10–30 m and cheap ones repeat
+  stale fixes (Dec 2026: 293 farm-captured locations collapsed onto 70 spots). The distance to
+  a located tree (`location_set_at` set) is still stored in `gps_delta_meters` as a quiet trail.
+  Exact tree locations are on hold; the capture UI (`readPreciseGps`, `location_imprecise`)
+  stays but nothing depends on it. `gps_off_tree` is the retired per-tree flag (old rows only).
+  The task form watches GPS and sends its sharpest fix.
 - `timing.ts` — completion time and QR-to-submit time below `task_definitions.min_*_seconds` →
   `completion_too_fast` / `qr_to_submit_too_fast` flags.
 - `fields.ts` — every `required` field is present and option-backed fields (`dropdown`,

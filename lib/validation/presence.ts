@@ -15,11 +15,25 @@ function haversineMeters(
   return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
 }
 
-const parsedTolerance = Number(process.env.GPS_TOLERANCE_METERS ?? 15);
-// A typo'd env value (NaN) would make `distance > NaN` always false — the check silently off.
-const GPS_TOLERANCE_METERS = Number.isFinite(parsedTolerance) ? parsedTolerance : 15;
-/** Assumed accuracy of a tree location captured before accuracy was recorded (022). */
-const UNKNOWN_TREE_ACCURACY_METERS = 10;
+/**
+ * The farm "fence": a centre and a radius (deployment config). Phone GPS can't tell one
+ * tree from the next (trees ~9 m apart; a phone under canopy is off by 10–30 m, and cheap
+ * phones repeat stale fixes), but it CAN tell whether someone is at the farm at all — which
+ * is what catches logging from home or the road. The QR scan proves which tree.
+ * Read per call (not at import) so tests and a changed env take effect.
+ */
+export function farmFence() {
+  const num = (v: string | undefined, fallback: number) => {
+    const n = Number(v);
+    return v !== undefined && v !== "" && Number.isFinite(n) ? n : fallback;
+  };
+  return {
+    // Default: the middle of zone A (Thipwiman), from the locations captured Dec 2026.
+    lat: num(process.env.FARM_LAT, 20.031561),
+    long: num(process.env.FARM_LONG, 99.990976),
+    radiusMeters: num(process.env.FARM_RADIUS_M, 1000),
+  };
+}
 
 export function checkPresence(params: {
   qrValue: string;
@@ -41,28 +55,26 @@ export function checkPresence(params: {
     flags.push("qr_mismatch");
   }
 
-  // No GPS verdict for a tree whose real location was never captured: its coordinates
-  // are a placeholder, so any distance would be meaningless and every scan would raise a
-  // false tier-1 fraud alert. The check switches on per tree once it is located.
-  if (!params.tree.location_set_at) {
+  if (params.gpsLat === null || params.gpsLong === null) {
+    flags.push("gps_missing"); // can't confirm they were at the farm — reviewable, no alert
     return { flags, gpsDistanceMeters };
   }
 
-  if (params.gpsLat === null || params.gpsLong === null) {
-    flags.push("gps_missing");
-  } else {
+  // At the farm? Flag only when even the nearest the worker could really be (their fix
+  // minus its ± accuracy) is outside the fence.
+  const fence = farmFence();
+  const fromFarm = haversineMeters(params.gpsLat, params.gpsLong, fence.lat, fence.long);
+  if (fromFarm - Math.max(0, params.gpsAccuracy ?? 0) > fence.radiusMeters) {
+    flags.push("gps_off_farm");
+  }
+
+  // Distance from the tree's saved spot — recorded as a quiet trail for managers, never
+  // flagged: per-tree GPS isn't reliable enough to judge anyone (tree locations are
+  // also on hold). Only for trees whose location was captured on site.
+  if (params.tree.location_set_at) {
     gpsDistanceMeters = haversineMeters(
-      params.gpsLat, params.gpsLong,
-      Number(params.tree.lat), Number(params.tree.long),
+      params.gpsLat, params.gpsLong, Number(params.tree.lat), Number(params.tree.long),
     );
-    // Both positions are fuzzy: the worker's fix (±gpsAccuracy) and the tree's saved spot
-    // (±location_accuracy_m). Flag only when even the closest the two could really be is
-    // beyond the tolerance — a ±35 m fix 25 m from the tree proves nothing.
-    const fixAccuracy = Math.max(0, params.gpsAccuracy ?? 0);
-    const treeAccuracy = Math.max(0, Number(params.tree.location_accuracy_m ?? UNKNOWN_TREE_ACCURACY_METERS));
-    if (gpsDistanceMeters - fixAccuracy - treeAccuracy > GPS_TOLERANCE_METERS) {
-      flags.push("gps_off_tree");
-    }
   }
 
   return { flags, gpsDistanceMeters };

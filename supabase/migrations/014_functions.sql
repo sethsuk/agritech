@@ -294,11 +294,13 @@ BEGIN
     PERFORM public.sync_pest_alert(v_log_id, v_form->>'severity', v_tree, v_worker);
   END IF;
 
-  -- Presence alerts. A scanned QR that belongs to another tree is urgent (tier 1). Being
-  -- too far from the tree is "needs review" (tier 2): phone GPS is often off by 20–40 m
-  -- and trees stand ~9 m apart, so a distance flag alone is weak evidence.
+  -- Presence alerts. A scanned QR that belongs to another tree is urgent (tier 1). A GPS
+  -- fix outside the farm fence is "needs review" (tier 2). (gps_off_tree — the old
+  -- per-tree check, retired Dec 2026 — is still honoured for older clients/data.)
   IF 'qr_mismatch' = ANY(v_flags) THEN
     v_fraud := 'qr_mismatch';
+  ELSIF 'gps_off_farm' = ANY(v_flags) THEN
+    v_fraud := 'gps_off_farm';
   ELSIF 'gps_off_tree' = ANY(v_flags) THEN
     v_fraud := 'gps_off_tree';
   END IF;

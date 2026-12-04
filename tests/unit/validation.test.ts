@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { validate } from "@/lib/validation";
 import { checkFields, firstMissingRequiredField } from "@/lib/validation/fields";
 import { normalizeFormData } from "@/lib/validation/normalize";
@@ -16,6 +16,12 @@ const base = (over: Partial<Parameters<typeof validate>[0]> = {}) => ({
   submittedAt: new Date("2026-01-01T00:01:00Z"), gpsLat: 18.7, gpsLong: 98.9, formData: { amount: 5 }, ...over,
 });
 
+// The test tree stands at 18.7, 98.9; put the farm fence (1 km) around it.
+beforeEach(() => {
+  vi.stubEnv("FARM_LAT", "18.7");
+  vi.stubEnv("FARM_LONG", "98.9");
+  vi.stubEnv("FARM_RADIUS_M", "1000");
+});
 afterEach(() => vi.unstubAllEnvs());
 
 describe("validate — presence and timing (skipped in e2e by SKIP_VALIDATION)", () => {
@@ -26,28 +32,29 @@ describe("validate — presence and timing (skipped in e2e by SKIP_VALIDATION)",
     expect(validate(base({ qrValue: "al1-1" })).flags).toEqual(["manual_entry"]);
     expect(validate(base({ qrValue: "QR_AL2-2_v1" })).flags).toContain("qr_mismatch");
   });
-  it("flags missing GPS and being far from the tree", () => {
+  it("flags missing GPS, and a fix outside the farm fence", () => {
     expect(validate(base({ gpsLat: null, gpsLong: null })).flags).toContain("gps_missing");
-    expect(validate(base({ gpsLat: 18.71, gpsLong: 98.9 })).flags).toContain("gps_off_tree");
+    // ~2.2 km north: outside the 1 km fence.
+    expect(validate(base({ gpsLat: 18.72, gpsLong: 98.9 })).flags).toEqual(["gps_off_farm"]);
+    // Bangkok: far outside.
+    expect(validate(base({ gpsLat: 13.7, gpsLong: 100.5 })).flags).toEqual(["gps_off_farm"]);
   });
-  it("skips the GPS check for a tree whose real location was never captured", () => {
+  it("never judges the distance to the individual tree — only records it", () => {
+    // ~110 m from the tree (a wrong or stale tree location, or a coarse phone): still at the farm.
+    const r = validate(base({ gpsLat: 18.701, gpsLong: 98.9 }));
+    expect(r.flags).toEqual([]);
+    expect(Math.round(r.gpsDistanceMeters!)).toBe(111);
+    // No captured tree location → nothing to record, still checked against the farm.
     const unlocated = { ...tree, location_set_at: null };
-    expect(validate(base({ tree: unlocated, gpsLat: 13.7, gpsLong: 100.5 }))).toMatchObject({ status: "passed", flags: [], gpsDistanceMeters: null });
-    expect(validate(base({ tree: unlocated, gpsLat: null, gpsLong: null })).flags).toEqual([]);
-    // The QR check still runs.
-    expect(validate(base({ tree: unlocated, qrValue: "QR_AL2-2_v1" })).flags).toEqual(["qr_mismatch"]);
+    expect(validate(base({ tree: unlocated, gpsLat: 18.701, gpsLong: 98.9 }))).toMatchObject({ flags: [], gpsDistanceMeters: null });
+    expect(validate(base({ tree: unlocated, gpsLat: 13.7, gpsLong: 100.5 })).flags).toEqual(["gps_off_farm"]);
   });
-  it("allows for GPS accuracy before calling a fix 'too far from the tree'", () => {
-    const located = { ...tree, location_accuracy_m: 5 };
-    // ~25 m north of the tree. ±20 m fix + ±5 m tree spot: could really be at the tree.
-    const near = { tree: located, gpsLat: 18.700225, gpsLong: 98.9 };
-    expect(validate(base({ ...near, gpsAccuracy: 20 })).flags).toEqual([]);
-    // Same distance with a precise fix (±2 m): 25 − 2 − 5 = 18 m > 15 m → flagged.
-    expect(validate(base({ ...near, gpsAccuracy: 2 })).flags).toContain("gps_off_tree");
-    // A tree location with unknown accuracy is assumed ±10 m.
-    expect(validate(base({ tree, gpsLat: 18.700225, gpsLong: 98.9, gpsAccuracy: 2 })).flags).toEqual([]);
+  it("allows for GPS accuracy at the fence edge", () => {
+    // ~1.1 km out: a precise fix is outside; a ±200 m fix could really be inside.
+    expect(validate(base({ gpsLat: 18.71, gpsLong: 98.9, gpsAccuracy: 5 })).flags).toEqual(["gps_off_farm"]);
+    expect(validate(base({ gpsLat: 18.71, gpsLong: 98.9, gpsAccuracy: 200 })).flags).toEqual([]);
     // Accuracy never excuses a wrong QR.
-    expect(validate(base({ ...near, gpsAccuracy: 50, qrValue: "QR_AL2-2_v1" })).flags).toEqual(["qr_mismatch"]);
+    expect(validate(base({ gpsAccuracy: 50, qrValue: "QR_AL2-2_v1" })).flags).toEqual(["qr_mismatch"]);
   });
   it("flags too-fast completion and QR-to-submit", () => {
     const fast = validate(base({ submittedAt: new Date("2026-01-01T00:00:15Z") }));
