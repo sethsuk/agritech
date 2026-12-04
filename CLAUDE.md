@@ -121,8 +121,11 @@ The farm is a closed system, so the owner accepts both.
 - Other docs: `docs/durian_mvp.md` (what's in and out of the current MVP cut), `docs/design-system.md`
   (separate rules for the worker and manager UIs; colour tokens live in `app/globals.css` `@theme`,
   so use token classes like `bg-surface` / `text-primary-ink` and never hardcode a hex value in a
-  component), `docs/durian_todos.md` (the
-  pilot-launch todo list).
+  component), `docs/durian_todos.md` (the original pre-build plan, superseded — history only).
+- **`docs/TODO.md` is the work queue.** Before starting a task from it, read its "How to use this
+  file" section: tasks are claimed by pushing a `task/T-NNN-…` branch, one task per branch/PR,
+  and the PR ticks its own box. Stay inside the task's `Files`; add newly found work as a new task.
+  Feature designs live in `docs/features/`.
 
 ### JSONB policy — fixed shape means columns
 

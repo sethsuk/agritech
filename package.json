@@ -21,7 +21,8 @@
     "setup:prod": "tsx scripts/setup-prod.ts",
     "seed:demo": "tsx scripts/seed-demo.ts",
     "qr:labels": "tsx scripts/qr-labels.ts",
-    "trees:sync": "tsx scripts/sync-trees.ts"
+    "trees:sync": "tsx scripts/sync-trees.ts",
+    "todo": "tsx scripts/todo.ts"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.0",

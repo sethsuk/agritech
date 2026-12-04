@@ -56,3 +56,6 @@ certificates/
 /qr-labels/
 # raw field-team sheet exports (cleaned copy lives in data/)
 /trees_data/
+
+# Claude Code worktrees (one per parallel task, see docs/TODO.md)
+.claude/worktrees/
