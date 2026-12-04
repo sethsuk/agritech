@@ -143,7 +143,7 @@ T-027 + T-028 + T-040 + T-041 ── T-038 load confirmed products & plans into 
     enforces it under the tree lock. A trigger keeps a case's identity fixed and its plan the
     problem's treatment plan.
 
-- [ ] **T-023** `submit_task_log`: open cases, complete steps, check products `area:sql` `size:L`
+- [x] **T-023** `submit_task_log`: open cases, complete steps, check products `area:sql` `size:L`
   - Why: like bloom → set, a problem report → case must happen in the same transaction.
   - Files: `supabase/migrations/014_functions.sql` (submit/correct/void), `app/api/submit-log/route.ts`,
     `app/api/start-log/route.ts`, `lib/logToken.ts`, `tests/sql/13_case_submit.sql`
@@ -158,13 +158,24 @@ T-027 + T-028 + T-040 + T-041 ── T-038 load confirmed products & plans into 
     under the tree lock; a void frees it); corrections carry the product columns; rollups
     unaffected (`tests/sql/04_*` passes).
   - Notes: changes the RPC signature — follow CLAUDE.md's prod-migration rule in the PR.
+  - Result: case rules live in `027_case_logic.sql` (`case_check_submit` / `case_after_submit`
+    / `case_check_correct` / `case_after_correct` / `case_check_void` / `case_after_void`),
+    called from three small hooks in 014. Product comes from the treatment form and is copied,
+    FK-checked, into `task_logs.product_*` (correction rows too). Inspections at severity ≥ 3
+    and worse than before raise tier-1 `case_worsening` (rule S10); `propose_close` raises a
+    tier-3 `case_closure_proposed`. The four case forms are seeded **inactive** (T-026 turns them
+    on). `tests/sql/13_case_flow.sql`; token binds case/step/occurrence (`tests/unit/log-token.test.ts`).
 
-- [ ] **T-024** Manager case RPCs: resolve, keep treating, cancel, relapse `area:sql` `size:M`
-  - Files: `supabase/migrations/027_case_rpcs.sql`, `tests/sql/14_case_rpcs.sql`
+- [x] **T-024** Manager case RPCs: resolve, keep treating, cancel, relapse `area:sql` `size:M`
+  - Files: `supabase/migrations/027_case_logic.sql`, `tests/sql/13_case_flow.sql`
   - Blocked by: T-022
   - Done when: `manager_resolve_case`, `manager_continue_case`, `manager_cancel_case`,
-    `open_relapse_case` lock the tree row first, return error codes, are revoked from
+    `manager_relapse_case` lock the tree row first, return error codes, are revoked from
     `PUBLIC, anon, authenticated`; workers can't resolve (S08).
+  - Result: in `027_case_logic.sql` with T-023 (same branch): `manager_resolve_case`,
+    `manager_continue_case`, `manager_cancel_case` (reason required), `manager_relapse_case`,
+    plus `manager_open_case` (with an optional back-dated open — T-037 uses it). Resolving or
+    cancelling closes the case's `case_*` alerts. Tested in `13_case_flow.sql`.
 
 - [ ] **T-025** `care_todos` view `area:sql` `size:L`
   - Files: `supabase/migrations/028_care_todos.sql`, `tests/sql/15_care_todos.sql`, `types/database.ts`
