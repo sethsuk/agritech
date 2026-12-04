@@ -1,5 +1,8 @@
 # Durian Farm System — Project Todos
 
+> **Superseded.** This is the original pre-build plan, kept for history; most of it is built.
+> Open work lives in [`TODO.md`](TODO.md).
+
 **Scope:** Everything from now → pilot launch (600 trees, 1–2 months)
 **Companion docs:** `durian_system_docs.md` (conceptual), `durian_build_spec.md` (technical)
 

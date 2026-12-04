@@ -1,0 +1,233 @@
+# Products, problem cases & care plans — design
+
+Status: **proposed** (2026-12-04). Built by tasks `T-020`…`T-039` in `docs/TODO.md`.
+
+## Sources
+
+The farm's plan lives in three spreadsheets in `trees_data/` (gitignored — raw farm files):
+
+| File | What it is |
+|---|---|
+| `จาก GPT.xlsx` | The original written master plan (prose + tables). Background only. |
+| `Thipwiman_Master_Data.xlsx` | The same plan as structured tables — **v1.0 DRAFT**. Our data model follows its `Schema`, `Workflow`, `Rules` and `Acceptance_Tests` sheets. |
+| `ไร่ทิพย์วิมาน · ยืนยันแผนรักษาและผลิตภัณฑ์ (TH).xlsx` | The farm's **sign-off form** for the treatment part of the master: problems T01–T08, their week-by-week plans, and the farm's own registered products (#1…#59) with rates. **Not filled in yet.** |
+
+Only data confirmed in the TH workbook (or a later confirmed export) goes to production. The
+master's draft rows may be loaded into dev as examples. The farm's full 59-product register is
+not in any of these files yet (T-041).
+
+## What we're building
+
+1. **Products** — the farm's register: fertilisers, fungicides, insecticides, bio-products, with
+   label rate, the farm's own rate and per-tree dose by tree size, re-use interval, max uses,
+   pre-harvest interval. A product is **unverified** until the farm confirms its rate; an
+   unverified product can never be prescribed to a worker (master rule S02).
+2. **Problem types** — T01 root rot, T02 stem/collar rot, T03 leaf & branch disease, T04
+   stunting, T05 stem borer, T06 burrowing animals, T07 nutrient deficiency, T08 soil & water.
+   Data, not code: new problems are rows.
+3. **Cases** — one problem on one tree, from report to closure, with a severity level 1–4.
+4. **Plans** — a numbered sequence of steps per problem ("day 0: inspect roots, stop
+   fertiliser · day 7: apply #46 or #47 · …"), counted from an **anchor** date. Treatment plans
+   anchor on the case's open date. Later, stage plans anchor on the planting date (new trees,
+   52 weeks) or a bloom date (flower/fruit plans — the app already has bloom *sets*).
+5. **To-dos** — what each tree needs today, **derived** from open cases × plan steps × the logs
+   already submitted. Doing the work (submitting the log) is what ticks a to-do off.
+
+## Principles (from CLAUDE.md)
+
+- Fixed shape → real columns and FKs; JSONB only for `task_definitions.fields` / `form_data`.
+- Derived state is computed on read: no job writes to-do rows, so nothing drifts, and a
+  corrected or voided log reopens its to-do automatically.
+- Logs stay append-only and are the source of truth. Every write goes through an RPC that locks
+  the tree row first.
+- All days are Bangkok calendar days.
+
+## Data model
+
+### Products (`024`)
+
+```
+products
+  product_id      TEXT PK           -- the farm register number, e.g. 'R046' (#46 → R046)
+  name            TEXT NOT NULL     -- as on the farm's register (Thai brand name)
+  generic_name    TEXT              -- active ingredient / formula, e.g. 'Fosetyl-Aluminium 80%'
+  category        product_category NOT NULL   -- fertilizer | fungicide | insecticide | bio | soil_amendment | other
+  form            product_form NOT NULL       -- powder | liquid | granule | flake
+  label_rate      TEXT              -- reference text from the label, never shown as an instruction
+  farm_rate       TEXT              -- the farm's mix, e.g. '40 g / 20 L'
+  measure_hint    TEXT              -- '≈ 3 ช้อนแกง' — so workers need no scale
+  mixing_method   TEXT
+  interval_days   INTEGER           -- min days between uses on one tree
+  max_applications INTEGER          -- per case / season (NULL = no limit)
+  phi_days        INTEGER           -- pre-harvest interval
+  rei_hours       INTEGER           -- re-entry interval
+  group_code      TEXT              -- FRAC/IRAC group, for rotation rules later
+  status          product_status NOT NULL DEFAULT 'unverified'  -- unverified | verified | retired
+  verified_by / verified_at
+  notes, created_at, updated_at
+
+product_doses                     -- how much per tree, by tree size
+  product_id      TEXT FK products
+  size_class      tree_size_class   -- small | medium | large
+  amount          NUMERIC NOT NULL
+  unit            TEXT NOT NULL     -- 'L of mix' | 'kg' | 'g'
+  PRIMARY KEY (product_id, size_class)
+```
+
+- **Size class is derived** from the tree's age (`planted_date`): defaults small 1–3 y, medium
+  4–6 y, large 7 y+ — the TH workbook asks the farm to confirm (T-043). Thresholds are deployment
+  config like the farm fence, or a one-row settings table — decide in T-020.
+- A product can be `verified` only with `farm_rate` and all three doses filled (CHECK in the
+  verify RPC; master rule S02 / acceptance test AT03).
+- Stock / inventory movements (master `Inventory`) are **later** (T-058).
+
+### Problems, plans, steps (`025`)
+
+```
+problem_types
+  problem_code    TEXT PK           -- 'T01'
+  name_th/_my/_en TEXT NOT NULL
+  symptoms_th, closure_criteria_th TEXT    -- shown to workers & managers
+  default_followup_days INTEGER     -- from the TH tab 2 "ตรวจติดตามทุกกี่วัน"
+  active          BOOLEAN NOT NULL DEFAULT TRUE
+
+plans                               -- one row per *version* of a plan
+  plan_id         TEXT              -- 'T01', later 'NEW_52W', 'FLOWER', 'FRUIT', 'POST'
+  version         INTEGER
+  anchor          plan_anchor NOT NULL   -- case_opened | planted | bloom | harvest_end
+  problem_code    TEXT FK problem_types NULL   -- set for treatment plans
+  status          plan_status NOT NULL   -- draft | active | retired
+  created_by / created_at
+  PRIMARY KEY (plan_id, version)
+  UNIQUE (plan_id) WHERE status = 'active'     -- one live version
+
+plan_steps
+  step_id         UUID PK
+  plan_id, version  FK plans
+  step_code       TEXT NOT NULL     -- 'T01-02' (stable across versions)
+  offset_day      INTEGER NOT NULL  -- days after the anchor (week 2 = 7)
+  repeat_every_days INTEGER NULL    -- optional: repeat this step …
+  repeat_count    INTEGER NULL      -- … this many more times (NULL with repeat = until case closes)
+  action_th/_my/_en TEXT NOT NULL   -- what to do
+  task_def_id     TEXT FK task_definitions   -- which form the worker fills
+  photo_required  BOOLEAN NOT NULL
+  approval_required BOOLEAN NOT NULL DEFAULT FALSE   -- see open question Q1
+  UNIQUE (plan_id, version, step_code)
+
+plan_step_products                  -- "#46 or #47": the allowed products, in preference order
+  step_id         UUID FK plan_steps
+  product_id      TEXT FK products
+  rank            SMALLINT
+  PRIMARY KEY (step_id, product_id)
+```
+
+**Versioning** (master acceptance test AT09): editing a plan creates a new version; a case keeps
+the version it was opened with. Plans are imported/edited as a whole version, never row by row
+in place.
+
+### Cases (`026`)
+
+```
+cases
+  case_id         UUID PK
+  tree_id         TEXT FK trees
+  problem_code    TEXT FK problem_types
+  plan_id, plan_version  FK plans     -- pinned when the case opens
+  status          case_status NOT NULL  -- open | closure_proposed | resolved | cancelled
+  opened_at       TIMESTAMPTZ NOT NULL   -- the plan's anchor
+  opened_by       UUID FK users
+  opened_severity SMALLINT NOT NULL CHECK (1..4)
+  source_log_id   UUID FK task_logs NULL  -- the problem report
+  closed_at, closed_by, close_note
+  reopens_case_id UUID FK cases NULL      -- a relapse is a new case pointing at the old one
+  UNIQUE (tree_id, problem_code) WHERE status IN ('open','closure_proposed')
+```
+
+- **Current severity is derived**: the latest effective case inspection log's severity, else
+  `opened_severity`. Levels (TH tab 1): 1 starting · 2 moderate (re-check ≤ 3 d) · 3 severe
+  (manager now, check daily) · 4 critical (stop fertiliser & flowering).
+- `status` is lifecycle, written only by RPCs (like `sets.closed_at`): workers propose closure,
+  only managers resolve (master rule S08, acceptance test AT10).
+
+### Logs link to the work they complete (`026`)
+
+New nullable columns on `task_logs` (fixed shape → columns, not `form_data`):
+
+```
+case_id         UUID FK cases
+step_id         UUID FK plan_steps
+occurrence      SMALLINT          -- 0 for the first due date, 1.. for repeats
+product_id      TEXT FK products  -- what was actually applied
+product_amount  NUMERIC
+product_unit    TEXT
+UNIQUE (case_id, step_id, occurrence) on root, non-void logs   -- master rule S04: no duplicate work
+```
+
+`submit_task_log` checks, in the same transaction: the case is open on this tree, the step
+belongs to the case's plan version, the occurrence isn't already done, and the product is one of
+the step's products **and verified** (else `{error: "product_unverified"}`).
+
+### New task definitions & field types
+
+| task_def_id | Used for | Fields |
+|---|---|---|
+| `problem_report_v1` | worker finds a problem → **opens a case** (like bloom opens a set) | `problem` (`problem_picker`), `severity` 1–4, photo always |
+| `case_inspection_v1` | inspection steps | `severity` 1–4, `propose_close` toggle, note |
+| `treatment_application_v1` | product steps | `product` (`product_picker`, limited to the step's products), amount, unit |
+
+Two new field types, `problem_picker` and `product_picker`: options come from the DB, not from
+the field JSON, so `lib/validation/fields.ts` validates them against the tables (via the RPC).
+
+## To-dos — the `care_todos` view (`027`)
+
+For every case with status `open` or `closure_proposed`, on an `active` tree, and every step of
+its pinned plan version, and every occurrence `k` (0, or 0..repeat_count):
+
+```
+due_on = (anchor AT TIME ZONE 'Asia/Bangkok')::date + offset_day + k * repeat_every_days
+done   = an effective (non-void) log with this (case_id, step_id, occurrence) exists
+state  = done → hidden · due_on < today → overdue · = today → due · ≤ today + 7 → upcoming
+blocked_reason = 'product_unverified' when every product of the step is unverified
+                 'awaiting_approval'  when approval_required (until Q1 is decided)
+```
+
+Open-ended repeats are generated only up to `today + 7` (`generate_series`). The view also
+returns the tree's size class and, per allowed product, the dose for that size — so the to-do
+can say "R046 · 2 L of mix".
+
+## Workflow
+
+| Step | Who | How |
+|---|---|---|
+| 1. Report a problem | worker | scan QR → "Report a problem" → `problem_report_v1` (problem, severity, photo). RPC opens the case with the problem's active plan; tier-2 alert, tier-1 if severity ≥ 3. |
+| 2. Plan runs | — | to-dos appear on the tree page, the worker's today list and the manager's list. |
+| 3. Do the work | worker | tap a to-do → form pre-filled with case/step/occurrence; pick the product actually used and the amount; photo if the step needs one. |
+| 4. Propose closing | worker | an inspection with `propose_close` → case `closure_proposed`. |
+| 5. Close / continue | manager | resolve, keep treating (back to `open`), or cancel. A relapse opens a new case with `reopens_case_id`. |
+
+Severe cases suppress normal fertiliser steps (master rule S01) — applies once stage plans exist
+(T-059).
+
+## Loading the farm's data
+
+Like trees (`data/trees_zone_a.csv`, `trees:sync`): the farm's sheets are exported to CSV, normalised by a script
+into `data/`, and synced into the DB with a dry run by default.
+
+| File | Made by | Synced by |
+|---|---|---|
+| `data/products.csv` | `scripts/normalize-product-sheet.ts` (register + TH tab 4) | `npm run products:sync` |
+| `data/problems.csv`, `data/plan_steps.csv` | `scripts/normalize-plan-sheet.ts` (TH tabs 2–3) | `npm run plans:sync` — a changed plan becomes a new version |
+| initial cases | `data/trees_zone_a.csv` columns `problem` (39 trees: 21 root rot, 10 stunted, 5 borer, …) | `npm run cases:seed-from-survey` (dry run first) |
+
+## Open questions (farm — tracked as T-04x)
+
+- **Q1 Approval.** TH workbook: a plan starts *immediately* when a worker reports a problem.
+  Master workflow: a manager approves each task first (`approval_required = 1` on every row).
+  The design supports both: the case always opens immediately; `approval_required` steps show as
+  "awaiting approval" until a manager approves. Farm to choose (T-042).
+- **Q2** Tree size classes by age (T-043). **Q3** Products that must not be mixed, or need a gap
+  (T-044). **Q4** Who sets severity — worker or manager (T-046).
+- The master's other plans — new trees (52 weeks), flowering, fruiting, post-harvest, daily /
+  weekly routines — aren't in the TH sign-off yet (T-045). Routines are zone-level, not per tree,
+  and get their own design (T-057).
+- `assignments` (`005`) is unused; derived to-dos don't need it. Decide in T-039.
