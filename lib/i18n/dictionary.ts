@@ -358,6 +358,7 @@ export const dict = {
   flag_manual_entry: { th: "พิมพ์รหัสต้นเอง (ไม่ได้สแกน)", my: "ပင်နံပါတ်ကို ကိုယ်တိုင်ရိုက်ထည့်သည် (စကင်မဖတ်)", en: "Tree ID typed in (not scanned)" },
   flag_gps_missing: { th: "ไม่มีตำแหน่ง GPS", my: "GPS တည်နေရာ မရှိ", en: "No GPS location" },
   flag_gps_off_tree: { th: "อยู่ไกลจากต้น", my: "ပင်နှင့် ဝေးနေသည်", en: "Too far from the tree" },
+  flag_gps_off_farm: { th: "ไม่ได้อยู่ในสวน (ตาม GPS)", my: "ခြံအတွင်း မရှိပါ (GPS အရ)", en: "Not at the farm (GPS)" },
   flag_completion_too_fast: { th: "กรอกเร็วผิดปกติ", my: "ပုံမှန်ထက် မြန်လွန်းသည်", en: "Filled in unusually fast" },
   flag_qr_to_submit_too_fast: { th: "บันทึกเร็วเกินไปหลังสแกน", my: "စကင်ဖတ်ပြီး အလွန်မြန်စွာ သိမ်းသည်", en: "Saved too soon after scanning" },
   flag_value_out_of_warn_range: { th: "ค่าผิดปกติ", my: "တန်ဖိုး ပုံမှန်မဟုတ်", en: "Unusual value" },
