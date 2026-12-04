@@ -22,12 +22,12 @@ Replaces `docs/durian_todos.md` (the original pre-build plan, kept for history o
 
 | Field | Rule |
 |---|---|
-| Checkbox | `[ ]` open · `[x]` done (merged to `main`) · `[-]` dropped (say why in Notes) |
+| Checkbox | `[ ]` open · `[x]` done (merged to `dev`) · `[-]` dropped (say why in Notes) |
 | ID | `T-NNN`, never reused or renumbered. New tasks take the next free number. |
 | Tags | `area:` sql · api · worker-ui · manager-ui · i18n · tests · docs · ops · farm · `size:` S (< 2 h) · M (half day) · L (> 1 day — split it if you can) |
 | Files | The parallel-safety contract. Name every file you expect to touch. Migrations name their number up front (e.g. `024_…`) so two branches never pick the same one. |
-| Shared files | Exception to the rule above: `lib/client/queries.ts`, `lib/i18n/dictionary.ts`, `types/database.ts` and `ManagerBottomNav.tsx` collect small additions from many tasks. Parallel tasks may each *append* to them; rebase on `main` before the PR and resolve the conflict by keeping both sides. Never reorder or reformat them in a feature task. |
-| Blocked by | **Required on every task** — IDs that must be **merged** (`[x]`) first, or `—`. Together these make the list a DAG: a task can't start until everything above it in the graph is done. A task is *ready* when it's open, unclaimed and all its blockers are `[x]`. `npm run todo` checks this for you. |
+| Shared files | Exception to the rule above: `lib/client/queries.ts`, `lib/i18n/dictionary.ts`, `types/database.ts` and `ManagerBottomNav.tsx` collect small additions from many tasks. Parallel tasks may each *append* to them; rebase on `dev` before the PR and resolve the conflict by keeping both sides. Never reorder or reformat them in a feature task. |
+| Blocked by | **Required on every task** — IDs that must be **merged into `dev`** (`[x]`) first, or `—`. Together these make the list a DAG: a task can't start until everything above it in the graph is done. A task is *ready* when it's open, unclaimed and all its blockers are `[x]`. `npm run todo` checks this for you. |
 | Done when | Verifiable. "Works" is not a check; "`npm run test:sql` passes incl. new `tests/sql/10_care_todos.sql`" is. |
 
 ### Claiming — by branch, not by editing this file
@@ -41,9 +41,11 @@ everyone sees as soon as it is pushed:
    the claimed ones. Pick a ready task, top section first. **Never start a blocked task**, even
    if it looks easy; if a blocker seems wrong, fix the `Blocked by` line in a PR instead.
 2. `npm run todo -- T-021` explains one task (blockers and their state, who claimed it).
-3. Create and **push immediately**: `git switch -c task/T-021-care-todos-view origin/main && git push -u origin HEAD`.
+3. Create and **push immediately**: `git switch -c task/T-021-care-todos-view origin/dev && git push -u origin HEAD`.
    (If the push is rejected because the branch exists, someone beat you to it — pick another.)
-4. One task → one branch → one PR. PR title starts with the ID: `T-021: care_todos view`.
+4. One task → one branch → one PR **into `dev`** (not `main`). PR title starts with the ID:
+   `T-021: care_todos view`. `dev` is promoted to `main` (production) by a separate PR once a
+   set of tasks has been checked on a preview; run `ENV_FILE=.env.prod npm run db:migrate` then.
 5. In the **same PR**, tick the box (`[x]`) and add a one-line result under it if useful
    (`  - Result: PR #23`). Ticking the box is part of the work, so it merges atomically with it.
 6. New work found along the way: add a new `[ ]` task at the bottom of the right section in
@@ -73,7 +75,8 @@ With Claude Code: `claude --worktree task-T-021` gives each session its own chec
   - Done when: `ENV_FILE=.env.prod npm run db:migrate` has run since #17 deployed and a
     test submission on prod succeeds.
 
-- [ ] **T-002** Bring `dev` up to `main` (or delete it) `area:ops` `size:S`
+- [x] **T-002** Bring `dev` up to `main` (or delete it) `area:ops` `size:S`
+  - Result: fast-forwarded to `main` (243ae45) on 2026-12-04; `dev` is now the integration branch for task PRs.
   - Why: `dev` is 12 commits behind and has nothing of its own; people keep checking it out.
   - Files: — (branch only)
   - Blocked by: —
@@ -107,7 +110,8 @@ T-036 i18n keys (after T-020, any time)
 T-027 + T-028 + T-040 + T-041 ── T-038 load confirmed products & plans into prod
 ```
 
-- [ ] **T-020** Schema: products and per-size doses `area:sql` `size:M`
+- [x] **T-020** Schema: products and per-size doses `area:sql` `size:M`
+  - Result: `024_products.sql` applied to dev; `test:sql` 11/11 (incl. new `10_products.sql`); size thresholds live in `tree_size_class_for()`.
   - Why: treatment steps point at products; nothing can be prescribed without them.
   - Files: `supabase/migrations/024_products.sql`, `types/database.ts`, `tests/sql/10_products.sql`
   - Blocked by: —

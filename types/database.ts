@@ -23,6 +23,10 @@ export type AlertStatus = "open" | "reviewed" | "resolved" | "dismissed";
 export type ValidationStatus = "passed" | "flagged" | "rejected";
 export type Severity = "none" | "mild" | "moderate" | "severe";
 export type CorrectionType = "correction" | "void";
+export type ProductCategory = "fertilizer" | "fungicide" | "insecticide" | "bio" | "soil_amendment" | "other";
+export type ProductForm = "powder" | "liquid" | "granule" | "flake";
+export type ProductStatus = "unverified" | "verified" | "retired";
+export type TreeSizeClass = "small" | "medium" | "large";
 
 export interface I18nString {
   th: string;
@@ -295,6 +299,38 @@ export interface DbAssignment {
   updated_at: string;
 }
 
+/** The farm's product register (024). `product_id` is the register number, e.g. "R046". */
+export interface DbProduct {
+  product_id: string;
+  name: string;
+  generic_name: string | null;
+  category: ProductCategory;
+  form: ProductForm;
+  label_rate: string | null;
+  farm_rate: string | null;
+  measure_hint: string | null;
+  mixing_method: string | null;
+  interval_days: number | null;
+  max_applications: number | null;
+  phi_days: number | null;
+  rei_hours: number | null;
+  group_code: string | null;
+  status: ProductStatus;
+  verified_by: string | null;
+  verified_at: string | null;
+  notes: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+/** Per-tree dose of a product for one tree size class (024). */
+export interface DbProductDose {
+  product_id: string;
+  size_class: TreeSizeClass;
+  amount: number;
+  unit: string;
+}
+
 /**
  * Write RPCs return either a success payload or `{ error: <code>, ...details }` — never
  * raise — so API routes can map the code to a translated message.
@@ -329,6 +365,8 @@ export interface Database {
       sets: Table<DbSet>;
       alerts: Table<DbAlert>;
       assignments: Table<DbAssignment>;
+      products: Table<DbProduct>;
+      product_doses: Table<DbProductDose>;
     };
     Views: {
       effective_task_logs: { Row: Flatten<EffectiveTaskLog>; Relationships: [] };
@@ -348,6 +386,8 @@ export interface Database {
       void_task_log: { Args: { p_log_id: string; p_actor: string; p_staff: boolean; p_reason: string }; Returns: RpcResult };
       dashboard_snapshot: { Args: { p_stale_days: number }; Returns: unknown };
       manager_set_failed: { Args: { p_set: string; p_failed: boolean }; Returns: RpcResult };
+      verify_product: { Args: { p_product: string; p_by: string }; Returns: RpcResult };
+      tree_size_class_for: { Args: { p_planted: string; p_on: string }; Returns: TreeSizeClass };
       fruit_by_grade: {
         Args: { p_since?: string | null; p_zone?: string | null; p_side?: string | null; p_worker?: string | null; p_status?: ValidationStatus | null };
         Returns: Record<string, number>;

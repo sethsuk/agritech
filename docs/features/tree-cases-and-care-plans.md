@@ -75,8 +75,12 @@ product_doses                     -- how much per tree, by tree size
 ```
 
 - **Size class is derived** from the tree's age (`planted_date`): defaults small 1–3 y, medium
-  4–6 y, large 7 y+ — the TH workbook asks the farm to confirm (T-043). Thresholds are deployment
-  config like the farm fence, or a one-row settings table — decide in T-020.
+  4–6 y, large 7 y+ — the TH workbook asks the farm to confirm (T-043). Decided in T-020: the
+  thresholds live in one SQL function, `tree_size_class_for(planted_date, on)`, used by every
+  query; a confirmed change is a new migration replacing it (no settings table or env var —
+  SQL views need it, and it changes about once).
+- Changing a verified product's rate, measure, mixing method or any dose sends it back to
+  `unverified` (triggers), so a changed rate is always re-confirmed by a person.
 - A product can be `verified` only with `farm_rate` and all three doses filled (CHECK in the
   verify RPC; master rule S02 / acceptance test AT03).
 - Stock / inventory movements (master `Inventory`) are **later** (T-058).
