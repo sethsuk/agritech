@@ -30,6 +30,9 @@ export type TreeSizeClass = "small" | "medium" | "large";
 export type PlanAnchor = "case_opened" | "planted" | "bloom" | "harvest_end";
 export type PlanStatus = "draft" | "active" | "retired";
 export type PlanStepKind = "inspect" | "apply" | "other";
+export type CaseStatus = "open" | "closure_proposed" | "resolved" | "cancelled";
+/** 1 starting · 2 moderate · 3 severe · 4 critical. */
+export type CaseSeverity = 1 | 2 | 3 | 4;
 
 export interface I18nString {
   th: string;
@@ -390,6 +393,44 @@ export interface DbPlanStepProduct {
   rank: number;
 }
 
+/** One problem on one tree, running a pinned plan version (026). Written only by RPCs. */
+export interface DbCase {
+  case_id: string;
+  tree_id: string;
+  problem_code: string;
+  plan_id: string;
+  plan_version: number;
+  status: CaseStatus;
+  opened_at: string;
+  opened_by: string;
+  opened_severity: CaseSeverity;
+  source_log_id: string | null;
+  closed_at: string | null;
+  closed_by: string | null;
+  close_note: string | null;
+  reopens_case_id: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+/** One live record that belongs to a case, with its current (corrected) product (026). */
+export interface EffectiveCaseLog {
+  log_id: string;
+  tree_id: string;
+  task_type: string;
+  worker_id: string;
+  submitted_at: string;
+  validation_status: ValidationStatus;
+  form_data: Record<string, unknown>;
+  case_id: string;
+  step_id: string | null;
+  occurrence: number | null;
+  product_id: string | null;
+  product_amount: number | null;
+  product_unit: string | null;
+  latest_correction_id: string | null;
+}
+
 /**
  * Write RPCs return either a success payload or `{ error: <code>, ...details }` — never
  * raise — so API routes can map the code to a translated message.
@@ -430,12 +471,14 @@ export interface Database {
       plans: Table<DbPlan>;
       plan_steps: Table<DbPlanStep>;
       plan_step_products: Table<DbPlanStepProduct>;
+      cases: Table<DbCase>;
     };
     Views: {
       effective_task_logs: { Row: Flatten<EffectiveTaskLog>; Relationships: [] };
       set_state: { Row: Flatten<SetState>; Relationships: [] };
       worker_stats: { Row: Flatten<WorkerStats>; Relationships: [] };
       tree_summary: { Row: Flatten<TreeSummary>; Relationships: [] };
+      effective_case_logs: { Row: Flatten<EffectiveCaseLog>; Relationships: [] };
     };
     Functions: {
       submit_task_log: { Args: { p: Record<string, unknown> }; Returns: RpcResult };
