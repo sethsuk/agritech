@@ -277,11 +277,16 @@ T-027 + T-028 + T-040 + T-041 ── T-038 load confirmed products & plans into 
   - Done when: filter by zone, state, problem; overdue first; counts aggregated in SQL; filters in
     the URL via `replaceQuery()`.
 
-- [ ] **T-036** Dictionary keys: problems, severity levels, cases, products, to-dos, new errors `area:i18n` `size:S`
+- [x] **T-036** Dictionary keys: problems, severity levels, cases, products, to-dos, new errors `area:i18n` `size:S`
   - Files: `lib/i18n/dictionary.ts`, `lib/i18n/labels.ts`
   - Blocked by: T-020
   - Done when: th / my / en for every new string and error code (`err_product_unverified`,
     `err_case_already_open`, `err_step_already_done`, …).
+  - Result: every error code 024–027 return has an `err_` entry (a unit test reads the SQL
+    and fails on a missing one); `alert_case_opened/_worsening/_closure_proposed`; labels for
+    severity, case status, to-do state and blocked reason, size class and product status via
+    `caseLabel(kind, code, lang)`. `err_locked_field` now covers the report's problem too.
+    Problem names come from `problem_types.name_*` (DB), not the dictionary.
 
 - [ ] **T-037** Open the first cases from the tree survey `area:ops` `size:S`
   - Why: the survey already records 39 trees with problems (21 root rot, 10 stunted, 5 borer…).
