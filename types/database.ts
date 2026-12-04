@@ -27,6 +27,9 @@ export type ProductCategory = "fertilizer" | "fungicide" | "insecticide" | "bio"
 export type ProductForm = "powder" | "liquid" | "granule" | "flake";
 export type ProductStatus = "unverified" | "verified" | "retired";
 export type TreeSizeClass = "small" | "medium" | "large";
+export type PlanAnchor = "case_opened" | "planted" | "bloom" | "harvest_end";
+export type PlanStatus = "draft" | "active" | "retired";
+export type PlanStepKind = "inspect" | "apply" | "other";
 
 export interface I18nString {
   th: string;
@@ -331,6 +334,62 @@ export interface DbProductDose {
   unit: string;
 }
 
+/** A problem a tree can have (025). Burmese/English fall back to Thai until translated. */
+export interface DbProblemType {
+  problem_code: string;
+  name_th: string;
+  name_my: string | null;
+  name_en: string | null;
+  icon: string | null;
+  symptoms_th: string | null;
+  closure_criteria_th: string | null;
+  default_followup_days: number | null;
+  active: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+/** One version of a care plan (025). Only drafts are editable; one active version per plan. */
+export interface DbPlan {
+  plan_id: string;
+  version: number;
+  anchor: PlanAnchor;
+  problem_code: string | null;
+  title_th: string | null;
+  title_my: string | null;
+  title_en: string | null;
+  status: PlanStatus;
+  note: string | null;
+  created_by: string | null;
+  created_at: string;
+  activated_at: string | null;
+  retired_at: string | null;
+}
+
+/** A step of a plan version, due `offset_day` days after the plan's anchor date (025). */
+export interface DbPlanStep {
+  step_id: string;
+  plan_id: string;
+  version: number;
+  step_code: string;
+  offset_day: number;
+  repeat_every_days: number | null;
+  repeat_count: number | null;
+  kind: PlanStepKind;
+  action_th: string;
+  action_my: string | null;
+  action_en: string | null;
+  photo_required: boolean;
+  approval_required: boolean;
+}
+
+/** A product an 'apply' step allows, in preference order (025). */
+export interface DbPlanStepProduct {
+  step_id: string;
+  product_id: string;
+  rank: number;
+}
+
 /**
  * Write RPCs return either a success payload or `{ error: <code>, ...details }` — never
  * raise — so API routes can map the code to a translated message.
@@ -367,6 +426,10 @@ export interface Database {
       assignments: Table<DbAssignment>;
       products: Table<DbProduct>;
       product_doses: Table<DbProductDose>;
+      problem_types: Table<DbProblemType>;
+      plans: Table<DbPlan>;
+      plan_steps: Table<DbPlanStep>;
+      plan_step_products: Table<DbPlanStepProduct>;
     };
     Views: {
       effective_task_logs: { Row: Flatten<EffectiveTaskLog>; Relationships: [] };
@@ -387,6 +450,8 @@ export interface Database {
       dashboard_snapshot: { Args: { p_stale_days: number }; Returns: unknown };
       manager_set_failed: { Args: { p_set: string; p_failed: boolean }; Returns: RpcResult };
       verify_product: { Args: { p_product: string; p_by: string }; Returns: RpcResult };
+      activate_plan: { Args: { p_plan: string; p_version: number }; Returns: RpcResult };
+      retire_plan: { Args: { p_plan: string; p_version: number }; Returns: RpcResult };
       tree_size_class_for: { Args: { p_planted: string; p_on: string }; Returns: TreeSizeClass };
       fruit_by_grade: {
         Args: { p_since?: string | null; p_zone?: string | null; p_side?: string | null; p_worker?: string | null; p_status?: ValidationStatus | null };

@@ -122,7 +122,8 @@ T-027 + T-028 + T-040 + T-041 ── T-038 load confirmed products & plans into 
     (`{error: "product_incomplete"}`); RLS `TO authenticated` (staff write, all read); re-runnable;
     SQL test covers verify rules; `tests/sql/05_*` passes.
 
-- [ ] **T-021** Schema: problem types, versioned plans, plan steps, step products `area:sql` `size:M`
+- [x] **T-021** Schema: problem types, versioned plans, plan steps, step products `area:sql` `size:M`
+  - Result: `025_plans.sql` on dev; `test:sql` 12/12 (new `11_plans.sql`). Steps have a `kind` (inspect/apply/other) instead of a `task_def_id`, so plans don't depend on T-026's forms; `activate_plan` / `retire_plan` RPCs; active/retired versions frozen by triggers.
   - Files: `supabase/migrations/025_plans.sql`, `types/database.ts`, `tests/sql/11_plans.sql`
   - Blocked by: T-020
   - Done when: tables and enums `plan_anchor`, `plan_status` as in the design; one `active`
@@ -174,6 +175,7 @@ T-027 + T-028 + T-040 + T-041 ── T-038 load confirmed products & plans into 
     `tests/unit/fields.test.ts`
   - Blocked by: T-021
   - Done when: `problem_report_v1`, `case_inspection_v1`, `treatment_application_v1` seeded;
+    the app maps step kinds `inspect` → `case_inspection_v1`, `apply` → `treatment_application_v1`;
     pickers load options from the DB; product picker can be limited to a list of product ids
     and shows the dose for the tree's size; severity 1–4 picker with the TH level descriptions.
 
@@ -191,7 +193,8 @@ T-027 + T-028 + T-040 + T-041 ── T-038 load confirmed products & plans into 
     `data/plan_steps.csv`, `package.json` (script entry)
   - Blocked by: T-021, T-027
   - Done when: TH tabs 2–3 → CSV ("สัปดาห์ 2" → offset 7; "6–7" → one step at 35 with a note;
-    "#46 หรือ #47" → two ranked products; "-" → no product; Trichoderma etc. without a register
+    "#46 หรือ #47" → two ranked products; "-" → no product; step kind from the action (a product
+    or "ใช้/พ่น/ทา" → `apply`, "ตรวจ/วัด/ประเมิน" → `inspect`, else `other`; list unsure ones); Trichoderma etc. without a register
     number reported, not invented); a changed plan is inserted as a new version and activated;
     dry run by default.
 
