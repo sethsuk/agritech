@@ -174,8 +174,13 @@ occurrence      SMALLINT          -- 0 for the first due date, 1.. for repeats
 product_id      TEXT FK products  -- what was actually applied
 product_amount  NUMERIC
 product_unit    TEXT
-UNIQUE (case_id, step_id, occurrence) on root, non-void logs   -- master rule S04: no duplicate work
 ```
+
+One live record per (case, step, occurrence), master rule S04 (no duplicate work), is enforced
+by `submit_task_log` under the tree lock, not by an index: a voided record must free its slot.
+The `effective_case_logs` view (026) gives one row per live case record with its current
+product; read it instead of joining `task_logs` yourself (`effective_task_logs` can't carry
+these columns because 013 runs before 026).
 
 `submit_task_log` checks, in the same transaction: the case is open on this tree, the step
 belongs to the case's plan version, the occurrence isn't already done, and the product is one of
@@ -199,7 +204,7 @@ its pinned plan version, and every occurrence `k` (0, or 0..repeat_count):
 
 ```
 due_on = (anchor AT TIME ZONE 'Asia/Bangkok')::date + offset_day + k * repeat_every_days
-done   = an effective (non-void) log with this (case_id, step_id, occurrence) exists
+done   = a row in effective_case_logs with this (case_id, step_id, occurrence) exists
 state  = done → hidden · due_on < today → overdue · = today → due · ≤ today + 7 → upcoming
 blocked_reason = 'product_unverified' when every product of the step is unverified
                  'awaiting_approval'  when approval_required (until Q1 is decided)

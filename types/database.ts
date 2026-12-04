@@ -190,6 +190,14 @@ export interface DbTaskLog {
   amended_by: string | null;
   /** The set a fruit check / harvest was logged against (bloom logs: NULL — see sets.bloom_log_id). */
   set_id: string | null;
+  /** Case step this record completes (root log only; a correction never changes it) — 026. */
+  case_id: string | null;
+  step_id: string | null;
+  occurrence: number | null;
+  /** Product actually applied (a correction row carries the corrected values) — 026. */
+  product_id: string | null;
+  product_amount: number | null;
+  product_unit: string | null;
 }
 
 export interface DbSet {

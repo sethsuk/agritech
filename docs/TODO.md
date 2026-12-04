@@ -130,14 +130,18 @@ T-027 + T-028 + T-040 + T-041 ── T-038 load confirmed products & plans into 
     version per plan (partial unique index); `step_code` unique per version; step product FK to
     `products`; SQL test covers the one-active-version rule.
 
-- [ ] **T-022** Schema: cases, and task_logs columns linking a log to its case/step/product `area:sql` `size:M`
+- [x] **T-022** Schema: cases, and task_logs columns linking a log to its case/step/product `area:sql` `size:M`
   - Files: `supabase/migrations/026_cases.sql`, `types/database.ts`, `tests/sql/12_cases.sql`
   - Blocked by: T-021
   - Done when: `cases` + `case_status` as in the design; one open case per (tree, problem);
     `task_logs` gains `case_id, step_id, occurrence, product_id, product_amount, product_unit`
-    (nullable, additive, backfill-free); unique (case, step, occurrence) over root non-void logs;
-    `effective_task_logs` exposes the new columns (013 is `CREATE OR REPLACE`).
-  - Notes: changes a view used everywhere — run `npm run test:sql` and `test:e2e`.
+    (nullable, additive); `effective_case_logs` view exposes them per live record.
+  - Result: `026_cases.sql` on dev; `test:sql` 13/13; all 25 migrations apply to a fresh DB and
+    re-run. Two changes from the plan: (1) a new `effective_case_logs` view instead of widening
+    `effective_task_logs` (013 runs before 026's columns exist, and re-runs on every migrate);
+    (2) "no duplicate step work" can't be a unique index (a void must free the slot), so T-023
+    enforces it under the tree lock. A trigger keeps a case's identity fixed and its plan the
+    problem's treatment plan.
 
 - [ ] **T-023** `submit_task_log`: open cases, complete steps, check products `area:sql` `size:L`
   - Why: like bloom → set, a problem report → case must happen in the same transaction.
@@ -150,7 +154,9 @@ T-027 + T-028 + T-040 + T-041 ── T-038 load confirmed products & plans into 
     version and not done (`step_already_done`); product must be one of the step's and verified
     (`product_not_allowed`, `product_unverified`); `propose_close` moves the case to
     `closure_proposed`; void of a step log reopens the to-do; the token binds case/step/occurrence;
-    rollups unaffected (`tests/sql/04_*` passes).
+    no second live record for the same (case, step, occurrence) (`step_already_done`, checked
+    under the tree lock; a void frees it); corrections carry the product columns; rollups
+    unaffected (`tests/sql/04_*` passes).
   - Notes: changes the RPC signature — follow CLAUDE.md's prod-migration rule in the PR.
 
 - [ ] **T-024** Manager case RPCs: resolve, keep treating, cancel, relapse `area:sql` `size:M`
