@@ -76,6 +76,12 @@ Every path that sets or checks a password — account creation, PIN reset, login
 must go through it. Passwords are only ever stored hashed inside Supabase Auth; a forgotten PIN can
 only be reset (manager → worker page → Reset PIN).
 
+**Planned: PINs for everyone.** Today only workers use a PIN; managers and the owner still have
+passwords that can contain letters, which is why the login page opens the number pad but has an
+"ABC" toggle. The owner plans to move every account to a numeric PIN later; when that happens,
+route manager/owner password setting through `toAuthPassword` too and remove the ABC toggle
+(`app/login/page.tsx`).
+
 **Accepted risks (owner's decision — internal, non-commercial app):** 4-digit PINs can be
 brute-forced against predictable usernames, limited only by Supabase's per-IP rate limit (no
 lockout/CAPTCHA). The deterministic photo-audit draw (`lib/photoAudit.ts`) can be probed via
