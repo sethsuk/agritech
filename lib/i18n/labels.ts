@@ -55,6 +55,12 @@ export function alertSubtypeLabel(subtype: string, lang: Lang): string {
   return lookup("alert_", subtype, lang) ?? lookup("flag_", subtype, lang) ?? subtype;
 }
 
+/** Case-related codes → text: severity 1–4, case status, to-do state/blocked reason, size, product status. */
+export type CaseLabelKind = "severity" | "caseStatus" | "todoState" | "todoBlocked" | "sizeClass" | "productStatus";
+export function caseLabel(kind: CaseLabelKind, code: string | number, lang: Lang): string {
+  return lookup(`${kind}_`, String(code), lang) ?? String(code);
+}
+
 export function validationStatusLabel(status: string, lang: Lang): string {
   if (status === "flagged") return t(dict.validationFlagged, lang);
   if (status === "passed") return t(dict.validationPassed, lang);

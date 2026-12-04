@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { parseDmyDigits } from "@/components/DateInputDMY";
-import { errorMessage, flagLabel, fmt } from "@/lib/i18n/labels";
+import { readFileSync } from "fs";
+import { caseLabel, errorMessage, flagLabel, fmt } from "@/lib/i18n/labels";
 import { isPin, toAuthPassword } from "@/lib/auth/pin";
 
 describe("DateInputDMY parsing", () => {
@@ -35,5 +36,21 @@ describe("PIN passwords", () => {
     expect(toAuthPassword("1111")).toBe("pin-1111");
     expect(toAuthPassword("manager1234")).toBe("manager1234");
     expect(toAuthPassword("1234567")).toBe("1234567");
+  });
+});
+
+describe("case labels and error codes (T-036)", () => {
+  it("labels severities, statuses, to-do states and falls back to the code", () => {
+    expect(caseLabel("severity", 3, "en")).toBe("3 · Severe");
+    expect(caseLabel("todoBlocked", "product_unverified", "th")).toBe("รอยืนยันอัตราผสม");
+    expect(caseLabel("caseStatus", "nope", "en")).toBe("nope");
+  });
+  it("every error code the case/plan/product SQL returns has a message", () => {
+    const sql = ["024_products", "025_plans", "026_cases", "027_case_logic"]
+      .map((f) => readFileSync(`supabase/migrations/${f}.sql`, "utf8")).join("\n");
+    const codes = [...new Set([...sql.matchAll(/'error', '([a-z_]+)'/g)].map((m) => m[1]))];
+    expect(codes.length).toBeGreaterThan(20);
+    const generic = errorMessage({ error: "server_error" }, "en");
+    for (const code of codes) expect([code, errorMessage({ error: code }, "en")]).not.toEqual([code, generic]);
   });
 });

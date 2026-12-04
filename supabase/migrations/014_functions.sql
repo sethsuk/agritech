@@ -166,7 +166,9 @@ $$;
 -- p: the task_logs columns as JSON (tree_id, task_def_id, task_type, worker_id,
 --    submission_id, submitted_at, form_opened_at, qr_scanned_at, qr_value, gps_*,
 --    form_data, photo_*, validation_status, validation_flags, notes_text).
--- Returns {log_id, validation_status, validation_flags, set_id[, duplicate]} or {error, ...}.
+-- Case logs (027): case_id / step_id / occurrence come from p (bound by the form token);
+--    a treatment's product comes from form_data and is copied into task_logs.product_*.
+-- Returns {log_id, validation_status, validation_flags, set_id, case_id[, duplicate]} or {error, ...}.
 -- ---------------------------------------------------------------------------------
 CREATE OR REPLACE FUNCTION public.submit_task_log(p JSONB)
 RETURNS JSONB LANGUAGE plpgsql AS $$
@@ -191,6 +193,8 @@ DECLARE
   v_log_id     UUID;
   v_existing   RECORD;
   v_fraud      TEXT;
+  v_case_check JSONB;
+  v_case_id    UUID;
 BEGIN
   -- Lock the tree row: serializes every set-touching write for one tree (submit, correct,
   -- void all take this lock first), so the checks below can't race. A submission token is
@@ -210,9 +214,16 @@ BEGIN
         'validation_status', v_existing.validation_status,
         'validation_flags', to_jsonb(v_existing.validation_flags),
         'set_id', public.set_of_log(v_existing.log_id),
+        'case_id', public.case_of_log(v_existing.log_id),
         'duplicate', true
       );
     END IF;
+  END IF;
+
+  -- Case rules (027): a problem report opens a case; a case log must match a live case step.
+  v_case_check := public.case_check_submit(p);
+  IF v_case_check ? 'error' THEN
+    RETURN v_case_check;
   END IF;
 
   IF v_type = 'bloom_log' THEN
@@ -266,7 +277,8 @@ BEGIN
     submitted_at, form_opened_at, qr_scanned_at, qr_value,
     gps_lat, gps_long, gps_delta_meters, gps_accuracy_m,
     form_data, photo_required, photo_requirement_reason, photo_audit_selection_seed, photo_url,
-    validation_status, validation_flags, notes_text
+    validation_status, validation_flags, notes_text,
+    case_id, step_id, occurrence, product_id, product_amount, product_unit
   ) VALUES (
     v_tree, p->>'task_def_id', v_type, v_worker, v_set_id, v_submission,
     v_at, (p->>'form_opened_at')::timestamptz,
@@ -276,10 +288,15 @@ BEGIN
     v_form, COALESCE((p->>'photo_required')::boolean, FALSE),
     COALESCE((p->>'photo_requirement_reason')::photo_requirement_reason, 'none'),
     p->>'photo_audit_selection_seed', p->>'photo_url',
-    v_status, v_flags, p->>'notes_text'
+    v_status, v_flags, p->>'notes_text',
+    NULLIF(p->>'case_id', '')::uuid, NULLIF(p->>'step_id', '')::uuid, NULLIF(p->>'occurrence', '')::smallint,
+    CASE WHEN v_type = 'treatment_application' THEN v_form->>'product_id' END,
+    CASE WHEN v_type = 'treatment_application' THEN (v_form->>'product_amount')::numeric END,
+    CASE WHEN v_type = 'treatment_application' THEN v_form->>'product_unit' END
   )
   RETURNING log_id INTO v_log_id;
   PERFORM public.rollup_apply(v_log_id, 1); -- daily rollups (016) — same transaction
+  v_case_id := public.case_after_submit(v_log_id); -- open the case / escalate / propose closing (027)
 
   IF v_type = 'bloom_log' THEN
     v_days  := public.maturation_days(v_variety);
@@ -322,7 +339,8 @@ BEGIN
     'log_id', v_log_id,
     'validation_status', v_status,
     'validation_flags', to_jsonb(v_flags),
-    'set_id', v_set_id
+    'set_id', v_set_id,
+    'case_id', v_case_id
   );
 END
 $$;
@@ -426,6 +444,12 @@ BEGIN
     RETURN jsonb_build_object('error', 'locked_field', 'field', 'set_id');
   END IF;
 
+  -- Case rules (027): a report's problem is locked; severities and products re-checked.
+  v_guard := public.case_check_correct(v_root, p_form);
+  IF v_guard ? 'error' THEN
+    RETURN v_guard;
+  END IF;
+
   v_set := public.set_of_log(v_root.log_id);
 
   IF v_root.task_type = 'fruit_check' THEN
@@ -454,17 +478,22 @@ BEGIN
     submitted_at, form_opened_at, qr_scanned_at, qr_value, gps_lat, gps_long, gps_delta_meters, gps_accuracy_m,
     form_data, photo_required, photo_requirement_reason, photo_url,
     validation_status, validation_flags,
-    correction_of_log_id, correction_type, correction_reason, amended_by
+    correction_of_log_id, correction_type, correction_reason, amended_by,
+    product_id, product_amount, product_unit
   ) VALUES (
     v_root.tree_id, v_root.task_def_id, v_root.task_type, v_root.assignment_id, v_root.worker_id, v_root.set_id,
     -- clock_timestamp(), not NOW(): two amendments in one transaction must still order.
     clock_timestamp(), clock_timestamp(), v_root.qr_scanned_at, v_root.qr_value, v_root.gps_lat, v_root.gps_long, v_root.gps_delta_meters, v_root.gps_accuracy_m,
     p_form, FALSE, 'none', v_root.photo_url,
     CASE WHEN cardinality(v_flags) > 0 THEN 'flagged' ELSE 'passed' END::validation_status, v_flags,
-    v_root.log_id, 'correction', p_reason, p_actor
+    v_root.log_id, 'correction', p_reason, p_actor,
+    CASE WHEN v_root.task_type = 'treatment_application' THEN p_form->>'product_id' END,
+    CASE WHEN v_root.task_type = 'treatment_application' THEN (p_form->>'product_amount')::numeric END,
+    CASE WHEN v_root.task_type = 'treatment_application' THEN p_form->>'product_unit' END
   )
   RETURNING log_id INTO v_new;
   PERFORM public.rollup_apply(v_root.log_id, 1); -- …and add the corrected one
+  PERFORM public.case_after_correct(v_root, p_form); -- (027)
 
   IF v_root.task_type = 'harvest' THEN
     PERFORM public.sync_over_harvest_alert(v_root.log_id, v_exceeds, v_root.tree_id, v_root.worker_id);
@@ -507,6 +536,11 @@ BEGIN
   ) THEN
     RETURN jsonb_build_object('error', 'set_has_activity');
   END IF;
+  -- A problem report can't be voided once its case has other logs (027).
+  v_guard := public.case_check_void(v_root);
+  IF v_guard ? 'error' THEN
+    RETURN v_guard;
+  END IF;
 
   PERFORM public.rollup_apply(v_root.log_id, -1); -- a voided record contributes nothing
   INSERT INTO public.task_logs (
@@ -533,6 +567,8 @@ BEGIN
     AND status IN ('open', 'reviewed')
     AND category IN ('farm_health', 'compliance')
     AND tier <> 'tier_1';
+
+  PERFORM public.case_after_void(v_root, p_actor, p_reason); -- a voided report cancels its case (027)
 
   IF v_set IS NOT NULL THEN
     PERFORM public.sync_set(v_set);

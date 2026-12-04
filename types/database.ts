@@ -23,6 +23,16 @@ export type AlertStatus = "open" | "reviewed" | "resolved" | "dismissed";
 export type ValidationStatus = "passed" | "flagged" | "rejected";
 export type Severity = "none" | "mild" | "moderate" | "severe";
 export type CorrectionType = "correction" | "void";
+export type ProductCategory = "fertilizer" | "fungicide" | "insecticide" | "bio" | "soil_amendment" | "other";
+export type ProductForm = "powder" | "liquid" | "granule" | "flake";
+export type ProductStatus = "unverified" | "verified" | "retired";
+export type TreeSizeClass = "small" | "medium" | "large";
+export type PlanAnchor = "case_opened" | "planted" | "bloom" | "harvest_end";
+export type PlanStatus = "draft" | "active" | "retired";
+export type PlanStepKind = "inspect" | "apply" | "other";
+export type CaseStatus = "open" | "closure_proposed" | "resolved" | "cancelled";
+/** 1 starting · 2 moderate · 3 severe · 4 critical. */
+export type CaseSeverity = 1 | 2 | 3 | 4;
 
 export interface I18nString {
   th: string;
@@ -57,7 +67,12 @@ export type TaskType =
   | "pest_inspection"
   | "soil_check"
   | "fruit_check"
-  | "harvest";
+  | "harvest"
+  // Cases (027) — seeded inactive until the worker UI ships (T-026)
+  | "problem_report"
+  | "case_inspection"
+  | "treatment_application"
+  | "case_checklist";
 
 export interface TaskField {
   field_id: string;
@@ -180,6 +195,14 @@ export interface DbTaskLog {
   amended_by: string | null;
   /** The set a fruit check / harvest was logged against (bloom logs: NULL — see sets.bloom_log_id). */
   set_id: string | null;
+  /** Case step this record completes (root log only; a correction never changes it) — 026. */
+  case_id: string | null;
+  step_id: string | null;
+  occurrence: number | null;
+  /** Product actually applied (a correction row carries the corrected values) — 026. */
+  product_id: string | null;
+  product_amount: number | null;
+  product_unit: string | null;
 }
 
 export interface DbSet {
@@ -295,6 +318,172 @@ export interface DbAssignment {
   updated_at: string;
 }
 
+/** The farm's product register (024). `product_id` is the register number, e.g. "R046". */
+export interface DbProduct {
+  product_id: string;
+  name: string;
+  generic_name: string | null;
+  category: ProductCategory;
+  form: ProductForm;
+  label_rate: string | null;
+  farm_rate: string | null;
+  measure_hint: string | null;
+  mixing_method: string | null;
+  interval_days: number | null;
+  max_applications: number | null;
+  phi_days: number | null;
+  rei_hours: number | null;
+  group_code: string | null;
+  status: ProductStatus;
+  verified_by: string | null;
+  verified_at: string | null;
+  notes: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+/** Per-tree dose of a product for one tree size class (024). */
+export interface DbProductDose {
+  product_id: string;
+  size_class: TreeSizeClass;
+  amount: number;
+  unit: string;
+}
+
+/** A problem a tree can have (025). Burmese/English fall back to Thai until translated. */
+export interface DbProblemType {
+  problem_code: string;
+  name_th: string;
+  name_my: string | null;
+  name_en: string | null;
+  icon: string | null;
+  symptoms_th: string | null;
+  closure_criteria_th: string | null;
+  default_followup_days: number | null;
+  active: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+/** One version of a care plan (025). Only drafts are editable; one active version per plan. */
+export interface DbPlan {
+  plan_id: string;
+  version: number;
+  anchor: PlanAnchor;
+  problem_code: string | null;
+  title_th: string | null;
+  title_my: string | null;
+  title_en: string | null;
+  status: PlanStatus;
+  note: string | null;
+  created_by: string | null;
+  created_at: string;
+  activated_at: string | null;
+  retired_at: string | null;
+}
+
+/** A step of a plan version, due `offset_day` days after the plan's anchor date (025). */
+export interface DbPlanStep {
+  step_id: string;
+  plan_id: string;
+  version: number;
+  step_code: string;
+  offset_day: number;
+  repeat_every_days: number | null;
+  repeat_count: number | null;
+  kind: PlanStepKind;
+  action_th: string;
+  action_my: string | null;
+  action_en: string | null;
+  photo_required: boolean;
+  approval_required: boolean;
+}
+
+/** A product an 'apply' step allows, in preference order (025). */
+export interface DbPlanStepProduct {
+  step_id: string;
+  product_id: string;
+  rank: number;
+}
+
+/** One problem on one tree, running a pinned plan version (026). Written only by RPCs. */
+export interface DbCase {
+  case_id: string;
+  tree_id: string;
+  problem_code: string;
+  plan_id: string;
+  plan_version: number;
+  status: CaseStatus;
+  opened_at: string;
+  opened_by: string;
+  opened_severity: CaseSeverity;
+  source_log_id: string | null;
+  closed_at: string | null;
+  closed_by: string | null;
+  close_note: string | null;
+  reopens_case_id: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+/** One live record that belongs to a case, with its current (corrected) product (026). */
+export interface EffectiveCaseLog {
+  log_id: string;
+  tree_id: string;
+  task_type: string;
+  worker_id: string;
+  submitted_at: string;
+  validation_status: ValidationStatus;
+  form_data: Record<string, unknown>;
+  case_id: string;
+  step_id: string | null;
+  occurrence: number | null;
+  product_id: string | null;
+  product_amount: number | null;
+  product_unit: string | null;
+  latest_correction_id: string | null;
+}
+
+/** A product offered on an apply to-do, with this tree's dose (028). */
+export interface CareTodoProduct {
+  product_id: string;
+  name: string;
+  status: ProductStatus;
+  rank: number;
+  farm_rate: string | null;
+  measure_hint: string | null;
+  dose_amount: number | null;
+  dose_unit: string | null;
+}
+
+/** One step occurrence a tree still needs, due within 7 days or overdue (028, derived). */
+export interface CareTodo {
+  tree_id: string;
+  zone: string;
+  side: string;
+  row_num: number;
+  position: number;
+  case_id: string;
+  problem_code: string;
+  case_status: CaseStatus;
+  plan_id: string;
+  plan_version: number;
+  step_id: string;
+  step_code: string;
+  kind: PlanStepKind;
+  occurrence: number;
+  action_th: string;
+  action_my: string | null;
+  action_en: string | null;
+  photo_required: boolean;
+  approval_required: boolean;
+  due_on: string;
+  state: "overdue" | "due" | "upcoming";
+  size_class: TreeSizeClass;
+  blocked_reason: "no_product" | "product_unverified" | "awaiting_approval" | null;
+  products: CareTodoProduct[];
+}
+
 /**
  * Write RPCs return either a success payload or `{ error: <code>, ...details }` — never
  * raise — so API routes can map the code to a translated message.
@@ -329,12 +518,21 @@ export interface Database {
       sets: Table<DbSet>;
       alerts: Table<DbAlert>;
       assignments: Table<DbAssignment>;
+      products: Table<DbProduct>;
+      product_doses: Table<DbProductDose>;
+      problem_types: Table<DbProblemType>;
+      plans: Table<DbPlan>;
+      plan_steps: Table<DbPlanStep>;
+      plan_step_products: Table<DbPlanStepProduct>;
+      cases: Table<DbCase>;
     };
     Views: {
       effective_task_logs: { Row: Flatten<EffectiveTaskLog>; Relationships: [] };
       set_state: { Row: Flatten<SetState>; Relationships: [] };
       worker_stats: { Row: Flatten<WorkerStats>; Relationships: [] };
       tree_summary: { Row: Flatten<TreeSummary>; Relationships: [] };
+      effective_case_logs: { Row: Flatten<EffectiveCaseLog>; Relationships: [] };
+      care_todos: { Row: Flatten<CareTodo>; Relationships: [] };
     };
     Functions: {
       submit_task_log: { Args: { p: Record<string, unknown> }; Returns: RpcResult };
@@ -348,6 +546,18 @@ export interface Database {
       void_task_log: { Args: { p_log_id: string; p_actor: string; p_staff: boolean; p_reason: string }; Returns: RpcResult };
       dashboard_snapshot: { Args: { p_stale_days: number }; Returns: unknown };
       manager_set_failed: { Args: { p_set: string; p_failed: boolean }; Returns: RpcResult };
+      verify_product: { Args: { p_product: string; p_by: string }; Returns: RpcResult };
+      activate_plan: { Args: { p_plan: string; p_version: number }; Returns: RpcResult };
+      retire_plan: { Args: { p_plan: string; p_version: number }; Returns: RpcResult };
+      manager_open_case: {
+        Args: { p_tree: string; p_problem: string; p_severity: CaseSeverity; p_by: string; p_note?: string | null; p_opened_at?: string | null; p_reopens?: string | null };
+        Returns: RpcResult;
+      };
+      manager_resolve_case: { Args: { p_case: string; p_by: string; p_note?: string | null }; Returns: RpcResult };
+      manager_continue_case: { Args: { p_case: string; p_by: string; p_note?: string | null }; Returns: RpcResult };
+      manager_cancel_case: { Args: { p_case: string; p_by: string; p_note: string }; Returns: RpcResult };
+      manager_relapse_case: { Args: { p_case: string; p_severity: CaseSeverity; p_by: string; p_note?: string | null }; Returns: RpcResult };
+      tree_size_class_for: { Args: { p_planted: string; p_on: string }; Returns: TreeSizeClass };
       fruit_by_grade: {
         Args: { p_since?: string | null; p_zone?: string | null; p_side?: string | null; p_worker?: string | null; p_status?: ValidationStatus | null };
         Returns: Record<string, number>;

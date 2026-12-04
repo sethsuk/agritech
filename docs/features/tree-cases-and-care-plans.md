@@ -75,8 +75,12 @@ product_doses                     -- how much per tree, by tree size
 ```
 
 - **Size class is derived** from the tree's age (`planted_date`): defaults small 1–3 y, medium
-  4–6 y, large 7 y+ — the TH workbook asks the farm to confirm (T-043). Thresholds are deployment
-  config like the farm fence, or a one-row settings table — decide in T-020.
+  4–6 y, large 7 y+ — the TH workbook asks the farm to confirm (T-043). Decided in T-020: the
+  thresholds live in one SQL function, `tree_size_class_for(planted_date, on)`, used by every
+  query; a confirmed change is a new migration replacing it (no settings table or env var —
+  SQL views need it, and it changes about once).
+- Changing a verified product's rate, measure, mixing method or any dose sends it back to
+  `unverified` (triggers), so a changed rate is always re-confirmed by a person.
 - A product can be `verified` only with `farm_rate` and all three doses filled (CHECK in the
   verify RPC; master rule S02 / acceptance test AT03).
 - Stock / inventory movements (master `Inventory`) are **later** (T-058).
@@ -86,7 +90,7 @@ product_doses                     -- how much per tree, by tree size
 ```
 problem_types
   problem_code    TEXT PK           -- 'T01'
-  name_th/_my/_en TEXT NOT NULL
+  name_th TEXT NOT NULL, name_my, name_en   -- my/en fall back to Thai until translated
   symptoms_th, closure_criteria_th TEXT    -- shown to workers & managers
   default_followup_days INTEGER     -- from the TH tab 2 "ตรวจติดตามทุกกี่วัน"
   active          BOOLEAN NOT NULL DEFAULT TRUE
@@ -108,8 +112,8 @@ plan_steps
   offset_day      INTEGER NOT NULL  -- days after the anchor (week 2 = 7)
   repeat_every_days INTEGER NULL    -- optional: repeat this step …
   repeat_count    INTEGER NULL      -- … this many more times (NULL with repeat = until case closes)
-  action_th/_my/_en TEXT NOT NULL   -- what to do
-  task_def_id     TEXT FK task_definitions   -- which form the worker fills
+  action_th TEXT NOT NULL, action_my, action_en   -- what to do (my/en fall back to Thai)
+  kind            plan_step_kind NOT NULL   -- inspect | apply | other; the app maps a kind to its form
   photo_required  BOOLEAN NOT NULL
   approval_required BOOLEAN NOT NULL DEFAULT FALSE   -- see open question Q1
   UNIQUE (plan_id, version, step_code)
@@ -121,9 +125,19 @@ plan_step_products                  -- "#46 or #47": the allowed products, in pr
   PRIMARY KEY (step_id, product_id)
 ```
 
-**Versioning** (master acceptance test AT09): editing a plan creates a new version; a case keeps
-the version it was opened with. Plans are imported/edited as a whole version, never row by row
-in place.
+**Versioning** (master acceptance test AT09): editing a plan creates a new *draft* version;
+`activate_plan(plan, version)` makes it live and retires the previous version in one
+transaction; `retire_plan` takes a plan out of use. Active and retired versions are **frozen**
+(triggers refuse edits to their steps and step products, and deleting them), and status only
+moves forward. A case keeps the version it was opened with. At most one active version per plan
+and one active treatment plan per problem.
+
+**Step kinds instead of task definitions** (decided in T-021): a step says *what kind* of work
+it is — `inspect`, `apply` or `other` — and the app maps each kind to its form
+(`case_inspection_v1`, `treatment_application_v1`, a plain checklist). This keeps plan data free
+of form ids, so plans can be imported before the forms exist. Only `apply` steps carry products
+(`activate_plan` refuses otherwise); an `apply` step with no product yet (e.g. Trichoderma, not
+in the register) is allowed and comes back as a warning — its to-do shows as blocked.
 
 ### Cases (`026`)
 
@@ -160,8 +174,13 @@ occurrence      SMALLINT          -- 0 for the first due date, 1.. for repeats
 product_id      TEXT FK products  -- what was actually applied
 product_amount  NUMERIC
 product_unit    TEXT
-UNIQUE (case_id, step_id, occurrence) on root, non-void logs   -- master rule S04: no duplicate work
 ```
+
+One live record per (case, step, occurrence), master rule S04 (no duplicate work), is enforced
+by `submit_task_log` under the tree lock, not by an index: a voided record must free its slot.
+The `effective_case_logs` view (026) gives one row per live case record with its current
+product; read it instead of joining `task_logs` yourself (`effective_task_logs` can't carry
+these columns because 013 runs before 026).
 
 `submit_task_log` checks, in the same transaction: the case is open on this tree, the step
 belongs to the case's plan version, the occurrence isn't already done, and the product is one of
@@ -173,25 +192,39 @@ the step's products **and verified** (else `{error: "product_unverified"}`).
 |---|---|---|
 | `problem_report_v1` | worker finds a problem → **opens a case** (like bloom opens a set) | `problem` (`problem_picker`), `severity` 1–4, photo always |
 | `case_inspection_v1` | inspection steps | `severity` 1–4, `propose_close` toggle, note |
-| `treatment_application_v1` | product steps | `product` (`product_picker`, limited to the step's products), amount, unit |
+| `treatment_application_v1` | product steps | `product_id` (`product_picker`, limited to the step's products), `product_amount`, `product_unit` (L/kg/g) |
+| `case_checklist_v1` | `other` steps | `done` toggle, note |
+
+As built (T-023): field ids are `problem_code`, `severity` ("1"–"4"), `propose_close`,
+`product_id`/`product_amount`/`product_unit`, `done`. All four are seeded **inactive** with
+photo `always`; T-026 adds the two widgets and switches them on. The case, step and occurrence
+come from the signed form token (`start-log` binds them), never from the request body. The
+product is copied, FK-checked, from `form_data` into `task_logs.product_*` on submit and on
+correction rows. Alerts: `case_opened` (tier 1 at severity ≥ 3, else tier 2),
+`case_worsening` (tier 1 — inspection at ≥ 3 and worse than before, rule S10),
+`case_closure_proposed` (tier 3); resolving or cancelling a case closes them. Manager RPCs
+(T-024, `027_case_logic.sql`): `manager_open_case` (optionally back-dated, for T-037),
+`manager_resolve_case`, `manager_continue_case`, `manager_cancel_case` (reason required),
+`manager_relapse_case`.
 
 Two new field types, `problem_picker` and `product_picker`: options come from the DB, not from
 the field JSON, so `lib/validation/fields.ts` validates them against the tables (via the RPC).
 
-## To-dos — the `care_todos` view (`027`)
+## To-dos — the `care_todos` view (`028`)
 
 For every case with status `open` or `closure_proposed`, on an `active` tree, and every step of
 its pinned plan version, and every occurrence `k` (0, or 0..repeat_count):
 
 ```
 due_on = (anchor AT TIME ZONE 'Asia/Bangkok')::date + offset_day + k * repeat_every_days
-done   = an effective (non-void) log with this (case_id, step_id, occurrence) exists
+done   = a row in effective_case_logs with this (case_id, step_id, occurrence) exists
 state  = done → hidden · due_on < today → overdue · = today → due · ≤ today + 7 → upcoming
 blocked_reason = 'product_unverified' when every product of the step is unverified
                  'awaiting_approval'  when approval_required (until Q1 is decided)
 ```
 
-Open-ended repeats are generated only up to `today + 7` (`generate_series`). The view also
+Open-ended repeats are generated only up to `today + 7` (`generate_series`). Built in T-025; `blocked_reason` also has
+`no_product` (an apply step whose plan lists no usable product). Retired products are left out. The view also
 returns the tree's size class and, per allowed product, the dose for that size — so the to-do
 can say "R046 · 2 L of mix".
 

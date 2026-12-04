@@ -12,7 +12,12 @@ const BodySchema = z.object({
   qrScannedAt: z.string().datetime(),
   /** The form's previous token (expired, or from a restored draft) — see renewal below. */
   previousToken: z.string().optional(),
-});
+  /** Opening a case to-do: the case, plan step and occurrence it completes (bound into the token). */
+  caseId: z.string().uuid().optional(),
+  stepId: z.string().uuid().optional(),
+  occurrence: z.number().int().min(0).max(1000).optional(),
+}).refine((b) => (b.stepId === undefined) === (b.occurrence === undefined), { message: "step and occurrence go together" })
+  .refine((b) => b.stepId === undefined || b.caseId !== undefined, { message: "a step needs its case" });
 
 const TOKEN_TTL_MINUTES = 60;
 /** How long after first opening a form its token can still be renewed. */
@@ -36,6 +41,9 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "bad_request" }, { status: 400 });
   }
   const { treeId, taskDefId } = parsed.data;
+  const caseId = parsed.data.caseId ?? null;
+  const stepId = parsed.data.stepId ?? null;
+  const occurrence = parsed.data.occurrence ?? null;
 
   const [{ data: taskDef }, { data: tree }, { data: worker }] = await Promise.all([
     admin.from("task_definitions").select("*").eq("task_def_id", taskDefId).eq("active", true)
@@ -70,6 +78,8 @@ export async function POST(request: Request) {
   const renewable: LogTokenPayload | null =
     prev?.ok &&
     prev.payload.workerId === userId && prev.payload.treeId === treeId && prev.payload.taskDefId === taskDefId &&
+    (prev.payload.caseId ?? null) === caseId && (prev.payload.stepId ?? null) === stepId &&
+    (prev.payload.occurrence ?? null) === occurrence &&
     now.getTime() - Date.parse(prev.payload.formOpenedAt) < RENEW_WINDOW_HOURS * 3_600_000
       ? prev.payload
       : null;
@@ -88,6 +98,9 @@ export async function POST(request: Request) {
         formOpenedAt: now.toISOString(),
         qrScannedAt: (scanned > now ? now : scanned).toISOString(),
         submissionId: randomUUID(),
+        caseId,
+        stepId,
+        occurrence,
         expiresAt,
       };
   const token = signToken(payload);
