@@ -7,6 +7,7 @@ import { t } from "@/lib/i18n/t";
 import { useLang } from "@/lib/i18n/LanguageContext";
 import { dict } from "@/lib/i18n/dictionary";
 import { errorMessage } from "@/lib/i18n/labels";
+import { timeoutSignal } from "@/lib/client/api";
 
 type Props = {
   photoUrl: string | null;
@@ -37,7 +38,10 @@ export function PhotoCapture({ photoUrl, onChange }: Props) {
 
       const fd = new FormData();
       fd.append("file", compressed, "photo.jpg");
-      const res = await fetch("/api/upload-photo", { method: "POST", body: fd });
+      // A photo is up to ~1 MB: allow longer than other requests, but never hang forever
+      // on weak signal (the button would stay on "Uploading…").
+      const res = await fetch("/api/upload-photo", { method: "POST", body: fd, signal: timeoutSignal(60_000) })
+        .catch(() => { throw new Error(t(dict.err_network, lang)); });
       if (!res.ok) {
         // The API returns a code; show it in the worker's language (it used to show
         // raw English / Thai server strings).

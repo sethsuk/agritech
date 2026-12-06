@@ -22,6 +22,20 @@ test.describe("worker usability", () => {
     await expect(field(page, "ชนิดปุ๋ย").getByRole("radio", { name: /16-16-16/ })).toHaveAttribute("aria-checked", "false");
   });
 
+  test("a restored draft keeps its form token (no duplicate on resubmit)", async ({ page }) => {
+    const first = page.waitForResponse((r) => r.url().endsWith("/api/start-log"));
+    await openTask(page, treeId, QUICK_TASK);
+    const { logToken } = await (await first).json() as { logToken: string };
+    await fillQuickTask(page);
+
+    // Reload (e.g. the phone killed the tab): the draft comes back and its token is renewed.
+    const renewed = page.waitForRequest((r) => r.url().endsWith("/api/start-log"));
+    await page.reload();
+    expect((await renewed).postDataJSON().previousToken).toBe(logToken);
+    await expect(page.getByText(th("draftRestored"))).toBeVisible();
+    await page.getByRole("button", { name: th("discardDraft") }).click();
+  });
+
   test("after saving, the next step — scanning the next tree — is one tap", async ({ page }) => {
     await openTask(page, treeId, QUICK_TASK);
     await fillQuickTask(page);

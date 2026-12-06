@@ -4,7 +4,7 @@ import { Suspense, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
 import { createClient } from "@/lib/supabase/client";
-import { clearDrafts } from "@/lib/client/useSignOut";
+import { clearDrafts } from "@/lib/client/drafts";
 import { clearScan } from "@/lib/client/scanContext";
 import { forgetUser, rememberUser, storedLangFor, takePreLoginPick, useLang, useT } from "@/lib/i18n/LanguageContext";
 import { toAuthPassword } from "@/lib/auth/pin";
@@ -87,7 +87,7 @@ function Login() {
 
     // Nothing cached from whoever used this phone before may leak into this session.
     queryClient.clear();
-    clearDrafts();
+    clearDrafts(data.user.id); // keeps this person's own unsent forms (e.g. after a session expired)
     clearScan();
     router.push("/");
     router.refresh();

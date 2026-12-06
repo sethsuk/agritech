@@ -75,7 +75,7 @@ export type TodayTodo = CaseTodo & {
 export interface Today {
   today: string;
   staff: boolean;
-  watering: (ZoneTodo & { assignedToMe: boolean; ownZone: boolean })[];
+  watering: (ZoneTodo & { assignedToMe: boolean; ownZone: boolean; canUndo: boolean })[];
   todos: TodayTodo[];
 }
 

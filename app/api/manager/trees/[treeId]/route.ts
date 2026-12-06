@@ -84,6 +84,20 @@ export async function PATCH(request: Request, ctx: { params: Promise<{ treeId: s
     return NextResponse.json({ error: "location_imprecise" }, { status: 422 });
   }
 
+  // Retiring a tree with live work would strand it: its problem to-dos would stay overdue on
+  // every /today list (and the dashboard) while nobody can open the tree to do them. Close or
+  // void its problem cases and close its sets first (trees:sync refuses the same way).
+  if (status === "retired") {
+    const [{ count: cases }, { count: sets }] = await Promise.all([
+      admin.from("problem_cases").select("case_id", { count: "exact", head: true })
+        .eq("tree_id", treeId).in("status", ["open", "ready_to_close"]),
+      admin.from("sets").select("set_id", { count: "exact", head: true }).eq("tree_id", treeId).is("closed_at", null),
+    ]);
+    if ((cases ?? 0) > 0 || (sets ?? 0) > 0) {
+      return NextResponse.json({ error: "tree_has_live_work", cases: cases ?? 0, sets: sets ?? 0 }, { status: 409 });
+    }
+  }
+
   const update: Partial<DbTree> = {};
   if (variety !== undefined) update.variety = canonicalVariety(variety);
   if (plantedDate !== undefined) update.planted_date = plantedDate;
