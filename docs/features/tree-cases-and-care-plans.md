@@ -174,8 +174,13 @@ occurrence      SMALLINT          -- 0 for the first due date, 1.. for repeats
 product_id      TEXT FK products  -- what was actually applied
 product_amount  NUMERIC
 product_unit    TEXT
-UNIQUE (case_id, step_id, occurrence) on root, non-void logs   -- master rule S04: no duplicate work
 ```
+
+One live record per (case, step, occurrence), master rule S04 (no duplicate work), is enforced
+by `submit_task_log` under the tree lock, not by an index: a voided record must free its slot.
+The `effective_case_logs` view (026) gives one row per live case record with its current
+product; read it instead of joining `task_logs` yourself (`effective_task_logs` can't carry
+these columns because 013 runs before 026).
 
 `submit_task_log` checks, in the same transaction: the case is open on this tree, the step
 belongs to the case's plan version, the occurrence isn't already done, and the product is one of
@@ -187,25 +192,39 @@ the step's products **and verified** (else `{error: "product_unverified"}`).
 |---|---|---|
 | `problem_report_v1` | worker finds a problem → **opens a case** (like bloom opens a set) | `problem` (`problem_picker`), `severity` 1–4, photo always |
 | `case_inspection_v1` | inspection steps | `severity` 1–4, `propose_close` toggle, note |
-| `treatment_application_v1` | product steps | `product` (`product_picker`, limited to the step's products), amount, unit |
+| `treatment_application_v1` | product steps | `product_id` (`product_picker`, limited to the step's products), `product_amount`, `product_unit` (L/kg/g) |
+| `case_checklist_v1` | `other` steps | `done` toggle, note |
+
+As built (T-023): field ids are `problem_code`, `severity` ("1"–"4"), `propose_close`,
+`product_id`/`product_amount`/`product_unit`, `done`. All four are seeded **inactive** with
+photo `always`; T-026 adds the two widgets and switches them on. The case, step and occurrence
+come from the signed form token (`start-log` binds them), never from the request body. The
+product is copied, FK-checked, from `form_data` into `task_logs.product_*` on submit and on
+correction rows. Alerts: `case_opened` (tier 1 at severity ≥ 3, else tier 2),
+`case_worsening` (tier 1 — inspection at ≥ 3 and worse than before, rule S10),
+`case_closure_proposed` (tier 3); resolving or cancelling a case closes them. Manager RPCs
+(T-024, `027_case_logic.sql`): `manager_open_case` (optionally back-dated, for T-037),
+`manager_resolve_case`, `manager_continue_case`, `manager_cancel_case` (reason required),
+`manager_relapse_case`.
 
 Two new field types, `problem_picker` and `product_picker`: options come from the DB, not from
 the field JSON, so `lib/validation/fields.ts` validates them against the tables (via the RPC).
 
-## To-dos — the `care_todos` view (`027`)
+## To-dos — the `care_todos` view (`028`)
 
 For every case with status `open` or `closure_proposed`, on an `active` tree, and every step of
 its pinned plan version, and every occurrence `k` (0, or 0..repeat_count):
 
 ```
 due_on = (anchor AT TIME ZONE 'Asia/Bangkok')::date + offset_day + k * repeat_every_days
-done   = an effective (non-void) log with this (case_id, step_id, occurrence) exists
+done   = a row in effective_case_logs with this (case_id, step_id, occurrence) exists
 state  = done → hidden · due_on < today → overdue · = today → due · ≤ today + 7 → upcoming
 blocked_reason = 'product_unverified' when every product of the step is unverified
                  'awaiting_approval'  when approval_required (until Q1 is decided)
 ```
 
-Open-ended repeats are generated only up to `today + 7` (`generate_series`). The view also
+Open-ended repeats are generated only up to `today + 7` (`generate_series`). Built in T-025; `blocked_reason` also has
+`no_product` (an apply step whose plan lists no usable product). Retired products are left out. The view also
 returns the tree's size class and, per allowed product, the dose for that size — so the to-do
 can say "R046 · 2 L of mix".
 

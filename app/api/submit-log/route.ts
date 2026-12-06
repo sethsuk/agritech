@@ -26,6 +26,14 @@ const RPC_ERROR_STATUS: Record<string, number> = {
   invalid_fruit_count: 422,
   invalid_color: 422,
   empty_harvest: 422,
+  // Cases (027)
+  case_already_open: 409,
+  case_not_open: 409,
+  step_already_done: 409,
+  problem_has_no_plan: 409,
+  product_unverified: 409,
+  case_required: 400,
+  bad_request: 400,
 };
 
 /**
@@ -126,6 +134,10 @@ export async function POST(request: Request) {
       validation_status: validation.status,
       validation_flags: validation.flags,
       notes_text: notesText ?? null,
+      // The case step this form completes — from the token, never from the request body.
+      case_id: token.caseId ?? null,
+      step_id: token.stepId ?? null,
+      occurrence: token.occurrence ?? null,
     },
   });
 
@@ -141,6 +153,7 @@ export async function POST(request: Request) {
     logId: result.log_id,
     validationStatus: result.validation_status,
     validationFlags: result.validation_flags,
+    caseId: result.case_id ?? null,
   });
 }
 

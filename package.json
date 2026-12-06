@@ -22,6 +22,7 @@
     "seed:demo": "tsx scripts/seed-demo.ts",
     "qr:labels": "tsx scripts/qr-labels.ts",
     "trees:sync": "tsx scripts/sync-trees.ts",
+    "products:sync": "tsx scripts/sync-products.ts",
     "todo": "tsx scripts/todo.ts"
   },
   "dependencies": {

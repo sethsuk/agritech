@@ -144,3 +144,86 @@ ON CONFLICT (task_def_id) DO UPDATE SET
   min_completion_seconds   = EXCLUDED.min_completion_seconds,
   min_qr_to_submit_seconds = EXCLUDED.min_qr_to_submit_seconds,
   fields                   = EXCLUDED.fields;
+
+-- Case forms (027). Seeded INACTIVE: their field types (problem_picker, product_picker) ship
+-- with the worker UI in T-026, which switches them on. The upsert below never touches
+-- `active`, so re-seeding keeps whatever T-026 / a manager set. A plan step's kind picks the
+-- form: inspect → case_inspection_v1, apply → treatment_application_v1, other → case_checklist_v1.
+-- Burmese labels need a native speaker's check.
+INSERT INTO public.task_definitions
+  (task_def_id, task_type, display_name_th, display_name_my, display_name_en, icon,
+   photo_policy_mode, requires_qr_scan, min_completion_seconds, min_qr_to_submit_seconds, fields, active)
+VALUES
+('problem_report_v1', 'problem_report',
+ 'แจ้งปัญหาต้น', 'သစ်ပင်ပြဿနာ သတင်းပို့ရန်', 'Report a problem', '🚩',
+ 'always', TRUE, 10, 15,
+ '[
+   {"field_id":"problem_code","type":"problem_picker","label_icon":"🩺",
+    "label":{"th":"ปัญหาที่พบ","my":"တွေ့ရှိသော ပြဿနာ","en":"Problem found"},
+    "required":true},
+   {"field_id":"severity","type":"severity_picker","label_icon":"⚠️",
+    "label":{"th":"ระดับความรุนแรง","my":"ပြင်းထန်မှု အဆင့်","en":"Severity"},
+    "required":true,
+    "options":[
+      {"value":"1","icon":"🟡","label":{"th":"1 เริ่มมีปัญหา","my":"၁ စတင်ဖြစ်","en":"1 Starting"}},
+      {"value":"2","icon":"🟠","label":{"th":"2 ปานกลาง","my":"၂ အလယ်အလတ်","en":"2 Moderate"}},
+      {"value":"3","icon":"🔴","label":{"th":"3 รุนแรง","my":"၃ ပြင်းထန်","en":"3 Severe"}},
+      {"value":"4","icon":"🆘","label":{"th":"4 วิกฤต","my":"၄ အရေးပေါ်","en":"4 Critical"}}
+    ]}
+ ]', FALSE),
+('case_inspection_v1', 'case_inspection',
+ 'ตรวจติดตามอาการ', 'ရောဂါ ဆက်လက်စစ်ဆေးခြင်း', 'Follow-up inspection', '🔍',
+ 'always', TRUE, 10, 15,
+ '[
+   {"field_id":"severity","type":"severity_picker","label_icon":"⚠️",
+    "label":{"th":"ระดับความรุนแรงตอนนี้","my":"ယခု ပြင်းထန်မှု အဆင့်","en":"Severity now"},
+    "required":true,
+    "options":[
+      {"value":"1","icon":"🟡","label":{"th":"1 เริ่มมีปัญหา","my":"၁ စတင်ဖြစ်","en":"1 Starting"}},
+      {"value":"2","icon":"🟠","label":{"th":"2 ปานกลาง","my":"၂ အလယ်အလတ်","en":"2 Moderate"}},
+      {"value":"3","icon":"🔴","label":{"th":"3 รุนแรง","my":"၃ ပြင်းထန်","en":"3 Severe"}},
+      {"value":"4","icon":"🆘","label":{"th":"4 วิกฤต","my":"၄ အရေးပေါ်","en":"4 Critical"}}
+    ]},
+   {"field_id":"propose_close","type":"toggle","label_icon":"✅",
+    "label":{"th":"ต้นฟื้นแล้ว เสนอปิดปัญหา","my":"သစ်ပင် ပြန်ကောင်းပြီ၊ ပိတ်ရန် အဆိုပြုမည်","en":"Tree has recovered: propose closing"},
+    "hint":{"th":"ผู้จัดการจะเป็นผู้ยืนยันปิดปัญหา","my":"မန်နေဂျာက အတည်ပြု ပိတ်ပါမည်","en":"A manager confirms the closure"},
+    "required":false}
+ ]', FALSE),
+('treatment_application_v1', 'treatment_application',
+ 'ใส่ยา / ปุ๋ยตามแผนรักษา', 'ကုသမှုအစီအစဉ်အတိုင်း ဆေး/မြေဩဇာ ထည့်ခြင်း', 'Apply treatment', '💊',
+ 'always', TRUE, 15, 20,
+ '[
+   {"field_id":"product_id","type":"product_picker","label_icon":"🧴",
+    "label":{"th":"ผลิตภัณฑ์ที่ใช้","my":"အသုံးပြုသော ထုတ်ကုန်","en":"Product used"},
+    "required":true},
+   {"field_id":"product_amount","type":"numeric_counter","label_icon":"⚖️",
+    "label":{"th":"ปริมาณที่ใช้","my":"အသုံးပြုသော ပမာဏ","en":"Amount used"},
+    "required":true,"min":0.1,"max":200,"step":0.1},
+   {"field_id":"product_unit","type":"dropdown","label_icon":"📏",
+    "label":{"th":"หน่วย","my":"ယူနစ်","en":"Unit"},
+    "required":true,
+    "options":[
+      {"value":"L","icon":"💧","label":{"th":"ลิตร (น้ำยาผสม)","my":"လီတာ (ရောစပ်ရည်)","en":"Litres of mix"}},
+      {"value":"kg","icon":"⚖️","label":{"th":"กิโลกรัม","my":"ကီလိုဂရမ်","en":"Kilograms"}},
+      {"value":"g","icon":"🥄","label":{"th":"กรัม","my":"ဂရမ်","en":"Grams"}}
+    ]}
+ ]', FALSE),
+('case_checklist_v1', 'case_checklist',
+ 'งานตามแผนรักษา', 'ကုသမှုအစီအစဉ် လုပ်ငန်း', 'Treatment plan task', '📋',
+ 'always', TRUE, 10, 15,
+ '[
+   {"field_id":"done","type":"toggle","label_icon":"✅",
+    "label":{"th":"ทำเสร็จแล้ว","my":"ပြီးပါပြီ","en":"Done"},
+    "required":true}
+ ]', FALSE)
+ON CONFLICT (task_def_id) DO UPDATE SET
+  task_type                = EXCLUDED.task_type,
+  display_name_th          = EXCLUDED.display_name_th,
+  display_name_my          = EXCLUDED.display_name_my,
+  display_name_en          = EXCLUDED.display_name_en,
+  icon                     = EXCLUDED.icon,
+  photo_policy_mode        = EXCLUDED.photo_policy_mode,
+  requires_qr_scan         = EXCLUDED.requires_qr_scan,
+  min_completion_seconds   = EXCLUDED.min_completion_seconds,
+  min_qr_to_submit_seconds = EXCLUDED.min_qr_to_submit_seconds,
+  fields                   = EXCLUDED.fields;

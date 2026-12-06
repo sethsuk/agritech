@@ -34,6 +34,14 @@ export interface LogTokenPayload {
    * log if the same id arrives again, so a retry after a lost response can't duplicate.
    */
   submissionId: string;
+  /**
+   * The case step this form completes (a to-do), fixed at form-open time so a client can't
+   * re-point a submission at another case, step or occurrence. Null/absent for ordinary
+   * tasks and for a problem report (which opens a case rather than belonging to one).
+   */
+  caseId?: string | null;
+  stepId?: string | null;
+  occurrence?: number | null;
   expiresAt: string;    // ISO timestamp
 }
 

@@ -130,16 +130,20 @@ T-027 + T-028 + T-040 + T-041 ── T-038 load confirmed products & plans into 
     version per plan (partial unique index); `step_code` unique per version; step product FK to
     `products`; SQL test covers the one-active-version rule.
 
-- [ ] **T-022** Schema: cases, and task_logs columns linking a log to its case/step/product `area:sql` `size:M`
+- [x] **T-022** Schema: cases, and task_logs columns linking a log to its case/step/product `area:sql` `size:M`
   - Files: `supabase/migrations/026_cases.sql`, `types/database.ts`, `tests/sql/12_cases.sql`
   - Blocked by: T-021
   - Done when: `cases` + `case_status` as in the design; one open case per (tree, problem);
     `task_logs` gains `case_id, step_id, occurrence, product_id, product_amount, product_unit`
-    (nullable, additive, backfill-free); unique (case, step, occurrence) over root non-void logs;
-    `effective_task_logs` exposes the new columns (013 is `CREATE OR REPLACE`).
-  - Notes: changes a view used everywhere — run `npm run test:sql` and `test:e2e`.
+    (nullable, additive); `effective_case_logs` view exposes them per live record.
+  - Result: `026_cases.sql` on dev; `test:sql` 13/13; all 25 migrations apply to a fresh DB and
+    re-run. Two changes from the plan: (1) a new `effective_case_logs` view instead of widening
+    `effective_task_logs` (013 runs before 026's columns exist, and re-runs on every migrate);
+    (2) "no duplicate step work" can't be a unique index (a void must free the slot), so T-023
+    enforces it under the tree lock. A trigger keeps a case's identity fixed and its plan the
+    problem's treatment plan.
 
-- [ ] **T-023** `submit_task_log`: open cases, complete steps, check products `area:sql` `size:L`
+- [x] **T-023** `submit_task_log`: open cases, complete steps, check products `area:sql` `size:L`
   - Why: like bloom → set, a problem report → case must happen in the same transaction.
   - Files: `supabase/migrations/014_functions.sql` (submit/correct/void), `app/api/submit-log/route.ts`,
     `app/api/start-log/route.ts`, `lib/logToken.ts`, `tests/sql/13_case_submit.sql`
@@ -150,23 +154,41 @@ T-027 + T-028 + T-040 + T-041 ── T-038 load confirmed products & plans into 
     version and not done (`step_already_done`); product must be one of the step's and verified
     (`product_not_allowed`, `product_unverified`); `propose_close` moves the case to
     `closure_proposed`; void of a step log reopens the to-do; the token binds case/step/occurrence;
-    rollups unaffected (`tests/sql/04_*` passes).
+    no second live record for the same (case, step, occurrence) (`step_already_done`, checked
+    under the tree lock; a void frees it); corrections carry the product columns; rollups
+    unaffected (`tests/sql/04_*` passes).
   - Notes: changes the RPC signature — follow CLAUDE.md's prod-migration rule in the PR.
+  - Result: case rules live in `027_case_logic.sql` (`case_check_submit` / `case_after_submit`
+    / `case_check_correct` / `case_after_correct` / `case_check_void` / `case_after_void`),
+    called from three small hooks in 014. Product comes from the treatment form and is copied,
+    FK-checked, into `task_logs.product_*` (correction rows too). Inspections at severity ≥ 3
+    and worse than before raise tier-1 `case_worsening` (rule S10); `propose_close` raises a
+    tier-3 `case_closure_proposed`. The four case forms are seeded **inactive** (T-026 turns them
+    on). `tests/sql/13_case_flow.sql`; token binds case/step/occurrence (`tests/unit/log-token.test.ts`).
 
-- [ ] **T-024** Manager case RPCs: resolve, keep treating, cancel, relapse `area:sql` `size:M`
-  - Files: `supabase/migrations/027_case_rpcs.sql`, `tests/sql/14_case_rpcs.sql`
+- [x] **T-024** Manager case RPCs: resolve, keep treating, cancel, relapse `area:sql` `size:M`
+  - Files: `supabase/migrations/027_case_logic.sql`, `tests/sql/13_case_flow.sql`
   - Blocked by: T-022
   - Done when: `manager_resolve_case`, `manager_continue_case`, `manager_cancel_case`,
-    `open_relapse_case` lock the tree row first, return error codes, are revoked from
+    `manager_relapse_case` lock the tree row first, return error codes, are revoked from
     `PUBLIC, anon, authenticated`; workers can't resolve (S08).
+  - Result: in `027_case_logic.sql` with T-023 (same branch): `manager_resolve_case`,
+    `manager_continue_case`, `manager_cancel_case` (reason required), `manager_relapse_case`,
+    plus `manager_open_case` (with an optional back-dated open — T-037 uses it). Resolving or
+    cancelling closes the case's `case_*` alerts. Tested in `13_case_flow.sql`.
 
-- [ ] **T-025** `care_todos` view `area:sql` `size:L`
+- [x] **T-025** `care_todos` view `area:sql` `size:L`
   - Files: `supabase/migrations/028_care_todos.sql`, `tests/sql/15_care_todos.sql`, `types/database.ts`
   - Blocked by: T-022
   - Done when: per the design (due_on, state, occurrences, `blocked_reason`, size class, doses);
     SQL tests: plan day offsets (master AT01-style), a voided step log reopens the to-do, a
     repeat step generates occurrences only to today+7, a resolved case drops its to-dos,
     unverified products block; `EXPLAIN ANALYZE` on demo data in the PR.
+  - Result: `028_care_todos.sql`; `tests/sql/14_care_todos.sql` (offsets, today/overdue/upcoming,
+    open-ended repeats to today+7, doses by size, the three blocked reasons, log/void/resolve/
+    retired tree). Worst case on dev — a case on all 578 zone A trees, 8-step plan, 12.7k to-do
+    rows — 172 ms execution; real reads filter by tree/zone. "Done" is checked against
+    `task_logs` root rows directly (same rule as `effective_case_logs`, uses the index).
 
 - [ ] **T-026** Task definitions + `problem_picker` / `product_picker` field types `area:worker-ui` `size:L`
   - Files: `supabase/seed/01_task_definitions.sql`, `types/database.ts` (TaskField),
@@ -179,7 +201,7 @@ T-027 + T-028 + T-040 + T-041 ── T-038 load confirmed products & plans into 
     pickers load options from the DB; product picker can be limited to a list of product ids
     and shows the dose for the tree's size; severity 1–4 picker with the TH level descriptions.
 
-- [ ] **T-027** Products import: normalise the register → `data/products.csv` → `products:sync` `area:ops` `size:M`
+- [x] **T-027** Products import: normalise the register → `data/products.csv` → `products:sync` `area:ops` `size:M`
   - Files: `scripts/normalize-product-sheet.ts`, `scripts/sync-products.ts`, `scripts/productCsv.ts`,
     `data/products.csv`, `package.json` (script entry)
   - Blocked by: T-020
@@ -187,6 +209,10 @@ T-027 + T-028 + T-040 + T-041 ── T-038 load confirmed products & plans into 
     adds/changes/retires, `-- --apply` writes; never sets `verified` from a blank "อัตราที่ไร่ใช้";
     works with `ENV_FILE`; for now `data/products.csv` holds the 17 products in TH tab 4, all
     `unverified`.
+  - Result: 17 products from TH tab 4 in `data/products.csv` (none has a farm rate or doses
+    yet). Category is guessed from the name; R011 (นูริช, Ca 7% B 1%) was set to `fertilizer`
+    by hand. Hand fixes to category/form survive a re-normalise. Loaded on dev; a second
+    `products:sync` is a no-op. `tests/unit/product-sheet.test.ts`.
 
 - [ ] **T-028** Problems & plans import → `data/problems.csv`, `data/plan_steps.csv` → `plans:sync` `area:ops` `size:M`
   - Files: `scripts/normalize-plan-sheet.ts`, `scripts/sync-plans.ts`, `data/problems.csv`,
@@ -251,11 +277,16 @@ T-027 + T-028 + T-040 + T-041 ── T-038 load confirmed products & plans into 
   - Done when: filter by zone, state, problem; overdue first; counts aggregated in SQL; filters in
     the URL via `replaceQuery()`.
 
-- [ ] **T-036** Dictionary keys: problems, severity levels, cases, products, to-dos, new errors `area:i18n` `size:S`
+- [x] **T-036** Dictionary keys: problems, severity levels, cases, products, to-dos, new errors `area:i18n` `size:S`
   - Files: `lib/i18n/dictionary.ts`, `lib/i18n/labels.ts`
   - Blocked by: T-020
   - Done when: th / my / en for every new string and error code (`err_product_unverified`,
     `err_case_already_open`, `err_step_already_done`, …).
+  - Result: every error code 024–027 return has an `err_` entry (a unit test reads the SQL
+    and fails on a missing one); `alert_case_opened/_worsening/_closure_proposed`; labels for
+    severity, case status, to-do state and blocked reason, size class and product status via
+    `caseLabel(kind, code, lang)`. `err_locked_field` now covers the report's problem too.
+    Problem names come from `problem_types.name_*` (DB), not the dictionary.
 
 - [ ] **T-037** Open the first cases from the tree survey `area:ops` `size:S`
   - Why: the survey already records 39 trees with problems (21 root rot, 10 stunted, 5 borer…).
