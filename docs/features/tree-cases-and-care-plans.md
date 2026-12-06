@@ -252,7 +252,95 @@ into `data/`, and synced into the DB with a dry run by default.
 | `data/problems.csv`, `data/plan_steps.csv` | `scripts/normalize-plan-sheet.ts` (TH tabs 2–3) | `npm run plans:sync` — a changed plan becomes a new version |
 | initial cases | `data/trees_zone_a.csv` columns `problem` (39 trees: 21 root rot, 10 stunted, 5 borer, …) | `npm run cases:seed-from-survey` (dry run first) |
 
+## SOP review — fungal-disease SOP (2026-12-05)
+
+The farm shared a written SOP, "SOP การตรวจสอบและติดตามการรักษาโรคเชื้อราต้นทุเรียนผ่าน App"
+(GPT-drafted, like the master), plus the owner's notes: *scan QR → report to the crew lead →
+find the treatment → photo & report*, a clear split between **crew lead** and **worker** jobs,
+and per-disease **reference photos and treatments**, so a dashboard can show whether workers
+treated as prescribed and whether each tree got better or worse week by week.
+
+### Already covered by this design
+
+| SOP | Here |
+|---|---|
+| Tree-centred: scan QR → open a case | `problem_report_v1` opens a case (like bloom → set) |
+| Disease master | `problem_types` |
+| Chemical master (FRAC, PHI, REI, re-use interval) | `products` (024); unverified products can't be prescribed |
+| 28-day follow-up (days 0, 3–4, 7, 14, 21, 28) | `inspect` plan steps with `offset_day` |
+| Workers can't change product or rate | product picker limited to the step's products; RPC refuses others |
+| Work done ≠ cured; manager closes | workers only propose closure; managers resolve (S08) |
+| OVERDUE is an alert, not a status | `care_todos.state`, derived |
+| Relapse | new case with `reopens_case_id` |
+| Alert when worse (§13) / severe case | `case_worsening` (tier 1), `case_opened` tier 1 at severity ≥ 3 |
+| Audit log | append-only `task_logs` + `amended_by` |
+| Many SOP statuses (ASSIGNED, IN PROGRESS, WORK COMPLETED, MONITORING) | derived from to-dos, not stored |
+
+### Gaps found
+
+1. **Crew lead role (หัวหน้าคนงาน).** Only `worker`/`manager`/`owner` exist. SOP §14 and the
+   owner want a lead who assigns work, runs follow-up inspections and *proposes* diagnoses and
+   plan changes, scoped to their zones. Option: a `lead` role (touches `lib/auth/gate.ts`, RLS,
+   route guards) vs a flag on `workers`. Farm/dev decision.
+2. **Reference photos per problem type.** `problem_types` has only `symptoms_th`. Add a
+   `problem_type_photos` table (Storage) shown in the problem picker so workers compare before
+   choosing. Treatments per problem are already the problem's active plan.
+3. **Several photos per log.** `task_logs.photo_url` holds one photo. The SOP requires whole
+   tree + affected area + trunk base on a report, and before/after photos on a treatment. Needs a
+   `task_log_photos` table (log, slot, url). Also feeds the manager's side-by-side before/after
+   comparison (§10: pick two dates, show date, photographer, severity, lesion size).
+4. **Multi-select field type.** "Where found" (leaf, branch, trunk, trunk base, roots — the SOP's
+   5 inspection areas) and "symptoms seen" need a `multi_select` field: renderer case, widget,
+   `lib/validation/fields.ts` case. Symptoms can be options in the form's `fields` JSON; a
+   `symptoms` table only if the farm wants symptom → disease analytics.
+5. **Richer `case_inspection_v1`.** Today it has only severity and `propose_close`. Add: better / same /
+   worse / unknown for new lesions, existing lesion size, leaf drop, branch dieback, canopy,
+   roots & trunk base; lesion width × length (cm); number of new lesions and affected branches;
+   the inspector's conclusion (continue / adjust plan / move to recovery / propose closing).
+   This is what makes the **weekly better/worse trend** possible on the dashboard.
+6. **Responsible worker & "treated as prescribed".** To-dos are per zone, with no assignee. Add a
+   responsible worker per case (resolves T-039) and measure in SQL: on time (log date vs
+   `due_on`), right product (already enforced), right amount (`product_amount` vs the size-class
+   dose — flag beyond a tolerance, e.g. `dose_deviation`).
+7. **Unknown problem & pending review.** The SOP's FG99 "unknown — awaiting manager", and the
+   owner's "report to the lead first", mean a report may not name a known problem and the plan
+   should wait for diagnosis. Add case status `pending_review`: the case opens immediately, a
+   manager confirms problem + severity, then the plan's anchor starts. Fits Q1 (T-042).
+
+Smaller:
+- **Closing checklist (§17):** resolve requires the 8 checks and a manager scan of the tree's QR
+  the same day — managers have no scan flow yet.
+- **Severity-driven inspection frequency:** level 3–4 inspected more often than the plan's
+  default (TH tab 1: level 2 ≤ 3 d, level 3 daily). `care_todos` doesn't do this yet.
+- **Treatment cost per tree (§16):** needs a unit price on `products` (or with stock, T-058).
+- **Notifications (§13):** the app has alerts and to-do lists, no push or morning messages.
+- **Statuses to store** beyond the current four: `pending_review`, `tree_lost` (tree dead or
+  removed). `RECOVERY` could be a recovery plan or a derived phase — decide with the farm.
+- **Dashboard (§12):** trees with problems, by status, by problem, severe still open, today's
+  treatments / inspections, overdue, awaiting closure, filterable by zone, problem, severity and
+  responsible worker. Counts aggregated in SQL. KPIs (§16): on-time treatment and inspection
+  ≥ 95 %, before/after photos on every case, relapse within 30 days, cost per tree, tree loss.
+
+### Reconciling the disease list
+
+The SOP's codes FG01–FG08 are all fungal (anthracnose, leaf blight, algal leaf spot, pink
+disease, Phytophthora branch rot, root rot, collar rot, stem rot; FG99 unknown). The farm's
+survey problems are mostly root rot (21), stunting (10) and stem borer (5), and the SOP itself
+says the system must not be fungal-only. Recommendation: one list — keep T01–T08 and split T03
+(leaf & branch disease) into the specific fungal diseases, since each has its own plan. Note
+`problem_types.problem_code` is CHECKed `^[A-Z][0-9]{2}$`, so `FG01`-style codes would need
+that constraint changed.
+
+The SOP's images (from Vietnamese sites), dashboard numbers and severity percentages
+(≤ 10 / 11–25 / 26–50 / > 50 % of canopy) are illustrative; disease-specific treatments still
+need a plant-pathology check before use.
+
 ## Open questions (farm — tracked as T-04x)
+
+- **SOP suggests answers to Q1 and Q4** (owner to confirm): treatment waits for manager
+  approval; the worker sets a preliminary severity and the manager confirms it.
+- **Q5 Crew lead:** a new role or a flag on worker accounts? What exactly may a lead do?
+- **Q6 Disease list:** adopt T01–T08 with T03 split into fungal diseases, or the SOP's FG codes?
 
 - **Q1 Approval.** TH workbook: a plan starts *immediately* when a worker reports a problem.
   Master workflow: a manager approves each task first (`approval_required = 1` on every row).

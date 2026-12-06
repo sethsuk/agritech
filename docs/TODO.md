@@ -108,6 +108,11 @@ T-025 ── T-034 worker today list · T-035 manager to-do list · T-039 assign
 T-024 + T-025 ── T-031 manager: cases on tree page & case list
 T-036 i18n keys (after T-020, any time)
 T-027 + T-028 + T-040 + T-041 ── T-038 load confirmed products & plans into prod
+SOP review: T-024 + T-025 + T-042 ── T-063 pending review · T-023 ── T-064 photos per log
+            T-026 ── T-065 problem photos · T-066 multi_select ── T-067 richer forms (+T-062)
+            T-025 + T-039 ── T-068 responsible & compliance · T-025 + T-040 ── T-069 severity follow-ups
+            T-060 ── T-070 crew lead · T-031 + T-064 ── T-071 photo compare · T-031 + T-062 ── T-072 close checklist
+            T-031 + T-035 + T-067 + T-068 ── T-073 disease dashboard
 ```
 
 - [x] **T-020** Schema: products and per-size doses `area:sql` `size:M`
@@ -307,6 +312,78 @@ T-027 + T-028 + T-040 + T-041 ── T-038 load confirmed products & plans into 
   - Blocked by: T-025
   - Done when: decision written down (keep for manual one-off to-dos, or drop).
 
+### From the SOP review (2026-12-05)
+
+See the design's "SOP review" section. Migrations 029–035 are reserved for these, in order.
+
+- [ ] **T-063** Cases: `pending_review` and `tree_lost` statuses + manager diagnosis RPC `area:sql` `size:M`
+  - Why: an unknown problem (SOP FG99), or a report that must reach the lead/manager first, opens a case whose plan waits for a confirmed diagnosis.
+  - Files: `supabase/migrations/029_case_review.sql`, `types/database.ts`, `tests/sql/15_case_review.sql`
+  - Blocked by: T-024, T-025, T-042
+  - Done when: `case_status` gains `pending_review` and `tree_lost`; `manager_confirm_case(case, problem, severity)` sets the problem + plan and the plan's start date (the anchor moves from `opened_at` to a new `plan_started_at`); `submit_task_log` (027) can open a case with problem "unknown"; `care_todos` (028) shows nothing for a pending case; `manager_mark_tree_lost` closes it; SQL tests cover each.
+  - Notes: if T-042 decides "start immediately", only `tree_lost` and the unknown-problem path remain.
+
+- [ ] **T-064** Several photos per log (`task_log_photos`) `area:sql` `size:L`
+  - Why: the SOP needs whole tree + affected area + trunk base on a report, and before/after photos on a treatment; `task_logs.photo_url` holds one.
+  - Files: `supabase/migrations/030_log_photos.sql`, `app/api/submit-log/route.ts`, `components/worker/PhotoSlots.tsx`, `types/database.ts`, `tests/sql/16_log_photos.sql`
+  - Blocked by: T-023
+  - Done when: table (log, slot, url) with RLS `TO authenticated`; a task definition can name required photo slots; submit refuses a missing required slot (`photo_slot_missing`); photos are checked to be in the worker's folder like today; old `photo_url` rows still display.
+
+- [ ] **T-065** Reference photos per problem type `area:worker-ui` `size:M`
+  - Why: workers compare what they see with example photos before picking a problem; the owner asked for each disease with its photos and treatment.
+  - Files: `supabase/migrations/031_problem_photos.sql`, `components/worker/ProblemPicker.tsx`, `scripts/setup-storage.ts`, `types/database.ts`
+  - Blocked by: T-026
+  - Done when: `problem_type_photos` (problem, url, caption, rank); the problem picker shows photos + symptoms and the plan's first steps; photos are the farm's own (T-061), not web images.
+
+- [ ] **T-066** `multi_select` field type `area:worker-ui` `size:M`
+  - Why: "where found" (leaf, branch, trunk, trunk base, roots) and "symptoms seen" allow several answers.
+  - Files: `types/database.ts` (TaskField), `components/worker/TaskFormRenderer.tsx`, `components/worker/MultiSelect.tsx`, `lib/validation/fields.ts`, `tests/unit/fields.test.ts`
+  - Blocked by: T-026
+  - Done when: renders tickable options with I18n labels; validation refuses unknown values and an empty required list; unit tests.
+
+- [ ] **T-067** Richer problem report and case inspection forms `area:worker-ui` `size:M`
+  - Why: the weekly better/worse trend on the dashboard needs structured inspection data, not a note.
+  - Files: `supabase/seed/01_task_definitions.sql`, `lib/i18n/dictionary.ts` (shared)
+  - Blocked by: T-062, T-066
+  - Done when: `problem_report_v1` has areas, symptoms, soil condition, growth stage, 3 photo slots; `case_inspection_v1` has better/same/worse/unknown for new lesions, lesion size, leaf drop, branch dieback, canopy, roots & trunk base, lesion width × length (cm), new lesion count, affected branch count, conclusion (continue / adjust plan / recovery / propose closing).
+
+- [ ] **T-068** Responsible worker per case + "treated as prescribed" `area:sql` `size:M`
+  - Why: the owner wants to see whether each worker treated on time, with the right product and amount.
+  - Files: `supabase/migrations/032_case_responsible.sql`, `types/database.ts`, `tests/sql/17_case_compliance.sql`
+  - Blocked by: T-025, T-039
+  - Done when: `cases.responsible_worker_id` set by a manager RPC; a view gives per case/worker: steps due, done on time, done late, overdue; a treatment whose amount is off the size-class dose by more than a tolerance gets flag `dose_deviation`; aggregated in SQL.
+
+- [ ] **T-069** Inspection frequency follows current severity `area:sql` `size:M`
+  - Why: SOP and TH tab 1 — level 2 re-check ≤ 3 days, level 3 daily, level 4 immediately — not the plan's normal rhythm.
+  - Files: `supabase/migrations/033_severity_followups.sql`, `tests/sql/18_severity_followups.sql`
+  - Blocked by: T-025, T-040
+  - Done when: `care_todos` adds an extra inspection to-do when the latest inspection is older than the severity's interval; intervals confirmed by the farm.
+
+- [ ] **T-070** Crew lead role `area:api` `size:L`
+  - Why: the owner wants lead and worker jobs separated (SOP §14: leads assign, inspect, propose diagnoses; scoped to their zones).
+  - Files: `supabase/migrations/034_lead_role.sql`, `lib/auth/gate.ts`, `app/page.tsx`, `types/database.ts`, `tests/sql/19_lead_role.sql`
+  - Blocked by: T-060
+  - Done when: per T-060's decision; leads see only their zones; every API route's guard reviewed; RLS policies `TO authenticated`; SQL + e2e tests.
+  - Notes: likely split into schema/gate and UI tasks once T-060 is decided.
+
+- [ ] **T-071** Manager: before/after photo comparison on a case `area:manager-ui` `size:M`
+  - Why: SOP §10 — pick two dates from a case's history and compare side by side.
+  - Files: `components/manager/CasePhotoCompare.tsx`, `app/api/manager/cases/[caseId]/photos/route.ts`
+  - Blocked by: T-031, T-064
+  - Done when: shows date, photographer, severity and lesion size under each photo; works at phone width.
+
+- [ ] **T-072** Manager: closing checklist + on-site QR scan `area:manager-ui` `size:M`
+  - Why: SOP §17 — a case closes only after the manager's checks and a visit to the tree.
+  - Files: `components/manager/CaseCloseChecklist.tsx`, `app/(manager)/trees/[treeId]/scan/page.tsx`, `supabase/migrations/035_case_close_checks.sql`
+  - Blocked by: T-031, T-062
+  - Done when: resolve requires every check ticked and a manager scan of the tree's QR the same Bangkok day (`close_scan_missing`); the checks are stored with the case.
+
+- [ ] **T-073** Disease dashboard and KPIs `area:manager-ui` `size:L`
+  - Why: SOP §12/§16 — trees with problems by status and problem, severe still open, today's treatments and inspections, overdue, awaiting closure, weekly better/worse.
+  - Files: `app/(manager)/cases/dashboard/page.tsx`, `app/api/manager/cases/summary/route.ts`, `components/manager/ManagerBottomNav.tsx` (shared)
+  - Blocked by: T-031, T-035, T-067, T-068
+  - Done when: counts aggregated in SQL; filters (zone, problem, severity, responsible worker) in the URL via `replaceQuery()`; each number opens the matching tree list; on-time treatment/inspection %, cases with before/after photos, 30-day relapses.
+
 ## Farm decisions & data (owner / K. Nong — not code)
 
 - [ ] **T-040** Fill in the TH sign-off workbook (tabs 1–5: ✓/✗, follow-up days, actual products, farm rates, doses by size) `area:farm`
@@ -327,6 +404,15 @@ T-027 + T-028 + T-040 + T-041 ── T-038 load confirmed products & plans into 
   - Notes: only in the master draft; not in the TH sign-off.
 - [ ] **T-046** Decide who sets severity (worker on report, or manager) `area:farm`
   - Blocked by: —
+- [ ] **T-060** Decide the crew lead (หัวหน้าคนงาน): a new role or a flag on worker accounts, and what a lead may do `area:farm`
+  - Blocked by: —
+  - Notes: design Q5; SOP §14 lists lead permissions (propose diagnosis and plan changes, assign, inspect, dashboard for their area).
+- [ ] **T-061** Decide the disease list and collect the farm's own reference photos per problem `area:farm`
+  - Blocked by: —
+  - Notes: design Q6 — keep T01–T08 and split T03 into the fungal diseases (recommended), or the SOP's FG01–FG99. SOP images are from the web, not usable.
+- [ ] **T-062** Confirm the inspection items, dose tolerance and closing checklist `area:farm`
+  - Blocked by: —
+  - Notes: SOP §2 (5 areas + symptoms), §9 (follow-up items), §17 (8 closing checks); how far off the dose counts as "not as prescribed".
 
 ## Later
 
@@ -354,6 +440,12 @@ T-027 + T-028 + T-040 + T-041 ── T-038 load confirmed products & plans into 
   - Blocked by: T-023
 - [ ] **T-059** Stage plans: new trees (from planting), flower/fruit (from bloom sets), post-harvest; severe case blocks normal fertiliser (rule S01) `area:sql` `size:L`
   - Blocked by: T-025, T-045
+- [ ] **T-074** Product unit price → treatment cost per tree and per problem (SOP §16) `area:sql` `size:M`
+  - Blocked by: T-023
+  - Notes: may belong with stock (T-058).
+- [ ] **T-075** Notifications: morning to-dos for workers/leads, immediate severe-case alerts to manager/owner (SOP §13) `area:api` `size:L`
+  - Blocked by: T-025
+  - Notes: no push channel today (only in-app alerts); choose one (LINE, web push) first.
 
 ---
 
