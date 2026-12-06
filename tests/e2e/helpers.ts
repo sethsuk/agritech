@@ -15,8 +15,8 @@ config({ path: resolve(process.cwd(), ".env.local"), quiet: true });
 // a storageState file still sitting on disk for every other context that loads it
 // afterward. Logging in fresh avoids that class of cross-test flakiness entirely.
 export const CREDENTIALS = {
-  worker1: { username: "worker1", password: "1111", path: /\/scan/ },
-  worker2: { username: "worker2", password: "2222", path: /\/scan/ },
+  worker1: { username: "worker1", password: "1111", path: /\/today/ },
+  worker2: { username: "worker2", password: "2222", path: /\/today/ },
   manager: { username: "manager@farm.local", password: "manager1234", path: /\/dashboard/ },
   owner: { username: "owner@farm.local", password: "owner1234", path: /\/dashboard/ },
 } as const;
@@ -110,10 +110,24 @@ export function field(page: Page, label: string) {
 export async function setNumber(page: Page, label: string, n: number) {
   const card = field(page, label);
   const tap = card.getByRole("button", { name: th("numericTapToSet") });
-  if (await tap.isVisible()) await tap.click();
   const input = card.getByRole("spinbutton");
+  await tap.or(input).first().waitFor(); // the form may still be loading
+  if (await tap.isVisible()) await tap.click();
   await input.fill(String(n));
   await input.blur();
+}
+
+/**
+ * The quickest task to fill in: the soil check (pH + moisture). Values inside the warn
+ * ranges, so the log isn't flagged. (Watering used to play this role — it's now a zone
+ * routine on /today, not a per-tree task.)
+ */
+export const QUICK_TASK = "soil_acidity_check_v1";
+export const QUICK_TASK_NAME = { th: "ตรวจค่ากรดดิน", en: "Soil acidity check" };
+export const QUICK_FORM = { ph: 6, moisture_pct: 40 };
+export async function fillQuickTask(page: Page, moisture = 40) {
+  await setNumber(page, "ค่า pH", 6);
+  await setNumber(page, "ความชื้น (%)", moisture);
 }
 
 /** A throwaway worker account (e2e_ prefix → deleted by global-teardown). */

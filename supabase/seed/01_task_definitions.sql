@@ -1,4 +1,4 @@
--- Seven task definitions for the pilot.
+-- Task definitions for the pilot.
 -- Applied automatically by scripts/migrate.ts after the migrations run.
 --
 -- `fields` stays JSONB on purpose: each task type has a structurally different set
@@ -129,6 +129,119 @@ VALUES
     "hint":{"th":"ผลที่เหลือจะนับเป็นผลที่เสียไป และปิดชุดนี้","my":"ကျန်ရှိသော အသီးများကို ဆုံးရှုံးမှုအဖြစ် မှတ်ပြီး အစုကို ပိတ်မည်","en":"Any fruit left is counted as lost and the set is closed"},
     "required":false}
  ]'
+),
+
+-- 8. Report a problem — opens a problem case on the tree; its treatment plan starts at
+--    once and the crew lead (a manager account) is alerted (024_problems.sql). The problem
+--    list (problem_picker) comes from the problem_types table.
+('problem_report_v1', 'problem_report',
+ 'แจ้งปัญหา', 'ပြဿနာ သတင်းပို့ခြင်း', 'Report a problem', '🩺',
+ 'never', TRUE, 15, 20,
+ '[
+   {"field_id":"problem_type","type":"problem_picker","label_icon":"🩺",
+    "label":{"th":"ปัญหาที่พบ","my":"တွေ့ရှိသော ပြဿနာ","en":"Problem found"},
+    "hint":{"th":"ไม่แน่ใจ เลือก “ไม่แน่ใจ” แล้วหัวหน้าคนงานจะตรวจ","my":"မသေချာလျှင် “မသေချာ” ကို ရွေးပါ၊ အလုပ်သမားခေါင်းဆောင် စစ်ဆေးမည်","en":"Not sure? Choose “Not sure” and the crew lead will check"},
+    "required":true},
+   {"field_id":"location","type":"multi_choice","label_icon":"📍",
+    "label":{"th":"พบที่ส่วนไหน (เลือกได้หลายข้อ)","my":"ဘယ်နေရာမှာ တွေ့သလဲ (အများရွေးနိုင်)","en":"Where on the tree (pick all that apply)"},
+    "required":true,
+    "options":[
+      {"value":"leaf","icon":"🍃","label":{"th":"ใบ","my":"အရွက်","en":"Leaves"}},
+      {"value":"shoot","icon":"🌱","label":{"th":"ยอดอ่อน","my":"အညွန့်","en":"Young shoots"}},
+      {"value":"branch","icon":"🌿","label":{"th":"กิ่ง","my":"အကိုင်း","en":"Branches"}},
+      {"value":"trunk","icon":"🪵","label":{"th":"ลำต้น","my":"ပင်စည်","en":"Trunk"}},
+      {"value":"base","icon":"⬇️","label":{"th":"โคนต้น","my":"ပင်ခြေ","en":"Trunk base"}},
+      {"value":"root","icon":"🫚","label":{"th":"ราก","my":"အမြစ်","en":"Roots"}},
+      {"value":"flower","icon":"🌸","label":{"th":"ดอก","my":"ပန်း","en":"Flowers"}},
+      {"value":"fruit","icon":"🥭","label":{"th":"ผล","my":"အသီး","en":"Fruit"}}
+    ]},
+   {"field_id":"severity","type":"severity_picker","label_icon":"⚠️",
+    "label":{"th":"ความรุนแรง","my":"ပြင်းထန်မှု","en":"Severity"},
+    "hint":{"th":"1 = บางใบ/บางกิ่ง · 2 = หลายกิ่ง · 3 = ทั่วต้น · 4 = ต้นทรุด กิ่งแห้ง","my":"1 = အရွက်/အကိုင်းအနည်းငယ် · 2 = အကိုင်းများစွာ · 3 = တစ်ပင်လုံး · 4 = အပင်ယိုယွင်း၊ အကိုင်းခြောက်","en":"1 = a few leaves/branches · 2 = several branches · 3 = the whole tree · 4 = tree declining, branches dying"},
+    "required":true,
+    "options":[
+      {"value":"1","icon":"🟢","label":{"th":"1 เล็กน้อย","my":"1 အနည်းငယ်","en":"1 Mild"}},
+      {"value":"2","icon":"🟡","label":{"th":"2 ปานกลาง","my":"2 အလယ်အလတ်","en":"2 Moderate"}},
+      {"value":"3","icon":"🟠","label":{"th":"3 รุนแรง","my":"3 ပြင်းထန်","en":"3 Severe"}},
+      {"value":"4","icon":"🔴","label":{"th":"4 วิกฤต","my":"4 အရေးပေါ်","en":"4 Critical"}}
+    ]},
+   {"field_id":"photo_spot","type":"photo","label_icon":"📸",
+    "label":{"th":"รูปจุดที่เป็น","my":"ထိခိုက်သည့်နေရာ ဓာတ်ပုံ","en":"Photo of the affected spot"},"required":true},
+   {"field_id":"photo_tree","type":"photo","label_icon":"🌳",
+    "label":{"th":"รูปทั้งต้น","my":"အပင်တစ်ပင်လုံး ဓာတ်ပုံ","en":"Photo of the whole tree"},"required":false},
+   {"field_id":"photo_base","type":"photo","label_icon":"⬇️",
+    "label":{"th":"รูปโคนต้น","my":"ပင်ခြေ ဓာတ်ပုံ","en":"Photo of the trunk base"},"required":false},
+   {"field_id":"note","type":"text","label_icon":"📝",
+    "label":{"th":"หมายเหตุ","my":"မှတ်ချက်","en":"Note"},"required":false}
+ ]'
+),
+
+-- 9. Treatment — what was actually applied for one problem case (opened from the case's
+--    to-do on the tree page, never on its own). No prescribed doses: the farm records the
+--    product, the amount and a photo of the product with its mixing ratio.
+('problem_treat_v1', 'problem_treat',
+ 'บันทึกการรักษา', 'ကုသမှု မှတ်တမ်း', 'Log a treatment', '💊',
+ 'never', TRUE, 15, 20,
+ '[
+   {"field_id":"product","type":"product_picker","label_icon":"🧴",
+    "label":{"th":"ผลิตภัณฑ์ที่ใช้","my":"အသုံးပြုသည့် ထုတ်ကုန်","en":"Product used"},
+    "hint":{"th":"ใส่ใต้ทรงพุ่ม ไม่ราดชิดโคนต้น","my":"ရွက်အုပ်အောက်တွင် ထည့်ပါ၊ ပင်ခြေနားကပ်၍ မလောင်းပါနှင့်","en":"Apply under the canopy, not against the trunk base"},
+    "required":true},
+   {"field_id":"amount","type":"numeric_counter","label_icon":"⚖️",
+    "label":{"th":"ปริมาณที่ใช้","my":"အသုံးပြုသည့် ပမာဏ","en":"Amount used"},
+    "required":false,"min":0,"max":10000,"step":0.5},
+   {"field_id":"unit","type":"dropdown","label_icon":"📏",
+    "label":{"th":"หน่วย","my":"ယူနစ်","en":"Unit"},
+    "required":false,
+    "options":[
+      {"value":"g","icon":"⚖️","label":{"th":"กรัม","my":"ဂရမ်","en":"grams"}},
+      {"value":"kg","icon":"🧱","label":{"th":"กิโลกรัม","my":"ကီလိုဂရမ်","en":"kg"}},
+      {"value":"cc","icon":"🧪","label":{"th":"ซีซี","my":"စီစီ","en":"cc / ml"}},
+      {"value":"L","icon":"🪣","label":{"th":"ลิตร","my":"လီတာ","en":"litres"}}
+    ]},
+   {"field_id":"photo_mix","type":"photo","label_icon":"📸",
+    "label":{"th":"รูปผลิตภัณฑ์และอัตราผสม (หรืองานที่ทำ)","my":"ထုတ်ကုန်နှင့် ရောစပ်နှုန်း ဓာတ်ပုံ (သို့) လုပ်ဆောင်ချက်","en":"Photo of the product and mixing ratio (or the work done)"},
+    "required":true},
+   {"field_id":"photo_after","type":"photo","label_icon":"🌳",
+    "label":{"th":"รูปหลังทำ","my":"ပြီးနောက် ဓာတ်ပုံ","en":"Photo after"},"required":false},
+   {"field_id":"note","type":"text","label_icon":"📝",
+    "label":{"th":"หมายเหตุ","my":"မှတ်ချက်","en":"Note"},"required":false}
+ ]'
+),
+
+-- 10. Follow-up check on a problem case. "Looks recovered" proposes closing; only the
+--     crew lead (manager) closes the case.
+('problem_check_v1', 'problem_check',
+ 'ตรวจติดตามอาการ', 'နောက်ဆက်တွဲ စစ်ဆေးခြင်း', 'Follow-up check', '🔍',
+ 'never', TRUE, 10, 15,
+ '[
+   {"field_id":"outcome","type":"severity_picker","label_icon":"📈",
+    "label":{"th":"อาการเทียบกับครั้งก่อน","my":"ယခင်နှင့် နှိုင်းယှဉ်လျှင်","en":"Compared with last time"},
+    "required":true,
+    "options":[
+      {"value":"better","icon":"✅","label":{"th":"ดีขึ้น","my":"ကောင်းလာ","en":"Better"}},
+      {"value":"same","icon":"➖","label":{"th":"เท่าเดิม","my":"အတူတူ","en":"Same"}},
+      {"value":"worse","icon":"🔻","label":{"th":"แย่ลง","my":"ဆိုးလာ","en":"Worse"}}
+    ]},
+   {"field_id":"severity","type":"severity_picker","label_icon":"⚠️",
+    "label":{"th":"ความรุนแรงตอนนี้","my":"ယခု ပြင်းထန်မှု","en":"Severity now"},
+    "hint":{"th":"1 = บางใบ/บางกิ่ง · 2 = หลายกิ่ง · 3 = ทั่วต้น · 4 = ต้นทรุด กิ่งแห้ง","my":"1 = အရွက်/အကိုင်းအနည်းငယ် · 2 = အကိုင်းများစွာ · 3 = တစ်ပင်လုံး · 4 = အပင်ယိုယွင်း၊ အကိုင်းခြောက်","en":"1 = a few leaves/branches · 2 = several branches · 3 = the whole tree · 4 = tree declining, branches dying"},
+    "required":true,
+    "options":[
+      {"value":"1","icon":"🟢","label":{"th":"1 เล็กน้อย","my":"1 အနည်းငယ်","en":"1 Mild"}},
+      {"value":"2","icon":"🟡","label":{"th":"2 ปานกลาง","my":"2 အလယ်အလတ်","en":"2 Moderate"}},
+      {"value":"3","icon":"🟠","label":{"th":"3 รุนแรง","my":"3 ပြင်းထန်","en":"3 Severe"}},
+      {"value":"4","icon":"🔴","label":{"th":"4 วิกฤต","my":"4 အရေးပေါ်","en":"4 Critical"}}
+    ]},
+   {"field_id":"photo_check","type":"photo","label_icon":"📸",
+    "label":{"th":"รูปจุดที่เป็นตอนนี้","my":"ယခု ထိခိုက်နေရာ ဓာတ်ပုံ","en":"Photo of the spot now"},"required":true},
+   {"field_id":"ready_to_close","type":"toggle","label_icon":"🏁",
+    "label":{"th":"ดูหายแล้ว เสนอปิดปัญหา","my":"ပြန်ကောင်းပြီ — ပိတ်ရန် အဆိုပြု","en":"Looks recovered — propose closing"},
+    "hint":{"th":"หัวหน้าคนงานจะตรวจและปิดปัญหา","my":"အလုပ်သမားခေါင်းဆောင်က စစ်ဆေးပြီး ပိတ်မည်","en":"The crew lead checks and closes the problem"},
+    "required":false},
+   {"field_id":"note","type":"text","label_icon":"📝",
+    "label":{"th":"หมายเหตุ","my":"မှတ်ချက်","en":"Note"},"required":false}
+ ]'
 )
 
 -- Upsert so re-seeding applies field/definition edits instead of being skipped as a
@@ -144,3 +257,13 @@ ON CONFLICT (task_def_id) DO UPDATE SET
   min_completion_seconds   = EXCLUDED.min_completion_seconds,
   min_qr_to_submit_seconds = EXCLUDED.min_qr_to_submit_seconds,
   fields                   = EXCLUDED.fields;
+
+-- Retired tasks — deactivated, not deleted, so their old logs and alerts stay readable:
+--   pest inspection → "Report a problem" (pests are a problem group there);
+--   per-tree watering → the daily zone watering routine on /today (the farm waters by zone,
+--   with root/base-rot trees listed to water less — 024 zone_routine_logs).
+UPDATE public.task_definitions SET active = FALSE WHERE task_def_id IN ('pest_inspection_v1', 'watering_v1');
+-- The problem forms are live (the upsert above doesn't touch `active`, so a row created
+-- inactive by an earlier experiment would otherwise stay hidden).
+UPDATE public.task_definitions SET active = TRUE
+WHERE task_def_id IN ('problem_report_v1', 'problem_treat_v1', 'problem_check_v1');

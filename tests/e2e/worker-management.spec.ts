@@ -28,7 +28,7 @@ test.describe.serial("manager: create, adjust, and deactivate a worker", () => {
   test("the new worker can sign in with their 4-digit PIN", async ({ page }) => {
     await page.context().clearCookies();
     await loginWith(page, username, "4321");
-    await expect(page).toHaveURL(/\/scan/);
+    await expect(page).toHaveURL(/\/today/);
   });
 
   test("manager sets the new worker's trust tier to trusted", async ({ page }) => {

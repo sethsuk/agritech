@@ -204,7 +204,7 @@ function valueSummary(
   const def = defs?.find((d) => d.task_def_id === taskDefId);
   if (!def || !formData) return "";
   return def.fields
-    .filter((f) => f.type !== "set_picker" && formData[f.field_id] !== undefined)
+    .filter((f) => f.type !== "set_picker" && f.type !== "photo" && f.type !== "text" && formData[f.field_id] !== undefined)
     .map((f) => `${t(f.label, lang)}: ${formValueLabel(f, formData[f.field_id], lang)}`)
     .join(" · ");
 }

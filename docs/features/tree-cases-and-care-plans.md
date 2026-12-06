@@ -1,6 +1,12 @@
 # Products, problem cases & care plans — design
 
-Status: **proposed** (2026-12-04). Built by tasks `T-020`…`T-039` in `docs/TODO.md`.
+> **Superseded (6 Dec 2026).** Not built on `main`. The shipped design is CLAUDE.md
+> "Problems — report → treat → check → close" (`024_problems.sql`, PR #23): plans start
+> immediately, no prescribed doses or product verification, no versioned plans, crew lead =
+> a manager account. This draft (and its implementation, tag `archive/ben-dev-2026-12-05`)
+> is kept for its analysis of the farm documents only. Don't build from it.
+
+Status: superseded. (Was: proposed 2026-12-04, tasks `T-020`…`T-039`.)
 
 ## Sources
 

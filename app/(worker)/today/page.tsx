@@ -1,0 +1,201 @@
+"use client";
+
+import { useState } from "react";
+import Link from "next/link";
+import { useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
+import { t } from "@/lib/i18n/t";
+import { useT } from "@/lib/i18n/LanguageContext";
+import { errorMessage } from "@/lib/i18n/labels";
+import { api, errorBody } from "@/lib/client/api";
+import { qk, useToday, type Today, type TodayTodo } from "@/lib/client/queries";
+import { zoneKey } from "@/lib/treeId";
+import { formatDateTime } from "@/lib/time";
+import { WorkerHeader } from "@/components/worker/WorkerHeader";
+import { DueLabel } from "@/components/worker/CaseTodoLink";
+import { ErrorState } from "@/components/QueryState";
+
+/**
+ * Worker home. Scanning stays the main action (every tree task starts with a scan); below
+ * it, today's work: what a manager assigned to me, today's zone watering, and problem trees
+ * with a treatment or check due. Problem to-dos lead to the scanner — the visit is proven by
+ * scanning that tree, whose page then opens the right form.
+ */
+export default function TodayPage() {
+  const { tr } = useT();
+  const today = useToday();
+  const data = today.data;
+  const assigned = data ? data.todos.filter((td) => td.assignedToMe) : [];
+  const others = data ? data.todos.filter((td) => !td.assignedToMe) : [];
+
+  return (
+    <div className="flex min-h-dvh flex-col">
+      <WorkerHeader variant="home" />
+      <main className="mx-auto w-full max-w-md flex-1 space-y-6 px-4 py-6">
+        <Link
+          href="/scan"
+          className="flex h-20 w-full items-center justify-center gap-3 rounded-lg bg-primary text-xl font-bold text-white active:bg-primary-press"
+        >
+          <span aria-hidden>📷</span>{tr("scanTreeButton")}
+        </Link>
+
+        {today.isPending && (
+          <div aria-busy className="space-y-3">{[1, 2, 3].map((i) => <div key={i} className="h-16 animate-pulse rounded-lg bg-surface-alt" />)}</div>
+        )}
+        {today.isError && <ErrorState error={today.error} onRetry={() => today.refetch()} />}
+
+        {data && (
+          <>
+            {(assigned.length > 0 || data.watering.some((w) => w.assignedToMe && !w.done)) && (
+              <Section title={tr("todayAssignedTitle")}>
+                {data.watering.filter((w) => w.assignedToMe && !w.done).map((w) => <WateringRow key={w.todo_key} row={w} />)}
+                {assigned.map((td) => <ProblemTodoRow key={td.todo_key} todo={td} />)}
+              </Section>
+            )}
+
+            <Section title={tr("todayWateringTitle")}>
+              {data.watering.filter((w) => !(w.assignedToMe && !w.done)).map((w) => <WateringRow key={w.todo_key} row={w} />)}
+              {data.watering.length === 0 && <p className="text-base text-muted">—</p>}
+            </Section>
+
+            <Section title={tr("todayProblemsTitle")}>
+              {others.map((td) => <ProblemTodoRow key={td.todo_key} todo={td} />)}
+              {others.length === 0 && <p className="text-base text-muted">✓ {tr("todayNoProblemTodos")}</p>}
+            </Section>
+          </>
+        )}
+
+        <Link
+          href="/my-logs"
+          className="flex h-15 items-center justify-center gap-2 rounded-lg border border-line bg-surface text-base font-semibold text-body active:bg-surface-alt"
+        >
+          <span aria-hidden>📋</span>{tr("myLogsNavLabel")}
+        </Link>
+      </main>
+    </div>
+  );
+}
+
+function Section({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <section>
+      <h2 className="mb-3 text-base font-semibold text-body">{title}</h2>
+      <div className="space-y-2">{children}</div>
+    </section>
+  );
+}
+
+/** A problem tree with work due: which tree, what to do, when. Tapping opens the scanner. */
+function ProblemTodoRow({ todo }: { todo: TodayTodo }) {
+  const { lang, tr } = useT();
+  return (
+    <Link
+      href="/scan"
+      data-testid="today-problem-todo"
+      className={`flex min-h-15 items-start gap-3 rounded-lg border px-4 py-3 active:bg-surface-alt ${
+        todo.overdue ? "border-warning bg-warning-tint" : "border-line bg-surface"
+      }`}
+    >
+      <span aria-hidden className="text-2xl">{todo.kind === "treat" ? "💊" : "🔍"}</span>
+      <span className="min-w-0 flex-1">
+        <span className="block text-lg font-bold text-ink">
+          {todo.tree_id} · {todo.problem.icon} {t({ th: todo.problem.name_th, my: todo.problem.name_my, en: todo.problem.name_en }, lang)}
+        </span>
+        <span className="block text-base text-body">
+          {tr(todo.kind === "treat" ? "todoTreat" : "todoCheck")}: {t({ th: todo.action_th, my: todo.action_my, en: todo.action_en }, lang)}
+        </span>
+        <span className="mt-1 flex flex-wrap gap-x-3 text-sm">
+          <DueLabel todo={todo} />
+          {todo.problem.severity && <span className="text-warning-ink">{tr("severityLevel", { n: todo.problem.severity })}</span>}
+          {todo.assignedToMe && <span className="font-semibold text-status-ink">👤 {tr("todoAssignedToYou")}</span>}
+        </span>
+        <span className="mt-1 block text-sm text-muted">📷 {tr("scanToLogTodo", { tree: todo.tree_id })}</span>
+      </span>
+    </Link>
+  );
+}
+
+/** Today's watering for one zone side: done (by whom), or a one-tap form to log it. */
+function WateringRow({ row }: { row: Today["watering"][number] }) {
+  const { lang, tr } = useT();
+  const queryClient = useQueryClient();
+  const [open, setOpen] = useState(false);
+  const [minutes, setMinutes] = useState(30);
+  const [note, setNote] = useState("");
+  const [saving, setSaving] = useState(false);
+  const label = zoneKey(row.zone, row.side);
+
+  async function save() {
+    setSaving(true);
+    try {
+      await api("/api/zone-routines", {
+        method: "POST",
+        json: { zone: row.zone, side: row.side, routine: "watering", durationMinutes: minutes, note: note.trim() || null },
+      });
+      toast.success(tr("wateringSavedToast", { zone: label }));
+      setOpen(false);
+    } catch (err) {
+      toast.error(errorMessage(errorBody(err), lang), { duration: 6000 });
+    } finally {
+      setSaving(false);
+      queryClient.invalidateQueries({ queryKey: qk.today });
+    }
+  }
+
+  return (
+    <div data-testid={`watering-${label}`} className={`rounded-lg border p-4 ${row.done ? "border-line bg-surface-alt" : "border-line bg-surface"}`}>
+      <div className="flex items-center justify-between gap-3">
+        <div className="min-w-0">
+          <p className="text-lg font-bold text-ink">💧 {tr("zoneLabel")} {label}</p>
+          <p className="text-sm text-muted">
+            {row.done
+              ? `✓ ${tr("wateringDoneBy", { name: row.done_by_name ?? "—", min: row.duration_minutes ?? "—" })} · ${row.done_at ? formatDateTime(row.done_at, lang) : ""}`
+              : tr("treeCount", { n: row.trees })}
+          </p>
+          {row.assignedToMe && !row.done && <p className="text-sm font-semibold text-status-ink">👤 {tr("todoAssignedToYou")}</p>}
+        </div>
+        {!row.done && !open && (
+          <button type="button" onClick={() => setOpen(true)} className="min-h-15 flex-shrink-0 rounded-lg bg-primary px-4 text-base font-semibold text-white active:bg-primary-press">
+            {tr("logWateringButton")}
+          </button>
+        )}
+      </div>
+
+      {row.reduce_water_trees.length > 0 && (
+        <p className="mt-2 rounded-lg bg-caution-tint p-2 text-sm text-caution-ink">
+          ⚠️ {tr("reduceWaterTrees", { trees: row.reduce_water_trees.join(", ") })}
+        </p>
+      )}
+
+      {open && (
+        <div className="mt-3 space-y-3 border-t border-line pt-3">
+          <label className="block">
+            <span className="mb-1 block text-base font-semibold text-body">⏱️ {tr("wateringMinutesLabel")}</span>
+            <div className="flex items-center gap-2">
+              {[15, 30, 45, 60].map((m) => (
+                <button key={m} type="button" aria-pressed={minutes === m} onClick={() => setMinutes(m)}
+                  className={`min-h-15 flex-1 rounded-lg text-lg font-semibold ${minutes === m ? "bg-primary text-white" : "bg-surface-alt text-body"}`}>
+                  {m}
+                </button>
+              ))}
+            </div>
+          </label>
+          <label className="block">
+            <span className="mb-1 block text-base font-semibold text-body">📝 {tr("wateringNoteLabel")}</span>
+            <input value={note} onChange={(e) => setNote(e.target.value)} maxLength={500}
+              placeholder={tr("wateringNotePlaceholder")}
+              className="h-12 w-full rounded-lg border border-line bg-surface px-3 text-base text-ink focus:border-primary focus:outline-none" />
+          </label>
+          <div className="flex gap-2">
+            <button type="button" onClick={() => setOpen(false)} className="min-h-15 flex-1 rounded-lg border border-line text-base font-semibold text-body">
+              {tr("cancel")}
+            </button>
+            <button type="button" disabled={saving} onClick={save} className="min-h-15 flex-[2] rounded-lg bg-primary text-base font-semibold text-white disabled:bg-surface-press">
+              {saving ? tr("submitting") : tr("saveWateringButton")}
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

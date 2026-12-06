@@ -12,6 +12,11 @@ import { IconDropdown } from "./IconDropdown";
 import { GradeCounter } from "./GradeCounter";
 import { SetPicker } from "./SetPicker";
 import { Toggle } from "./Toggle";
+import { ProblemPicker } from "./ProblemPicker";
+import { ProductPicker } from "./ProductPicker";
+import { MultiChoice } from "./MultiChoice";
+import { PhotoCapture } from "./PhotoCapture";
+import { TEXT_MAX_LENGTH } from "@/lib/validation/fields";
 
 type Props = {
   fields: TaskField[];
@@ -22,6 +27,10 @@ type Props = {
   /** Field to highlight (the one the server rejected, or the first missing one). */
   errorField?: string | null;
   errorMessage?: string | null;
+  /** product_picker: the plan step's suggested products, listed first. */
+  suggestedProducts?: string[];
+  /** problem_picker: problems already open on this tree (a second report is refused). */
+  disabledProblems?: string[];
 };
 
 /** DOM id of a field's card, so the page can scroll the offending field into view. */
@@ -31,7 +40,7 @@ export const fieldDomId = (fieldId: string) => `field-${fieldId}`;
  * Renders a task form generically from `task_definitions.fields`. Adding a field type
  * means a case here, a widget, and (if it needs checking) a case in lib/validation.
  */
-export function TaskFormRenderer({ fields, formData, onChange, openSets = [], errorField, errorMessage }: Props) {
+export function TaskFormRenderer({ fields, formData, onChange, openSets = [], errorField, errorMessage, suggestedProducts, disabledProblems }: Props) {
   const { lang, tr } = useT();
 
   return (
@@ -96,6 +105,33 @@ export function TaskFormRenderer({ fields, formData, onChange, openSets = [], er
           control = <SetPicker labelledBy={labelId} sets={openSets} value={typeof raw === "string" ? raw : null} onChange={(v) => onChange(field.field_id, v)} />;
         } else if (field.type === "toggle") {
           control = <Toggle labelledBy={labelId} value={raw === true} onChange={(v) => onChange(field.field_id, v)} />;
+        } else if (field.type === "problem_picker") {
+          control = <ProblemPicker labelledBy={labelId} options={field.options ?? []} disabled={disabledProblems} value={typeof raw === "string" ? raw : null} onChange={(v) => onChange(field.field_id, v)} />;
+        } else if (field.type === "product_picker") {
+          control = (
+            <ProductPicker labelledBy={labelId} options={field.options ?? []} suggested={suggestedProducts}
+              value={typeof raw === "string" ? raw : null} onChange={(v) => onChange(field.field_id, v)} />
+          );
+        } else if (field.type === "multi_choice") {
+          control = (
+            <MultiChoice labelledBy={labelId} options={field.options ?? []}
+              value={Array.isArray(raw) ? (raw as string[]) : []}
+              // An empty selection is "not filled in", not [] — keeps drafts and required checks simple.
+              onChange={(v) => onChange(field.field_id, v.length ? v : undefined)} />
+          );
+        } else if (field.type === "photo") {
+          control = <PhotoCapture photoUrl={typeof raw === "string" ? raw : null} onChange={(v) => onChange(field.field_id, v ?? undefined)} />;
+        } else if (field.type === "text") {
+          control = (
+            <textarea
+              aria-labelledby={labelId}
+              value={typeof raw === "string" ? raw : ""}
+              maxLength={TEXT_MAX_LENGTH}
+              rows={3}
+              onChange={(e) => onChange(field.field_id, e.target.value === "" ? undefined : e.target.value)}
+              className="w-full rounded-lg border border-line bg-surface px-3 py-2 text-base text-ink focus:border-primary focus:outline-none"
+            />
+          );
         }
         if (!control) return null;
 

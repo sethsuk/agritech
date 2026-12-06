@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-import { admin, freshTree, loginAs, openTask, setNumber, submitTask, th, workerId } from "./helpers";
+import { admin, fillQuickTask, freshTree, loginAs, openTask, QUICK_TASK, submitTask, th, workerId } from "./helpers";
 
 test("bug 9 — a worker's new log shows up in the manager's workers view", async ({ page }) => {
   const id = await workerId("worker2");
@@ -7,8 +7,8 @@ test("bug 9 — a worker's new log shows up in the manager's workers view", asyn
   const treeId = await freshTree();
 
   await loginAs(page, "worker2");
-  await openTask(page, treeId, "watering_v1");
-  await setNumber(page, "ระยะเวลา (นาที)", 15);
+  await openTask(page, treeId, QUICK_TASK);
+  await fillQuickTask(page);
   await submitTask(page);
   await expect(page).toHaveURL(new RegExp(`/tree/${treeId}(\\?saved=1)?$`));
 

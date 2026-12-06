@@ -1,0 +1,324 @@
+-- Problem catalog: products, problem types and their treatment / follow-up steps.
+-- Applied by scripts/migrate.ts after the migrations (024_problems.sql creates the tables).
+--
+-- Sources (Dec 2026): the farm's confirmation sheet (TH), its product register (59
+-- products — product_id 'R46' is register #46), and the farm's ChatGPT SOPs per problem
+-- group. Only root rot weeks 1–5 are confirmed by the farm (confirmed = TRUE); every other
+-- step is a DRAFT shown with a badge until the farm reviews it in the app.
+--
+-- No doses anywhere: the farm deferred mixing rates ("next phase"). Steps name suggested
+-- products; workers record what they actually used.
+--
+-- Burmese (`_my`) repeats the Thai text until the farm provides translations.
+--
+-- Rows are upserted. Anything no longer listed here is deactivated (not deleted — old
+-- cases and logs still point at it).
+
+UPDATE public.products SET active = FALSE;
+UPDATE public.problem_types SET active = FALSE;
+UPDATE public.problem_steps SET active = FALSE;
+
+-- ---------------------------------------------------------------------------------
+-- Products (register number, name, form, label rate for reference)
+-- ---------------------------------------------------------------------------------
+INSERT INTO public.products (product_id, name_th, name_my, name_en, form, label_rate_th, label_rate_en, sort_order, active)
+SELECT id, th, th, en, form, rate_th, rate_en, ord, TRUE FROM (VALUES
+  ('R1',  '#1 CHARLEEPHATE 16-16-16 + กำมะถัน 2%', '#1 CHARLEEPHATE 16-16-16 + sulfur 2%', 'granule',
+          'พ่นใบ 50–100 กรัม/น้ำ 20 ลิตร ทุก 7–14 วัน หรือหว่านรอบทรงพุ่ม', 'Foliar 50–100 g / 20 L every 7–14 days, or broadcast around the canopy', 1),
+  ('R7',  '#7 เวก้า แมกนีเซียมคีเลต 30,000 ppm', '#7 Vega magnesium chelate 30,000 ppm', 'liquid', 'ตามฉลาก', 'Per label', 7),
+  ('R8',  '#8 ถุงทอง สังกะสี (Zn 10%)', '#8 Thung Thong zinc (Zn 10%)', 'liquid', '10–30 ซีซี/น้ำ 20 ลิตร ทุก 7–10 วัน', '10–30 cc / 20 L every 7–10 days', 8),
+  ('R9',  '#9 โปรแม็กซ์ แมกนีเซียม + โบรอน', '#9 Promax magnesium + boron', 'liquid', '20 ซีซี/น้ำ 20 ลิตร ทุก 7–14 วัน', '20 cc / 20 L every 7–14 days', 9),
+  ('R10', '#10 โฟแมกซ์ แคลเซียมโบรอน 400', '#10 Fomax calcium-boron 400', 'liquid', '50–100 ซีซี/น้ำ 200 ลิตร 1–2 ครั้ง ห่างกัน 7–10 วัน', '50–100 cc / 200 L, 1–2 times 7–10 days apart', 10),
+  ('R11', '#11 นูริช ตราเจียไต๋ (Ca 7% B 1%)', '#11 Nourish, Chia Tai (Ca 7% B 1%)', 'liquid', '30 ซีซี/น้ำ 20 ลิตร ทุก 7–14 วัน', '30 cc / 20 L every 7–14 days', 11),
+  ('R18', '#18 โกรว์รูธ (เร่งราก)', '#18 Grow Root (root stimulant)', 'powder', 'ราดโคน 20–40 กรัม/น้ำ 20 ลิตร ทุก 5–7 วัน', 'Soil drench 20–40 g / 20 L every 5–7 days', 18),
+  ('R20', '#20 เอชริน ฮิวมิค', '#20 Echrin humic', 'powder', 'ราดโคน 10–20 กรัม (หรือ 20–30 ซีซี)/น้ำ 20 ลิตร ทุก 15–30 วัน', 'Soil drench 10–20 g (or 20–30 cc) / 20 L every 15–30 days', 20),
+  ('R22', '#22 มิสเตอร์วิน อะมิโน ฮิวมิค', '#22 Mr. Win amino humic', 'granule', '1–3 กก./ต้น ทุก 1–2 เดือน', '1–3 kg per tree every 1–2 months', 22),
+  ('R23', '#23 แมกนีเซียม คีเลตอะมิโน', '#23 Magnesium amino chelate', 'liquid', '20–30 ซีซี/น้ำ 20 ลิตร', '20–30 cc / 20 L', 23),
+  ('R27', '#27 อะบาเมกติน 1.8% EC', '#27 Abamectin 1.8% EC', 'liquid', 'ตามฉลาก', 'Per label', 27),
+  ('R28', '#28 อะบาเมกติน 1.8% EC (กลุ่ม 6)', '#28 Abamectin 1.8% EC (group 6)', 'liquid', 'ตามฉลาก', 'Per label', 28),
+  ('R31', '#31 อิมิดาโคลพริด 10% SL (กลุ่ม 4A)', '#31 Imidacloprid 10% SL (group 4A)', 'liquid', 'ตามฉลาก', 'Per label', 31),
+  ('R32', '#32 ฟิโพรนิล (กลุ่ม 2B)', '#32 Fipronil (group 2B)', 'liquid', 'ตามฉลาก', 'Per label', 32),
+  ('R33', '#33 ฟิโพรนิล 5% SC', '#33 Fipronil 5% SC', 'liquid', 'ตามฉลาก', 'Per label', 33),
+  ('R34', '#34 ฟิโพรนิล 5% SC (ทะเบียน 163-2559)', '#34 Fipronil 5% SC (reg. 163-2559)', 'liquid', 'ตามฉลาก', 'Per label', 34),
+  ('R37', '#37 อิมิดาโคลพริด 10% SL (ทะเบียน 588-2569)', '#37 Imidacloprid 10% SL (reg. 588-2569)', 'liquid', 'ตามฉลาก', 'Per label', 37),
+  ('R38', '#38 ไทอะมีทอกแซม 25% WG (กลุ่ม 4A)', '#38 Thiamethoxam 25% WG (group 4A)', 'powder', 'ตามฉลาก', 'Per label', 38),
+  ('R39', '#39 เฮกซะโคนาโซล 5% SC', '#39 Hexaconazole 5% SC', 'liquid', '20–30 ซีซี/น้ำ 20 ลิตร เมื่อเริ่มพบโรค', '20–30 cc / 20 L when disease first appears', 39),
+  ('R42', '#42 คลอโรทาโลนิล 75% WP (กล่องม่วง)', '#42 Chlorothalonil 75% WP (purple box)', 'powder', 'ตามฉลาก', 'Per label', 42),
+  ('R43', '#43 คลอโรบิน (คลอโรทาโลนิล + อะซอกซีสโตรบิน)', '#43 Chlorobin (chlorothalonil + azoxystrobin)', 'liquid', 'ตามฉลาก', 'Per label', 43),
+  ('R44', '#44 แมนโคเซบ 80% WP', '#44 Mancozeb 80% WP', 'powder', '30–50 กรัม/น้ำ 20 ลิตร ทุก 5–7 วัน', '30–50 g / 20 L every 5–7 days', 44),
+  ('R46', '#46 ฟอสอีทิล-อะลูมิเนียม 80%', '#46 Fosetyl-aluminium 80%', 'powder',
+          'พ่นใบ/ลำต้น 30–50 กรัม/น้ำ 20 ลิตร ทุก 1–2 เดือน; ทาแผล 80–150 กรัม/น้ำ 1 ลิตร', 'Spray 30–50 g / 20 L every 1–2 months; wound paint 80–150 g / 1 L', 46),
+  ('R47', '#47 เมทาแลกซิล 25% WP (ตรากระรอกแดง)', '#47 Metalaxyl 25% WP (red squirrel)', 'powder', 'ตามฉลาก (ทาแผลหรือพ่น)', 'Per label (wound paint or spray)', 47),
+  ('R55', '#55 โดโลไมท์ 100% ตรามั่งคั่ง', '#55 Dolomite 100%', 'powder', 'ใช้เมื่อดินเป็นกรด (pH ต่ำกว่า 5.5)', 'Only for acidic soil (pH below 5.5)', 55)
+) AS v(id, th, en, form, rate_th, rate_en, ord)
+ON CONFLICT (product_id) DO UPDATE SET
+  name_th = EXCLUDED.name_th, name_my = EXCLUDED.name_my, name_en = EXCLUDED.name_en,
+  form = EXCLUDED.form, label_rate_th = EXCLUDED.label_rate_th, label_rate_en = EXCLUDED.label_rate_en,
+  sort_order = EXCLUDED.sort_order, active = TRUE;
+
+-- ---------------------------------------------------------------------------------
+-- Problem types (grouped for the picker; 'unknown' = "not sure", for the crew lead to diagnose)
+-- ---------------------------------------------------------------------------------
+INSERT INTO public.problem_types (problem_type_id, problem_group, name_th, name_my, name_en,
+  symptoms_th, symptoms_my, symptoms_en, close_criteria_th, close_criteria_my, close_criteria_en, icon, sort_order, active)
+SELECT id, grp, th, th, en, sym_th, sym_th, sym_en, close_th, close_th, close_en, icon, ord, TRUE FROM (VALUES
+  -- Disease
+  ('root_rot', 'disease', 'รากเน่า', 'Root rot',
+   'ใบเหลืองและร่วง รากดำ', 'Leaves yellow and drop; roots black',
+   'ใบหยุดร่วง มีรากใหม่ ต้นไม่ทรุด', 'Leaf drop stops, new roots, tree no longer declining', '🫚', 10),
+  ('base_rot', 'disease', 'โคนเน่า / ลำต้นเน่า', 'Base / trunk rot',
+   'แผลน้ำเยิ้มที่โคนหรือลำต้น ใบร่วง', 'Oozing wound at the base or trunk; leaf drop',
+   'แผลหยุดขยาย ไม่มีน้ำเยิ้มใหม่', 'Wound stops spreading, no new oozing', '🪵', 11),
+  ('leaf_spot', 'disease', 'โรคใบจุด (เชื้อรา)', 'Fungal leaf spot',
+   'ใบเป็นจุดสีน้ำตาลหรือดำ ขอบใบแห้ง แผลขยายจนใบร่วง', 'Brown or black spots, dry leaf edges, spots spread until leaves drop',
+   'ไม่มีแผลใหม่ ใบใหม่ปกติ', 'No new spots, new leaves normal', '🍂', 12),
+  ('leaf_blight', 'disease', 'โรคใบติด', 'Leaf blight',
+   'ใบซีดคล้ายน้ำร้อนลวก ขอบแผลน้ำตาลเข้ม มีเส้นใยคล้ายใยแมงมุมเชื่อมใบที่ติดกัน', 'Scalded-looking leaves with dark edges; cobweb-like threads stick leaves together',
+   'ไม่มีใบติดหรือใบไหม้เพิ่ม', 'No new stuck or blighted leaves', '🕸️', 13),
+  ('pink_disease', 'disease', 'โรคราสีชมพู', 'Pink disease',
+   'ใบเหลืองร่วงเป็นหย่อมในพุ่ม เส้นใยขาวแล้วเปลี่ยนเป็นชมพูบนกิ่ง เนื้อใต้เปลือกสีน้ำตาล', 'Patches of yellow, dropping leaves inside the canopy; white then pink threads on branches; brown tissue under the bark',
+   'ไม่มีเส้นใยหรือกิ่งแห้งเพิ่ม', 'No new threads or dead branches', '🩷', 14),
+  ('dieback', 'disease', 'โรคกิ่งแห้ง', 'Branch dieback',
+   'ปลายยอดเหลืองทั้งใบและสลัดใบ แผลสีน้ำตาลที่ปลายกิ่ง', 'Shoot tips yellow and shed leaves; brown lesions at branch tips',
+   'ไม่มีกิ่งแห้งเพิ่ม ยอดใหม่ปกติ', 'No new dying branches, new shoots normal', '🥀', 15),
+  ('fruit_rot', 'disease', 'โรคผลเน่า', 'Fruit rot',
+   'ผลมีแผลเน่า', 'Rotting patches on fruit',
+   'ไม่พบผลเน่าเพิ่ม', 'No more rotting fruit', '🥭', 16),
+  ('sunburn', 'disease', 'ใบไหม้จากแดดเผา', 'Sunburn (leaf scorch)',
+   'ใบซีดเหลืองเป็นหย่อมคล้ายน้ำร้อนลวก แล้วเป็นแผลไหม้สีน้ำตาล (ไม่ได้เกิดจากแมลง)', 'Pale yellow scalded patches that turn into brown burns (not caused by insects)',
+   'ไม่เกิดเพิ่ม', 'No new scorch', '☀️', 17),
+  -- Pest
+  ('trunk_beetle', 'pest', 'มอดเจาะลำต้น', 'Shot-hole (bark) beetle',
+   'รูเล็ก 1–2 มม. ตามลำต้น มีขุยไม้ละเอียด มักพบในต้นที่เป็นรากเน่าโคนเน่า', 'Small 1–2 mm holes with fine sawdust, often on trees with root or base rot',
+   'ไม่มีขุยใหม่หรือรูใหม่', 'No new sawdust or holes', '🪲', 30),
+  ('longhorn_borer', 'pest', 'หนอนด้วงหนวดยาวเจาะลำต้น', 'Longhorn stem borer',
+   'ขุยไม้ละเอียดหรือของเหลวสีน้ำตาลแดงไหลจากรอยทำลายที่ลำต้น', 'Fine frass or red-brown ooze from damage on the trunk',
+   'ไม่มีขุยใหม่ แผลแห้งไม่ขยาย', 'No new frass, wound dry and not spreading', '🐛', 31),
+  ('fruit_borer', 'pest', 'หนอนเจาะผล', 'Fruit borer',
+   'รูเล็กบนเปลือกผลใกล้ขั้ว พบมาก ก.พ.–พ.ค.', 'Small holes in the rind near the stalk; common Feb–May',
+   'ไม่พบหนอนหรือไข่ใหม่', 'No new larvae or eggs', '🐛', 32),
+  ('thrips', 'pest', 'เพลี้ยไฟ', 'Thrips',
+   'ใบอ่อนหงิก เส้นกลางใบน้ำตาล ดอกร่วง หนามผลติดกัน', 'Curled young leaves, brown midribs, flower drop, fruit spines stuck together',
+   'ไม่พบแมลงเพิ่ม ยอดใหม่ปกติ', 'No more insects, new shoots normal', '🦟', 33),
+  ('leafhopper', 'pest', 'เพลี้ยจั๊กจั่น', 'Leafhopper',
+   'ขอบใบอ่อนม้วนงอ หงิก คล้ายน้ำร้อนลวก แล้วขอบใบไหม้', 'Young leaf edges curl and look scalded, then burn',
+   'ไม่พบแมลงเพิ่ม ยอดใหม่ปกติ', 'No more insects, new shoots normal', '🦗', 34),
+  ('mealybug', 'pest', 'เพลี้ยแป้ง', 'Mealybug',
+   'กลุ่มแมลงสีขาวคล้ายแป้ง มีมดและราดำ ตามกิ่ง ขั้วผล ซอกผล', 'White, floury clusters with ants and sooty mould on branches, fruit stalks and between fruit',
+   'ไม่พบแมลงมีชีวิตเพิ่ม', 'No more live insects', '🐜', 35),
+  ('psyllid', 'pest', 'เพลี้ยไก่แจ้', 'Durian psyllid',
+   'ตัวอ่อนและปุยขาวบนใบอ่อน ใบหงิกงอ ยอดแห้ง', 'Nymphs and white fluff on young leaves; leaves curl, shoots dry',
+   'ไม่พบแมลงเพิ่ม ยอดใหม่ปกติ', 'No more insects, new shoots normal', '🪰', 36),
+  ('scale', 'pest', 'เพลี้ยหอย', 'Scale insects',
+   'ตุ่มเกล็ดสีขาวหรือน้ำตาลตามใบและกิ่ง ใบเหลืองซีด', 'White or brown scales on leaves and branches; leaves pale yellow',
+   'ไม่พบแมลงมีชีวิตเพิ่ม', 'No more live insects', '🐚', 37),
+  ('red_mite', 'pest', 'ไรแดง', 'Red mite',
+   'ใบซีดเป็นจุดละเอียด มีคราบคล้ายฝุ่นสีขาว', 'Leaves finely speckled and pale, with a white dusty film',
+   'ไม่พบไรเพิ่ม ใบใหม่ปกติ', 'No more mites, new leaves normal', '🕷️', 38),
+  ('moles', 'pest', 'สัตว์ขุดรู / ตุ่น', 'Burrowing animals / moles',
+   'โพรงใกล้โคน รอยกัดราก', 'Burrows near the base, gnawed roots',
+   'ไม่มีโพรงใหม่ รากฟื้น', 'No new burrows, roots recovering', '🐀', 39),
+  -- Soil & nutrients
+  ('stunting', 'soil_nutrient', 'แคระแกร็น', 'Stunted growth',
+   'ใบเล็ก ต้นไม่โต', 'Small leaves, tree not growing',
+   'แตกยอดและรากใหม่ เติบโตต่อเนื่อง', 'New shoots and roots, steady growth', '🌱', 50),
+  ('nutrient_deficiency', 'soil_nutrient', 'ขาดธาตุอาหาร', 'Nutrient deficiency',
+   'ใบผิดสี เช่น เหลืองระหว่างเส้นใบ (Mg) ใบเล็กข้อสั้น (Zn)', 'Off-colour leaves, e.g. yellow between veins (Mg), small leaves and short internodes (Zn)',
+   'ใบชุดใหม่ดีขึ้น', 'The next flush of leaves is healthier', '🧪', 51),
+  ('soil_acidic', 'soil_nutrient', 'ดินเป็นกรด (pH ต่ำ)', 'Acidic soil (low pH)',
+   'pH ต่ำกว่า 5.5 (เป้าหมาย 5.5–6.5)', 'pH below 5.5 (target 5.5–6.5)',
+   'pH กลับสู่ 5.5–6.5', 'pH back to 5.5–6.5', '🟥', 52),
+  ('soil_alkaline', 'soil_nutrient', 'ดินเป็นด่าง (pH สูง)', 'Alkaline soil (high pH)',
+   'pH สูงกว่า 6.5', 'pH above 6.5',
+   'pH กลับสู่ 5.5–6.5', 'pH back to 5.5–6.5', '🟦', 53),
+  -- Other
+  ('leaf_flush', 'other', 'แตกใบอ่อนช่วงออกดอก/ติดผล', 'Leaf flush during flowering / fruiting',
+   'แตกใบอ่อนในช่วงออกดอกหรือติดผล อาจทำให้ดอกหรือผลร่วง', 'New leaves flushing while flowering or fruiting, which can make flowers or fruit drop',
+   'ใบเข้าสู่ระยะเพสลาด ไม่แตกยอดชุดใหม่ผิดปกติ', 'Leaves have hardened off, no unusual new flush', '🌿', 70),
+  ('unknown', 'other', 'ไม่แน่ใจ', 'Not sure',
+   'อธิบายอาการในหมายเหตุ หัวหน้าคนงานจะตรวจและระบุปัญหา', 'Describe what you see in the note; the crew lead will check and diagnose',
+   NULL, NULL, '❓', 99)
+) AS v(id, grp, th, en, sym_th, sym_en, close_th, close_en, icon, ord)
+ON CONFLICT (problem_type_id) DO UPDATE SET
+  problem_group = EXCLUDED.problem_group,
+  name_th = EXCLUDED.name_th, name_my = EXCLUDED.name_my, name_en = EXCLUDED.name_en,
+  symptoms_th = EXCLUDED.symptoms_th, symptoms_my = EXCLUDED.symptoms_my, symptoms_en = EXCLUDED.symptoms_en,
+  close_criteria_th = EXCLUDED.close_criteria_th, close_criteria_my = EXCLUDED.close_criteria_my,
+  close_criteria_en = EXCLUDED.close_criteria_en,
+  icon = EXCLUDED.icon, sort_order = EXCLUDED.sort_order, active = TRUE;
+
+-- ---------------------------------------------------------------------------------
+-- Steps: (step_id, problem, kind, day, Thai action, English action, suggested products, confirmed)
+-- Day 0 = the day the problem is reported. "Week N" in the farm's sheet = day 7×(N−1).
+-- ---------------------------------------------------------------------------------
+INSERT INTO public.problem_steps (step_id, problem_type_id, kind, day_offset, action_th, action_my, action_en,
+  suggested_products, confirmed, active)
+SELECT id, pt, kind, day, th, th, en, prods, conf, TRUE FROM (VALUES
+  -- Root rot — the farm confirmed weeks 1–5
+  ('root_rot_w1', 'root_rot', 'treat', 0, 'ตรวจราก ความชื้น การระบายน้ำ เปิดโคนต้น งดปุ๋ยชั่วคราว', 'Check roots, moisture and drainage; open up the trunk base; pause fertiliser', '{}'::text[], TRUE),
+  ('root_rot_c3', 'root_rot', 'check', 3, 'ตรวจอาการใบและโคนต้น', 'Check the leaves and the trunk base', '{}', FALSE),
+  ('root_rot_w2', 'root_rot', 'treat', 7, 'ประเมินเชื้อ (ไฟทอปธอรา) และใช้ยาตามฉลาก', 'Assess for Phytophthora and apply a fungicide per its label', '{R46,R47}', TRUE),
+  ('root_rot_w3', 'root_rot', 'check', 14, 'ตรวจใบร่วงและรากฝอย', 'Check leaf drop and fine roots', '{}', TRUE),
+  ('root_rot_w4', 'root_rot', 'treat', 21, 'ใช้ชีวภัณฑ์ไตรโคเดอร์มา (ไม่มีในทะเบียนของไร่)', 'Apply Trichoderma (not in the farm register)', '{}', TRUE),
+  ('root_rot_w5', 'root_rot', 'treat', 28, 'ตรวจรากใหม่ ปรับสภาพดิน', 'Check new roots; condition the soil', '{R20,R22}', TRUE),
+  ('root_rot_w6', 'root_rot', 'treat', 35, 'เริ่มปุ๋ยปริมาณต่ำเมื่อรากฟื้น', 'Start low-rate fertiliser once roots recover', '{R1}', FALSE),
+  ('root_rot_w7', 'root_rot', 'check', 42, 'ตรวจยอดใหม่', 'Check new shoots', '{}', FALSE),
+  ('root_rot_w8', 'root_rot', 'check', 49, 'ประเมินปิดปัญหา', 'Assess whether the problem can be closed', '{}', FALSE),
+
+  -- Base / trunk rot
+  ('base_rot_w1', 'base_rot', 'treat', 0, 'เปิดโคนให้โปร่ง ถ่ายภาพและวัดขนาดแผล', 'Open up the base; photograph and measure the wound', '{}', FALSE),
+  ('base_rot_c3', 'base_rot', 'check', 3, 'ตรวจว่าแผลขยายหรือมีน้ำเยิ้มใหม่', 'Check whether the wound grew or oozes again', '{}', FALSE),
+  ('base_rot_w2', 'base_rot', 'treat', 7, 'ทาแผลหรือพ่นยาตามฉลาก (ผู้ชำนาญเป็นผู้ถากแผล)', 'Paint the wound or spray per the label (an expert scrapes the wound)', '{R46,R47}', FALSE),
+  ('base_rot_w3', 'base_rot', 'check', 14, 'วัดขอบแผลซ้ำ', 'Re-measure the wound edge', '{}', FALSE),
+  ('base_rot_w4', 'base_rot', 'check', 21, 'ตรวจเนื้อเยื่อใหม่', 'Check for new tissue', '{}', FALSE),
+  ('base_rot_w5', 'base_rot', 'check', 28, 'ตรวจราก', 'Check the roots', '{}', FALSE),
+  ('base_rot_w6', 'base_rot', 'treat', 35, 'บำรุงต้นเมื่อโรคหยุด', 'Feed the tree once the disease has stopped', '{R1}', FALSE),
+  ('base_rot_w8', 'base_rot', 'check', 49, 'ประเมินปิดปัญหา', 'Assess whether the problem can be closed', '{}', FALSE),
+
+  -- Fungal leaf spot / blight / pink disease / dieback (farm's leaf & branch fungus SOP)
+  ('leaf_spot_d0', 'leaf_spot', 'treat', 0, 'ตัดและเก็บใบ/กิ่งที่เป็นโรคออกจากแปลง พ่นยาตามชนิดโรคและฉลาก (สลับกลุ่มสาร)', 'Cut and remove diseased leaves/branches; spray per disease and label (rotate chemical groups)', '{R39,R42,R43,R44}', FALSE),
+  ('leaf_spot_c3', 'leaf_spot', 'check', 3, 'ตรวจว่าแผลขยายหรือมีใบไหม้เพิ่ม', 'Check whether spots spread or more leaves burn', '{}', FALSE),
+  ('leaf_spot_c7', 'leaf_spot', 'check', 7, 'ประเมินผล ถ้ายังลุกลามแจ้งหัวหน้าเพื่อพ่นสารต่างกลุ่ม', 'Assess; if still spreading, tell the crew lead (spray a different group)', '{}', FALSE),
+  ('leaf_spot_c14', 'leaf_spot', 'check', 14, 'ตรวจใบ กิ่ง ลำต้น และโคนต้นอีกครั้ง', 'Re-check leaves, branches, trunk and base', '{}', FALSE),
+  ('leaf_spot_c21', 'leaf_spot', 'check', 21, 'ตรวจใบใหม่', 'Check new leaves', '{}', FALSE),
+  ('leaf_spot_c28', 'leaf_spot', 'check', 28, 'ประเมินปิดปัญหา', 'Assess whether the problem can be closed', '{}', FALSE),
+
+  ('leaf_blight_d0', 'leaf_blight', 'treat', 0, 'เก็บใบที่ติดกันและเป็นโรคออก ตัดแต่งให้โปร่ง พ่นยาตามฉลาก', 'Remove stuck, diseased leaves; thin the canopy; spray per label', '{R39,R43,R44}', FALSE),
+  ('leaf_blight_c3', 'leaf_blight', 'check', 3, 'ตรวจใบไหม้หรือใบติดเพิ่ม', 'Check for more blighted or stuck leaves', '{}', FALSE),
+  ('leaf_blight_c7', 'leaf_blight', 'check', 7, 'ประเมินผล ถ้ายังลุกลามแจ้งหัวหน้า', 'Assess; if still spreading, tell the crew lead', '{}', FALSE),
+  ('leaf_blight_c14', 'leaf_blight', 'check', 14, 'ตรวจใบและกิ่งข้างเคียง', 'Check nearby leaves and branches', '{}', FALSE),
+  ('leaf_blight_c28', 'leaf_blight', 'check', 28, 'ประเมินปิดปัญหา', 'Assess whether the problem can be closed', '{}', FALSE),
+
+  ('pink_disease_d0', 'pink_disease', 'treat', 0, 'ตัดกิ่งที่เป็นโรคออกและนำไปเผา ฆ่าเชื้อกรรไกรก่อนเปลี่ยนต้น', 'Cut out and burn infected branches; disinfect shears before the next tree', '{}', FALSE),
+  ('pink_disease_c7', 'pink_disease', 'check', 7, 'ตรวจเส้นใยสีขาว/ชมพูบนกิ่งอื่น', 'Check other branches for white/pink threads', '{}', FALSE),
+  ('pink_disease_c14', 'pink_disease', 'check', 14, 'ตรวจกิ่งแห้งเพิ่ม', 'Check for more dying branches', '{}', FALSE),
+  ('pink_disease_c28', 'pink_disease', 'check', 28, 'ประเมินปิดปัญหา', 'Assess whether the problem can be closed', '{}', FALSE),
+
+  ('dieback_d0', 'dieback', 'treat', 0, 'ตัดแต่งกิ่งที่เป็นโรคและนำไปเผา พ่นยาตามฉลาก', 'Prune and burn diseased branches; spray per label', '{R39,R42,R43,R44}', FALSE),
+  ('dieback_c7', 'dieback', 'check', 7, 'ตรวจกิ่งแห้งเพิ่ม', 'Check for more dying branches', '{}', FALSE),
+  ('dieback_c14', 'dieback', 'check', 14, 'ตรวจยอดใหม่', 'Check new shoots', '{}', FALSE),
+  ('dieback_c28', 'dieback', 'check', 28, 'ประเมินปิดปัญหา', 'Assess whether the problem can be closed', '{}', FALSE),
+
+  -- Fruit rot and sunburn: the farm has not sent steps yet — minimal drafts
+  ('fruit_rot_d0', 'fruit_rot', 'treat', 0, 'เก็บผลที่เน่าออกจากต้นและแปลง แจ้งหัวหน้าคนงาน', 'Remove rotting fruit from the tree and the plot; tell the crew lead', '{}', FALSE),
+  ('fruit_rot_c3', 'fruit_rot', 'check', 3, 'ตรวจผลเน่าเพิ่ม', 'Check for more rotting fruit', '{}', FALSE),
+  ('fruit_rot_c7', 'fruit_rot', 'check', 7, 'ตรวจผลเน่าเพิ่ม', 'Check for more rotting fruit', '{}', FALSE),
+  ('fruit_rot_c14', 'fruit_rot', 'check', 14, 'ประเมินปิดปัญหา', 'Assess whether the problem can be closed', '{}', FALSE),
+
+  ('sunburn_c7', 'sunburn', 'check', 7, 'ตรวจว่าแผลลุกลามหรือมีเชื้อราเข้า', 'Check the scorch is not spreading or getting fungus', '{}', FALSE),
+  ('sunburn_c14', 'sunburn', 'check', 14, 'ตรวจใบใหม่', 'Check new leaves', '{}', FALSE),
+  ('sunburn_c28', 'sunburn', 'check', 28, 'ประเมินปิดปัญหา', 'Assess whether the problem can be closed', '{}', FALSE),
+
+  -- Borers and beetles
+  ('trunk_beetle_d0', 'trunk_beetle', 'treat', 0, 'ปัดขุยไม้ ทำเครื่องหมายรู ตัดกิ่งที่ถูกทำลายรุนแรงไปเผา ตรวจรากเน่าโคนเน่าด้วย ใช้ยาตามฉลากถ้าจำเป็น', 'Brush off sawdust, mark the holes, cut and burn badly damaged branches, also check for root/base rot; insecticide per label if needed', '{R32,R33,R34}', FALSE),
+  ('trunk_beetle_c3', 'trunk_beetle', 'check', 3, 'ตรวจขุยไม้ใหม่', 'Check for new sawdust', '{}', FALSE),
+  ('trunk_beetle_c7', 'trunk_beetle', 'check', 7, 'ตรวจรูใหม่', 'Check for new holes', '{}', FALSE),
+  ('trunk_beetle_c14', 'trunk_beetle', 'check', 14, 'ตรวจขุยและรูใหม่', 'Check for new sawdust and holes', '{}', FALSE),
+  ('trunk_beetle_c21', 'trunk_beetle', 'check', 21, 'ตรวจขุยและรูใหม่', 'Check for new sawdust and holes', '{}', FALSE),
+  ('trunk_beetle_c30', 'trunk_beetle', 'check', 30, 'ประเมินปิดปัญหา', 'Assess whether the problem can be closed', '{}', FALSE),
+
+  ('longhorn_borer_d0', 'longhorn_borer', 'treat', 0, 'ทำเครื่องหมายรู ให้ผู้ชำนาญเปิดเปลือกส่วนที่เสียและเอาหนอนออก ห้ามถากเปลือกดีเป็นบริเวณกว้าง ใช้ยาตามฉลาก', 'Mark the holes; an expert opens only damaged bark and removes larvae (never strip healthy bark); insecticide per label', '{R31,R37,R38,R32}', FALSE),
+  ('longhorn_borer_c3', 'longhorn_borer', 'check', 3, 'ตรวจขุยไม้หรือมูลหนอนใหม่', 'Check for new frass', '{}', FALSE),
+  ('longhorn_borer_c7', 'longhorn_borer', 'check', 7, 'ตรวจทุกจุด ประเมินแผลและการลุกลาม', 'Check every spot; assess the wound and spread', '{}', FALSE),
+  ('longhorn_borer_c14', 'longhorn_borer', 'check', 14, 'ตรวจการฟื้นตัวของแผล สีใบ และอาการเหี่ยว', 'Check wound healing, leaf colour and wilting', '{}', FALSE),
+  ('longhorn_borer_c21', 'longhorn_borer', 'check', 21, 'ตรวจหนอนและโรคแทรกซ้อน', 'Check for larvae and secondary disease', '{}', FALSE),
+  ('longhorn_borer_c30', 'longhorn_borer', 'check', 30, 'ประเมินผลการรักษา', 'Assess the treatment', '{}', FALSE),
+  ('longhorn_borer_c60', 'longhorn_borer', 'check', 60, 'ประเมินเนื้อเยื่อใหม่และปิดปัญหา', 'Assess new tissue; close if healed', '{}', FALSE),
+
+  ('fruit_borer_d0', 'fruit_borer', 'treat', 0, 'ตรวจผลใกล้ขั้ว เก็บไข่และหนอนไปเผาทำลาย', 'Check fruit near the stalk; collect eggs and larvae and burn them', '{}', FALSE),
+  ('fruit_borer_c3', 'fruit_borer', 'check', 3, 'ตรวจไข่และหนอนใหม่', 'Check for new eggs and larvae', '{}', FALSE),
+  ('fruit_borer_c7', 'fruit_borer', 'check', 7, 'ตรวจไข่และหนอนใหม่', 'Check for new eggs and larvae', '{}', FALSE),
+  ('fruit_borer_c14', 'fruit_borer', 'check', 14, 'ประเมินปิดปัญหา', 'Assess whether the problem can be closed', '{}', FALSE),
+
+  -- Sap-sucking insects and mites
+  ('thrips_d0', 'thrips', 'treat', 0, 'ตรวจยอดอ่อน ช่อดอก ผลอ่อน ใช้ยาเมื่อพบการระบาดจริง เลี่ยงการพ่นช่วงดอกบาน', 'Check young shoots, flowers and young fruit; spray only on a real outbreak, never on open flowers', '{R27,R28,R32,R33,R34}', FALSE),
+  ('thrips_c3', 'thrips', 'check', 3, 'ตรวจแมลงบนยอดและดอก', 'Check shoots and flowers for insects', '{}', FALSE),
+  ('thrips_c7', 'thrips', 'check', 7, 'ตรวจแมลงบนยอดและดอก', 'Check shoots and flowers for insects', '{}', FALSE),
+  ('thrips_c14', 'thrips', 'check', 14, 'ประเมินปิดปัญหา', 'Assess whether the problem can be closed', '{}', FALSE),
+
+  ('leafhopper_d0', 'leafhopper', 'treat', 0, 'ตรวจยอดและใบอ่อน พ่นยาตามฉลากเมื่อพบการระบาด', 'Check shoots and young leaves; spray per label on an outbreak', '{R31,R37,R38}', FALSE),
+  ('leafhopper_c3', 'leafhopper', 'check', 3, 'ตรวจแมลงบนยอดอ่อน', 'Check young shoots for insects', '{}', FALSE),
+  ('leafhopper_c7', 'leafhopper', 'check', 7, 'ตรวจแมลงบนยอดอ่อน', 'Check young shoots for insects', '{}', FALSE),
+  ('leafhopper_c14', 'leafhopper', 'check', 14, 'ประเมินปิดปัญหา', 'Assess whether the problem can be closed', '{}', FALSE),
+
+  ('mealybug_d0', 'mealybug', 'treat', 0, 'กำจัดเพลี้ยที่พบ ควบคุมมด ตัดแต่งกิ่งให้โปร่ง', 'Remove the mealybugs, control ants, thin the canopy', '{R31,R37}', FALSE),
+  ('mealybug_c7', 'mealybug', 'check', 7, 'ตรวจกิ่ง ขั้วผล ซอกผล', 'Check branches, fruit stalks and between fruit', '{}', FALSE),
+  ('mealybug_c14', 'mealybug', 'check', 14, 'ตรวจแมลงมีชีวิตและมด', 'Check for live insects and ants', '{}', FALSE),
+  ('mealybug_c21', 'mealybug', 'check', 21, 'ประเมินปิดปัญหา', 'Assess whether the problem can be closed', '{}', FALSE),
+
+  ('psyllid_d0', 'psyllid', 'treat', 0, 'พ่นยาตามฉลากให้ทั่วยอดอ่อนและใต้ใบเมื่อพบการระบาด', 'On an outbreak, spray young shoots and leaf undersides per label', '{R31,R37,R38}', FALSE),
+  ('psyllid_c3', 'psyllid', 'check', 3, 'ตรวจตัวอ่อนบนใบอ่อน', 'Check young leaves for nymphs', '{}', FALSE),
+  ('psyllid_c7', 'psyllid', 'check', 7, 'ตรวจตัวอ่อนบนใบอ่อน', 'Check young leaves for nymphs', '{}', FALSE),
+  ('psyllid_c14', 'psyllid', 'check', 14, 'ประเมินปิดปัญหา', 'Assess whether the problem can be closed', '{}', FALSE),
+
+  ('scale_d0', 'scale', 'treat', 0, 'ใช้แปรงอ่อนกำจัดจุดที่ระบาดน้อย ตัดกิ่งที่ระบาดหนัก', 'Brush off light infestations with a soft brush; cut heavily infested branches', '{}', FALSE),
+  ('scale_c7', 'scale', 'check', 7, 'ตรวจใบ กิ่ง ลำต้น', 'Check leaves, branches and trunk', '{}', FALSE),
+  ('scale_c14', 'scale', 'check', 14, 'ตรวจแมลงมีชีวิต', 'Check for live insects', '{}', FALSE),
+  ('scale_c21', 'scale', 'check', 21, 'ตรวจแมลงมีชีวิต', 'Check for live insects', '{}', FALSE),
+  ('scale_c30', 'scale', 'check', 30, 'ประเมินปิดปัญหา', 'Assess whether the problem can be closed', '{}', FALSE),
+
+  ('red_mite_d0', 'red_mite', 'treat', 0, 'ตรวจใบด้วยแว่นขยาย ใช้ยากำจัดไรตามฉลาก ลดฝุ่นในแปลง', 'Check leaves with a magnifier; use a miticide per label; reduce dust in the plot', '{R27,R28}', FALSE),
+  ('red_mite_c3', 'red_mite', 'check', 3, 'ตรวจไรบนหน้าใบ', 'Check leaf surfaces for mites', '{}', FALSE),
+  ('red_mite_c7', 'red_mite', 'check', 7, 'ตรวจไรบนหน้าใบ', 'Check leaf surfaces for mites', '{}', FALSE),
+  ('red_mite_c14', 'red_mite', 'check', 14, 'ประเมินปิดปัญหา', 'Assess whether the problem can be closed', '{}', FALSE),
+
+  ('moles_w1', 'moles', 'treat', 0, 'ระบุชนิดสัตว์ ดักหรือป้องกัน ใส่ลูกเหม็นที่รูแล้วปิดโพรง (ไม่ใช้ยาเบื่อโดยไม่ควบคุม)', 'Identify the animal; trap or deter it; put mothballs in the holes and seal the burrows (no uncontrolled poison)', '{}', FALSE),
+  ('moles_w2', 'moles', 'check', 7, 'ตรวจโพรงใหม่ ซ่อมดิน', 'Check for new burrows; repair the soil', '{}', FALSE),
+  ('moles_w3', 'moles', 'check', 14, 'ตรวจรากและใบ', 'Check roots and leaves', '{}', FALSE),
+  ('moles_w4', 'moles', 'check', 21, 'ประเมินปิดปัญหา', 'Assess whether the problem can be closed', '{}', FALSE),
+
+  -- Soil and nutrients (follow-up runs longer: up to 90 days)
+  ('stunting_w1', 'stunting', 'treat', 0, 'ตรวจราก pH ดิน แสง น้ำ และวัชพืช ยังไม่เร่งปุ๋ย', 'Check roots, soil pH, light, water and weeds; no fertiliser push yet', '{}', FALSE),
+  ('stunting_w2', 'stunting', 'treat', 7, 'ปรับดินและการให้น้ำ', 'Adjust soil and watering', '{R20,R22}', FALSE),
+  ('stunting_w3', 'stunting', 'treat', 14, 'กระตุ้นราก', 'Stimulate roots', '{R18}', FALSE),
+  ('stunting_w4', 'stunting', 'treat', 21, 'ปุ๋ยปริมาณต่ำเมื่อรากแข็งแรง', 'Low-rate fertiliser once roots are strong', '{R1}', FALSE),
+  ('stunting_w5', 'stunting', 'treat', 28, 'ตรวจและแก้ธาตุที่ขาด', 'Check and fix missing nutrients', '{R8,R9,R23}', FALSE),
+  ('stunting_c42', 'stunting', 'check', 42, 'วัดความสูง ตรวจยอดและราก', 'Measure height; check shoots and roots', '{}', FALSE),
+  ('stunting_c56', 'stunting', 'check', 56, 'ประเมินปิดปัญหา หรือส่งตรวจดินและโรคเพิ่ม', 'Assess closing, or send soil/disease samples for testing', '{}', FALSE),
+  ('stunting_c90', 'stunting', 'check', 90, 'ประเมินการเติบโต', 'Assess growth', '{}', FALSE),
+
+  ('nutrient_deficiency_w1', 'nutrient_deficiency', 'treat', 0, 'ตรวจราก pH และอาการใบ', 'Check roots, pH and leaf symptoms', '{}', FALSE),
+  ('nutrient_deficiency_w2', 'nutrient_deficiency', 'treat', 7, 'แก้เฉพาะธาตุที่ยืนยัน', 'Correct only the confirmed nutrient', '{R7,R8,R9,R10,R11,R23}', FALSE),
+  ('nutrient_deficiency_c14', 'nutrient_deficiency', 'check', 14, 'ตรวจใบชุดใหม่', 'Check the new leaves', '{}', FALSE),
+  ('nutrient_deficiency_c30', 'nutrient_deficiency', 'check', 30, 'ตรวจใบชุดใหม่', 'Check the new leaves', '{}', FALSE),
+  ('nutrient_deficiency_c60', 'nutrient_deficiency', 'check', 60, 'ประเมินผลการแก้ธาตุ', 'Assess the correction', '{}', FALSE),
+  ('nutrient_deficiency_c90', 'nutrient_deficiency', 'check', 90, 'ประเมินปิดปัญหา', 'Assess whether the problem can be closed', '{}', FALSE),
+
+  ('soil_acidic_d0', 'soil_acidic', 'treat', 0, 'วัด pH ความชื้น EC ตรวจรากและทางระบายน้ำ', 'Measure pH, moisture and EC; check roots and drainage', '{}', FALSE),
+  ('soil_acidic_d7', 'soil_acidic', 'treat', 7, 'ปรับดินตามผลตรวจ (โดโลไมท์ถ้า pH ต่ำกว่า 5.5)', 'Adjust the soil per the test (dolomite if pH below 5.5)', '{R55,R20}', FALSE),
+  ('soil_acidic_c14', 'soil_acidic', 'check', 14, 'ตรวจความชื้นและอาการต้น', 'Check moisture and the tree', '{}', FALSE),
+  ('soil_acidic_c30', 'soil_acidic', 'check', 30, 'วัด pH ซ้ำ', 'Re-measure pH', '{}', FALSE),
+  ('soil_acidic_c60', 'soil_acidic', 'check', 60, 'วัด pH ซ้ำ พิจารณาปรับเพิ่ม', 'Re-measure pH; consider further adjustment', '{}', FALSE),
+  ('soil_acidic_c90', 'soil_acidic', 'check', 90, 'ประเมินปิดปัญหา', 'Assess whether the problem can be closed', '{}', FALSE),
+
+  -- Alkaline soil: the farm still owes the plan; only measuring for now
+  ('soil_alkaline_d0', 'soil_alkaline', 'treat', 0, 'วัด pH EC ตรวจดินและน้ำ แจ้งหัวหน้าคนงาน', 'Measure pH and EC, check soil and water; tell the crew lead', '{}', FALSE),
+  ('soil_alkaline_c30', 'soil_alkaline', 'check', 30, 'วัด pH และอาการใบซ้ำ', 'Re-measure pH; check leaves', '{}', FALSE),
+  ('soil_alkaline_c60', 'soil_alkaline', 'check', 60, 'วัด pH ซ้ำ', 'Re-measure pH', '{}', FALSE),
+  ('soil_alkaline_c90', 'soil_alkaline', 'check', 90, 'ประเมินปิดปัญหา', 'Assess whether the problem can be closed', '{}', FALSE),
+
+  -- Leaf flush during flowering / fruiting
+  ('leaf_flush_d0', 'leaf_flush', 'treat', 0, 'ประเมินสัดส่วนยอดอ่อน งดสารกระตุ้นยอดและไนโตรเจน แจ้งหัวหน้าคนงาน', 'Estimate how much is flushing; stop shoot stimulants and nitrogen; tell the crew lead', '{}', FALSE),
+  ('leaf_flush_c3', 'leaf_flush', 'check', 3, 'ตรวจการร่วงของดอกและผลอ่อน', 'Check for flower and young-fruit drop', '{}', FALSE),
+  ('leaf_flush_c7', 'leaf_flush', 'check', 7, 'ประเมินสมดุลใบกับผล ตรวจแมลงบนใบอ่อน', 'Assess the leaf/fruit balance; check young leaves for insects', '{}', FALSE),
+  ('leaf_flush_c14', 'leaf_flush', 'check', 14, 'ตรวจว่าใบเข้าระยะเพสลาด ประเมินปิดปัญหา', 'Check the leaves have hardened off; assess closing', '{}', FALSE),
+
+  -- Not sure: a follow-up photo while the crew lead diagnoses
+  ('unknown_c3', 'unknown', 'check', 3, 'ถ่ายรูปติดตามอาการ ระหว่างรอหัวหน้าคนงานระบุปัญหา', 'Take follow-up photos while the crew lead diagnoses', '{}', FALSE)
+) AS v(id, pt, kind, day, th, en, prods, conf)
+ON CONFLICT (step_id) DO UPDATE SET
+  problem_type_id = EXCLUDED.problem_type_id, kind = EXCLUDED.kind, day_offset = EXCLUDED.day_offset,
+  action_th = EXCLUDED.action_th, action_my = EXCLUDED.action_my, action_en = EXCLUDED.action_en,
+  suggested_products = EXCLUDED.suggested_products, confirmed = EXCLUDED.confirmed, active = TRUE;
+
+-- Every suggested product must exist (suggested_products is an array, so no real FK).
+DO $$
+DECLARE bad TEXT;
+BEGIN
+  SELECT string_agg(DISTINCT s.step_id || ':' || p, ', ') INTO bad
+  FROM public.problem_steps s CROSS JOIN LATERAL unnest(s.suggested_products) p
+  WHERE s.active AND NOT EXISTS (SELECT 1 FROM public.products WHERE product_id = p AND active);
+  IF bad IS NOT NULL THEN
+    RAISE EXCEPTION 'problem_steps suggest unknown products: %', bad;
+  END IF;
+END $$;

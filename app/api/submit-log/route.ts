@@ -4,6 +4,8 @@ import { requireWorker } from "@/lib/auth/gate";
 import { verifyToken } from "@/lib/logToken";
 import { validate } from "@/lib/validation";
 import { normalizeFormData } from "@/lib/validation/normalize";
+import { hydrateTaskDef } from "@/lib/server/taskDefs";
+import { isOwnPhotoUrl, photoFieldsAreOwn } from "@/lib/server/photos";
 import type { DbTree, DbTaskDefinition } from "@/types/database";
 
 const BodySchema = z.object({
@@ -26,6 +28,10 @@ const RPC_ERROR_STATUS: Record<string, number> = {
   invalid_fruit_count: 422,
   invalid_color: 422,
   empty_harvest: 422,
+  invalid_problem_type: 422,
+  problem_already_open: 409,
+  case_not_open: 409,
+  invalid_step: 422,
 };
 
 /**
@@ -71,15 +77,21 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "bad_request" }, { status: 400 });
   }
 
-  const [{ data: tree }, { data: taskDef }] = await Promise.all([
+  const [{ data: tree }, { data: rawDef }] = await Promise.all([
     admin.from("trees").select("*").eq("tree_id", token.treeId).maybeSingle<DbTree>(),
     admin.from("task_definitions").select("*").eq("task_def_id", token.taskDefId).maybeSingle<DbTaskDefinition>(),
   ]);
   if (!tree) return NextResponse.json({ error: "tree_not_found" }, { status: 404 });
-  if (!taskDef) return NextResponse.json({ error: "task_not_found" }, { status: 404 });
+  if (!rawDef) return NextResponse.json({ error: "task_not_found" }, { status: 404 });
+  // Problem / product pickers validate against the live DB lists.
+  const taskDef = await hydrateTaskDef(admin, rawDef);
 
   // Numbers as JSON numbers ("5.0" → 5), so SQL's integer checks agree with validation.
   const formData = normalizeFormData(parsed.data.formData, taskDef.fields);
+  // Photo fields (problem reports, treatments, checks) follow the same own-folder rule.
+  if (!photoFieldsAreOwn(formData, taskDef.fields, userId)) {
+    return NextResponse.json({ error: "bad_request" }, { status: 400 });
+  }
   const submittedAt = new Date();
   const validation = validate({
     tree,
@@ -108,6 +120,8 @@ export async function POST(request: Request) {
       task_type: taskDef.task_type,
       worker_id: userId,
       submission_id: token.submissionId ?? null,
+      case_id: token.caseId ?? null,
+      step_id: token.stepId ?? null,
       submitted_at: submittedAt.toISOString(),
       form_opened_at: token.formOpenedAt,
       qr_scanned_at: token.qrScannedAt,
@@ -141,13 +155,6 @@ export async function POST(request: Request) {
     logId: result.log_id,
     validationStatus: result.validation_status,
     validationFlags: result.validation_flags,
+    caseId: result.case_id ?? null,
   });
-}
-
-/** Exactly the shape upload-photo produces: <bucket>/<this worker's id>/<timestamp>.<ext>. */
-function isOwnPhotoUrl(url: string, userId: string): boolean {
-  const base = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  if (!base) return false;
-  const prefix = `${base}/storage/v1/object/public/task-photos/${userId}/`;
-  return url.startsWith(prefix) && /^\d+\.(jpg|png|webp)$/.test(url.slice(prefix.length));
 }

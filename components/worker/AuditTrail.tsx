@@ -2,7 +2,7 @@
 
 import { t } from "@/lib/i18n/t";
 import { useT } from "@/lib/i18n/LanguageContext";
-import { formValueLabel } from "@/lib/i18n/labels";
+import { FieldValue } from "@/components/FieldValue";
 import { formatDateTime } from "@/lib/time";
 import type { DbTaskDefinition, DbTaskLog } from "@/types/database";
 
@@ -29,7 +29,7 @@ export function AuditTrail({ trail, taskDef }: { trail: DbTaskLog[]; taskDef: Db
                 {taskDef.fields.filter((f) => f.type !== "set_picker").map((f) => (
                   <div key={f.field_id} className="flex justify-between gap-3 text-base">
                     <dt className="text-muted">{f.label_icon} {t(f.label, lang)}</dt>
-                    <dd className="text-right font-semibold text-body">{formValueLabel(f, entry.form_data[f.field_id], lang)}</dd>
+                    <dd className="text-right font-semibold text-body"><FieldValue field={f} value={entry.form_data[f.field_id]} /></dd>
                   </div>
                 ))}
               </dl>

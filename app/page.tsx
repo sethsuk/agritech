@@ -6,5 +6,5 @@ export default async function RootPage() {
   const me = await getSession();
   if (!me) redirect("/login");
 
-  redirect(isStaff(me.role) ? "/dashboard" : "/scan");
+  redirect(isStaff(me.role) ? "/dashboard" : "/today");
 }

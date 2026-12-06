@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-import { admin, freshTree, loginAs, openTask, setNumber, submitTask, th } from "./helpers";
+import { admin, fillQuickTask, freshTree, loginAs, openTask, QUICK_TASK, submitTask, th } from "./helpers";
 import { formatDateTime } from "../../lib/time";
 
 test.describe("worker screens", () => {
@@ -12,8 +12,8 @@ test.describe("worker screens", () => {
     test.use({ timezoneId: "America/New_York" });
 
     test("bug 1 — log times are shown in Bangkok time", async ({ page }) => {
-      await openTask(page, treeId, "watering_v1");
-      await setNumber(page, "ระยะเวลา (นาที)", 10);
+      await openTask(page, treeId, QUICK_TASK);
+      await fillQuickTask(page);
       await submitTask(page);
       await expect(page).toHaveURL(new RegExp(`/tree/${treeId}(\\?saved=1)?$`));
 
@@ -28,21 +28,21 @@ test.describe("worker screens", () => {
 
   test("bug 3 — task buttons show only the translated name, no raw codes", async ({ page }) => {
     await page.goto(`/tree/${treeId}`);
-    await expect(page.getByRole("link", { name: /รดน้ำ/ })).toBeVisible();
+    await expect(page.getByRole("link", { name: /ใส่ปุ๋ย/ })).toBeVisible();
     const text = await page.locator("main").innerText();
-    for (const code of ["bloom_log", "fertilizer", "harvest", "pest_inspection", "soil_check", "watering", "fruit_check"]) {
+    for (const code of ["bloom_log", "fertilizer", "harvest", "pest_inspection", "soil_check", "watering", "fruit_check", "problem_report"]) {
       expect(text).not.toContain(code);
     }
     // And in English, English names — still no codes.
     await page.getByRole("button", { name: "EN", exact: true }).click();
-    await expect(page.getByRole("link", { name: /Watering/ })).toBeVisible();
+    await expect(page.getByRole("link", { name: /Fertilizer/ })).toBeVisible();
     expect(await page.locator("main").innerText()).not.toMatch(/\b[a-z]+_[a-z]+\b/);
   });
 
   test("bug 4 — the correction reason is visibly marked required and explains itself", async ({ page }) => {
     // Self-contained: its own log, so it doesn't depend on another test having run.
-    await openTask(page, treeId, "watering_v1");
-    await setNumber(page, "ระยะเวลา (นาที)", 5);
+    await openTask(page, treeId, QUICK_TASK);
+    await fillQuickTask(page);
     await submitTask(page);
     await expect(page).toHaveURL(new RegExp(`/tree/${treeId}(\\?saved=1)?$`));
     await page.goto("/my-logs");

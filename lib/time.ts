@@ -69,6 +69,11 @@ export function addDays(isoDate: string, n: number): string {
   return d.toISOString().slice(0, 10);
 }
 
+/** Calendar days from `from` to `to` (both `yyyy-mm-dd`); negative if `to` is earlier. */
+export function daysBetween(from: string, to: string): number {
+  return Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000);
+}
+
 /** Whole days between an instant and now (never negative). Null for null input. */
 export function daysSince(d: DateLike | null | undefined, now: Date = new Date()): number | null {
   if (d === null || d === undefined) return null;

@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-import { loginAs, th } from "./helpers";
+import { fillQuickTask, loginAs, QUICK_TASK, QUICK_TASK_NAME, setNumber, th } from "./helpers";
 
 const TREE_ID = "AL5-5";
 
@@ -8,16 +8,16 @@ test.describe.serial("worker submission, correction, and void flow", () => {
     await loginAs(page, "worker1");
   });
 
-  test("scan → pick watering task → submit", async ({ page }) => {
+  test("scan → pick a task → submit", async ({ page }) => {
     await page.goto("/scan");
     await page.getByLabel(th("treeIdLabel")).fill(TREE_ID);
     await page.getByRole("button", { name: th("scanSearch") }).click();
 
     await expect(page).toHaveURL(new RegExp(`/tree/${TREE_ID}`));
-    await page.getByRole("link", { name: /รดน้ำ/ }).click();
+    await page.getByRole("link", { name: QUICK_TASK_NAME.th }).click();
 
-    await expect(page).toHaveURL(new RegExp(`/tree/${TREE_ID}/task/watering_v1`));
-    await page.getByRole("button", { name: /^\+\d/ }).click();
+    await expect(page).toHaveURL(new RegExp(`/tree/${TREE_ID}/task/${QUICK_TASK}`));
+    await fillQuickTask(page, 40);
     await page.getByRole("button", { name: th("submitButton") }).click();
 
     await expect(page.getByText(th("savedBannerTitle")).or(page.getByText(th("submitFlagged")).first())).toBeVisible();
@@ -27,15 +27,15 @@ test.describe.serial("worker submission, correction, and void flow", () => {
   test("submitted log appears in my-logs with the right value", async ({ page }) => {
     await page.goto("/my-logs");
     const firstEntry = page.locator("main li a").first();
-    await expect(firstEntry).toContainText("รดน้ำ");
+    await expect(firstEntry).toContainText(QUICK_TASK_NAME.th);
     await expect(firstEntry).toContainText(TREE_ID);
     await firstEntry.click();
 
     await expect(page).toHaveURL(/\/my-logs\/.+/);
-    // Field label in the worker's language — the raw key "duration_minutes" used to show.
-    await expect(page.getByText("ระยะเวลา (นาที)")).toBeVisible();
-    await expect(page.getByText("duration_minutes")).toHaveCount(0);
-    await expect(page.getByText("5", { exact: true })).toBeVisible();
+    // Field label in the worker's language — raw keys like "moisture_pct" used to show.
+    await expect(page.getByText("ความชื้น (%)")).toBeVisible();
+    await expect(page.getByText("moisture_pct")).toHaveCount(0);
+    await expect(page.getByText("40", { exact: true })).toBeVisible();
   });
 
   test("correcting the log updates the value and shows a corrected badge", async ({ page }) => {
@@ -43,12 +43,12 @@ test.describe.serial("worker submission, correction, and void flow", () => {
     await page.locator("main li a").first().click();
 
     await page.getByRole("button", { name: th("correctButton") }).click();
-    await page.getByRole("button", { name: /^\+\d/ }).click();
+    await setNumber(page, "ความชื้น (%)", 50);
     await page.getByLabel(th("correctReasonLabel")).fill("e2e correction test");
     await page.getByRole("button", { name: th("saveCorrectionButton") }).click();
 
     await expect(page.getByText(th("correctionSuccessToast"))).toBeVisible();
-    await expect(page.getByText("10", { exact: true })).toBeVisible();
+    await expect(page.getByText("50", { exact: true })).toBeVisible();
 
     await page.goto("/my-logs");
     await expect(page.locator("main li a").first()).toContainText(th("correctedBadge"));

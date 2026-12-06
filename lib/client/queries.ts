@@ -8,7 +8,7 @@ import { useQuery, keepPreviousData } from "@tanstack/react-query";
 import { api } from "./api";
 import type { Side } from "@/lib/treeId";
 import type {
-  AlertCategory, AlertStatus, AlertTier, DbAlert, DbTaskDefinition, DbTree, SetState,
+  AlertCategory, AlertStatus, AlertTier, CaseTodo, DbAlert, DbTaskDefinition, DbTree, ProblemCaseState, SetState, ZoneTodo,
   TreeSummary, ValidationStatus, WorkerLanguage, WorkerTrustTier, EffectiveTaskLog,
 } from "@/types/database";
 import type { WorkerReliability } from "@/lib/derived/reliability";
@@ -29,6 +29,7 @@ export const qk = {
   managers: ["managers"] as const,
   myLog: (id: string) => ["myLog", id] as const,
   farmConfig: ["farmConfig"] as const,
+  today: ["today"] as const,
 };
 
 // --- Shared ---
@@ -40,15 +41,47 @@ export function useTaskDefs() {
   });
 }
 
+/** GET /api/trees/:id — a tree, its open sets, its live problem cases and their plan to-dos. */
+export interface WorkerTree {
+  tree: DbTree;
+  sets: SetState[];
+  cases: ProblemCaseState[];
+  todos: CaseTodo[];
+}
+
 /** Worker view of a tree: the tree plus its OPEN sets with live remaining counts. */
 export function useWorkerTree(treeId: string) {
   return useQuery({
     queryKey: qk.workerTree(treeId),
-    queryFn: () => api<{ tree: DbTree; sets: SetState[] }>(`/api/trees/${encodeURIComponent(treeId)}`),
+    queryFn: () => api<WorkerTree>(`/api/trees/${encodeURIComponent(treeId)}`),
     // Set counts change whenever anyone logs a harvest, so this stays fresher than the
     // Infinity default — but not 0: scan → tree page → task form → back used to fetch the
     // same tree 3–4 times in a minute. The scan page seeds it; a submit invalidates it.
     staleTime: 30_000,
+  });
+}
+
+// --- Worker home (/today) ---
+
+export type TodayTodo = CaseTodo & {
+  problem: Pick<ProblemCaseState, "name_th" | "name_my" | "name_en" | "icon" | "severity">;
+  assignedToMe: boolean;
+  ownZone: boolean;
+};
+/** GET /api/worker/today — lists come pre-sorted: assigned to me, my zones, the rest. */
+export interface Today {
+  today: string;
+  watering: (ZoneTodo & { assignedToMe: boolean; ownZone: boolean })[];
+  todos: TodayTodo[];
+}
+
+export function useToday() {
+  return useQuery({
+    queryKey: qk.today,
+    queryFn: () => api<Today>("/api/worker/today"),
+    // Shared farm-wide work: another worker may tick something off, so refresh on return.
+    staleTime: 30_000,
+    refetchOnWindowFocus: true,
   });
 }
 

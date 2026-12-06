@@ -21,6 +21,14 @@ const severityColor: Record<string, string> = {
   low: "bg-caution-tint ring-caution text-caution-ink",
   moderate: "bg-warning-tint ring-warning text-warning-ink",
   severe: "bg-warning ring-warning-press text-white",
+  // Problem severity 1–4 (024) and a follow-up check's outcome.
+  "1": "bg-caution-tint ring-caution text-caution-ink",
+  "2": "bg-warning-tint ring-caution text-warning-ink",
+  "3": "bg-warning-tint ring-warning text-warning-ink",
+  "4": "bg-warning ring-warning-press text-white",
+  better: "bg-primary-tint ring-primary text-primary-ink",
+  same: "bg-caution-tint ring-caution text-caution-ink",
+  worse: "bg-warning ring-warning-press text-white",
 };
 
 export function SeverityPicker({ options, value, onChange, labelledBy }: Props) {

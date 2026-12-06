@@ -6,4 +6,5 @@ export const CORRECTION_ERROR_STATUS: Record<string, number> = {
   already_voided: 409,
   locked_field: 422,
   set_has_activity: 409,
+  case_has_activity: 409,
 };

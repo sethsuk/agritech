@@ -8,6 +8,7 @@ import { useT } from "@/lib/i18n/LanguageContext";
 import { alertSubtypeLabel, colorName, flagLabel, formValueLabel, taskLabel, validationStatusLabel } from "@/lib/i18n/labels";
 import { t } from "@/lib/i18n/t";
 import { qk, useLogDetail, useTaskDefs } from "@/lib/client/queries";
+import { FieldValue } from "@/components/FieldValue";
 import { formatDate, formatDateTime } from "@/lib/time";
 import { ALERT_TIER, validationBadgeClass } from "@/lib/ui/badges";
 import { ErrorState } from "@/components/QueryState";
@@ -91,7 +92,7 @@ export default function LogDetailPage() {
             <div key={field.field_id}>
               <dt className="text-xs text-muted">{field.label_icon} {t(field.label, lang)}</dt>
               <dd className="font-semibold text-ink">
-                {field.type === "set_picker" ? setLabel : formValueLabel(field, values[field.field_id], lang)}
+                {field.type === "set_picker" ? setLabel : <FieldValue field={field} value={values[field.field_id]} />}
               </dd>
             </div>
           ))}
@@ -178,7 +179,7 @@ export default function LogDetailPage() {
                 {row.correction_reason && <p className="text-xs italic text-body">“{row.correction_reason}”</p>}
                 {row.correction_type !== "void" && def && (
                   <p className="text-xs text-muted">
-                    {def.fields.filter((f) => f.type !== "set_picker").map((f) => `${t(f.label, lang)}: ${formValueLabel(f, row.form_data[f.field_id], lang)}`).join(" · ")}
+                    {def.fields.filter((f) => f.type !== "set_picker" && f.type !== "photo").map((f) => `${t(f.label, lang)}: ${formValueLabel(f, row.form_data[f.field_id], lang)}`).join(" · ")}
                   </p>
                 )}
               </li>

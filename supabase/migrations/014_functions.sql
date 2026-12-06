@@ -166,7 +166,9 @@ $$;
 -- p: the task_logs columns as JSON (tree_id, task_def_id, task_type, worker_id,
 --    submission_id, submitted_at, form_opened_at, qr_scanned_at, qr_value, gps_*,
 --    form_data, photo_*, validation_status, validation_flags, notes_text).
--- Returns {log_id, validation_status, validation_flags, set_id[, duplicate]} or {error, ...}.
+--    case_id / step_id: for problem_treat / problem_check, the case and plan step the
+--    (signed) form was opened for.
+-- Returns {log_id, validation_status, validation_flags, set_id, case_id[, duplicate]} or {error, ...}.
 -- ---------------------------------------------------------------------------------
 CREATE OR REPLACE FUNCTION public.submit_task_log(p JSONB)
 RETURNS JSONB LANGUAGE plpgsql AS $$
@@ -191,6 +193,9 @@ DECLARE
   v_log_id     UUID;
   v_existing   RECORD;
   v_fraud      TEXT;
+  v_case_id    UUID;
+  v_case       RECORD; -- a problem_cases row (RECORD: 014 runs before 024 creates the table)
+  v_step       TEXT := NULLIF(p->>'step_id', '');
 BEGIN
   -- Lock the tree row: serializes every set-touching write for one tree (submit, correct,
   -- void all take this lock first), so the checks below can't race. A submission token is
@@ -210,6 +215,7 @@ BEGIN
         'validation_status', v_existing.validation_status,
         'validation_flags', to_jsonb(v_existing.validation_flags),
         'set_id', public.set_of_log(v_existing.log_id),
+        'case_id', (SELECT case_id FROM public.task_logs WHERE log_id = v_existing.log_id),
         'duplicate', true
       );
     END IF;
@@ -259,16 +265,56 @@ BEGIN
         v_status := 'flagged';
       END IF;
     END IF;
+
+  -- Problems (024). A report opens a case — one live case per problem per tree; the case's
+  -- plan starts now. Treatments and checks must target a live case on THIS tree, and a
+  -- plan step of that case's problem and of the right kind (or no step: an extra one).
+  ELSIF v_type = 'problem_report' THEN
+    IF NOT EXISTS (SELECT 1 FROM public.problem_types
+                   WHERE problem_type_id = v_form->>'problem_type' AND active) THEN
+      RETURN jsonb_build_object('error', 'invalid_problem_type');
+    END IF;
+    IF EXISTS (SELECT 1 FROM public.problem_cases
+               WHERE tree_id = v_tree AND problem_type_id = v_form->>'problem_type'
+                 AND status IN ('open', 'ready_to_close')) THEN
+      RETURN jsonb_build_object('error', 'problem_already_open', 'problem_type', v_form->>'problem_type');
+    END IF;
+    INSERT INTO public.problem_cases (tree_id, problem_type_id, opened_at, plan_started_at)
+    VALUES (v_tree, v_form->>'problem_type', v_at, v_at)
+    RETURNING case_id INTO v_case_id;
+    v_step := NULL;
+
+  ELSIF v_type IN ('problem_treat', 'problem_check') THEN
+    BEGIN
+      v_case_id := NULLIF(p->>'case_id', '')::uuid;
+    EXCEPTION WHEN others THEN
+      v_case_id := NULL;
+    END;
+    SELECT * INTO v_case FROM public.problem_cases WHERE case_id = v_case_id AND tree_id = v_tree;
+    IF NOT FOUND OR v_case.status NOT IN ('open', 'ready_to_close') THEN
+      RETURN jsonb_build_object('error', 'case_not_open');
+    END IF;
+    IF v_step IS NOT NULL AND NOT EXISTS (
+      SELECT 1 FROM public.problem_steps
+      WHERE step_id = v_step AND problem_type_id = v_case.problem_type_id
+        AND kind = CASE WHEN v_type = 'problem_treat' THEN 'treat' ELSE 'check' END
+    ) THEN
+      RETURN jsonb_build_object('error', 'invalid_step');
+    END IF;
+  END IF;
+
+  IF v_type NOT IN ('problem_treat', 'problem_check') THEN
+    v_step := NULL;
   END IF;
 
   INSERT INTO public.task_logs (
-    tree_id, task_def_id, task_type, worker_id, set_id, submission_id,
+    tree_id, task_def_id, task_type, worker_id, set_id, case_id, step_id, submission_id,
     submitted_at, form_opened_at, qr_scanned_at, qr_value,
     gps_lat, gps_long, gps_delta_meters, gps_accuracy_m,
     form_data, photo_required, photo_requirement_reason, photo_audit_selection_seed, photo_url,
     validation_status, validation_flags, notes_text
   ) VALUES (
-    v_tree, p->>'task_def_id', v_type, v_worker, v_set_id, v_submission,
+    v_tree, p->>'task_def_id', v_type, v_worker, v_set_id, v_case_id, v_step, v_submission,
     v_at, (p->>'form_opened_at')::timestamptz,
     (p->>'qr_scanned_at')::timestamptz, p->>'qr_value',
     (p->>'gps_lat')::numeric, (p->>'gps_long')::numeric, (p->>'gps_delta_meters')::numeric,
@@ -292,6 +338,14 @@ BEGIN
 
   IF v_type = 'pest_inspection' THEN
     PERFORM public.sync_pest_alert(v_log_id, v_form->>'severity', v_tree, v_worker);
+  END IF;
+
+  IF v_type = 'problem_report' THEN
+    UPDATE public.problem_cases SET report_log_id = v_log_id WHERE case_id = v_case_id;
+  END IF;
+  IF v_type LIKE 'problem\_%' THEN
+    PERFORM public.sync_problem_alerts(v_log_id, v_type, v_form, v_tree, v_worker);
+    PERFORM public.sync_case(v_case_id);
   END IF;
 
   -- Presence alerts. A scanned QR that belongs to another tree is urgent (tier 1). A GPS
@@ -322,7 +376,8 @@ BEGIN
     'log_id', v_log_id,
     'validation_status', v_status,
     'validation_flags', to_jsonb(v_flags),
-    'set_id', v_set_id
+    'set_id', v_set_id,
+    'case_id', v_case_id
   );
 END
 $$;
@@ -425,6 +480,11 @@ BEGIN
      AND (p_form->>'set_id') IS DISTINCT FROM v_root.set_id::text THEN
     RETURN jsonb_build_object('error', 'locked_field', 'field', 'set_id');
   END IF;
+  -- A report's problem identifies its case: a wrong diagnosis is fixed by a manager on
+  -- the case (set_problem_type), not by rewriting the report.
+  IF v_root.task_type = 'problem_report' AND (p_form->>'problem_type') IS DISTINCT FROM (v_eff->>'problem_type') THEN
+    RETURN jsonb_build_object('error', 'locked_field', 'field', 'problem_type');
+  END IF;
 
   v_set := public.set_of_log(v_root.log_id);
 
@@ -470,6 +530,9 @@ BEGIN
     PERFORM public.sync_over_harvest_alert(v_root.log_id, v_exceeds, v_root.tree_id, v_root.worker_id);
   ELSIF v_root.task_type = 'pest_inspection' THEN
     PERFORM public.sync_pest_alert(v_root.log_id, p_form->>'severity', v_root.tree_id, v_root.worker_id);
+  ELSIF v_root.task_type LIKE 'problem\_%' THEN
+    PERFORM public.sync_problem_alerts(v_root.log_id, v_root.task_type, p_form, v_root.tree_id, v_root.worker_id);
+    PERFORM public.sync_case(v_root.case_id);
   END IF;
 
   IF v_set IS NOT NULL THEN
@@ -507,6 +570,12 @@ BEGIN
   ) THEN
     RETURN jsonb_build_object('error', 'set_has_activity');
   END IF;
+  -- Likewise a problem report once its case has treatments or checks.
+  IF v_root.task_type = 'problem_report' AND EXISTS (
+    SELECT 1 FROM public.problem_case_logs WHERE case_id = v_root.case_id AND log_id <> v_root.log_id
+  ) THEN
+    RETURN jsonb_build_object('error', 'case_has_activity');
+  END IF;
 
   PERFORM public.rollup_apply(v_root.log_id, -1); -- a voided record contributes nothing
   INSERT INTO public.task_logs (
@@ -536,6 +605,9 @@ BEGIN
 
   IF v_set IS NOT NULL THEN
     PERFORM public.sync_set(v_set);
+  END IF;
+  IF v_root.case_id IS NOT NULL THEN
+    PERFORM public.sync_case(v_root.case_id);
   END IF;
 
   RETURN jsonb_build_object('log_id', v_new, 'root_id', v_root.log_id);

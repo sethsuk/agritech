@@ -9,7 +9,8 @@ export type RejectionCode =
   | "field_not_a_number"
   | "field_not_whole_number"
   | "field_below_min"
-  | "field_above_max";
+  | "field_above_max"
+  | "field_too_long";
 
 export interface Rejection {
   code: RejectionCode;

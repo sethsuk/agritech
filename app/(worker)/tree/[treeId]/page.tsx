@@ -12,6 +12,11 @@ import { clearScan } from "@/lib/client/scanContext";
 import { zoneKey } from "@/lib/treeId";
 import { WorkerHeader } from "@/components/worker/WorkerHeader";
 import { ErrorState } from "@/components/QueryState";
+import { CaseTodoLink, caseTodoHref } from "@/components/worker/CaseTodoLink";
+import { actionableTodos, nextUpcomingTodo } from "@/lib/derived/todos";
+import { t } from "@/lib/i18n/t";
+import { formatDate } from "@/lib/time";
+import type { CaseTodo, DbTaskDefinition, ProblemCaseState } from "@/types/database";
 
 // Ribbon colour is a discrete round swatch on a neutral chip, never a coloured pill,
 // so it can't be mistaken for a status badge.
@@ -24,6 +29,8 @@ const swatch: Record<string, string> = {
 
 /** Tasks that must be logged against an existing open set. */
 const NEEDS_OPEN_SET = new Set(["harvest", "fruit_check"]);
+/** Problem tasks live in the "Problems on this tree" section, not the plain task list. */
+const PROBLEM_TASKS = new Set(["problem_report", "problem_treat", "problem_check"]);
 
 export default function TreeDetailPage() {
   return (
@@ -72,8 +79,9 @@ function TreeDetail() {
     );
   }
 
-  const { tree, sets } = treeQuery.data;
-  const tasks = sortTaskDefs(defsQuery.data ?? []);
+  const { tree, sets, cases, todos } = treeQuery.data;
+  const defs = (defsQuery.data ?? []).filter((d) => d.active);
+  const tasks = sortTaskDefs(defs.filter((d) => !PROBLEM_TASKS.has(d.task_type)));
 
   return (
     <div className="flex min-h-dvh flex-col">
@@ -112,6 +120,8 @@ function TreeDetail() {
             </div>
           )}
         </div>
+
+        <ProblemsSection treeId={tree.tree_id} cases={cases} todos={todos} defs={defs} />
 
         <h2 className="mb-3 text-base font-semibold text-body">{tr("chooseTask")}</h2>
         <ul className="space-y-3">
@@ -156,5 +166,86 @@ function TreeDetail() {
         </button>
       </main>
     </div>
+  );
+}
+
+/**
+ * The tree's live problem cases, each with what's due now (as big buttons into the matching
+ * form), and "Report a problem". Extra treatments/checks outside the plan are a small link.
+ */
+function ProblemsSection({
+  treeId, cases, todos, defs,
+}: { treeId: string; cases: ProblemCaseState[]; todos: CaseTodo[]; defs: DbTaskDefinition[] }) {
+  const { lang, tr } = useT();
+  const defOf = (type: string) => defs.find((d) => d.task_type === type)?.task_def_id;
+  const report = defOf("problem_report");
+  const treat = defOf("problem_treat");
+  const check = defOf("problem_check");
+  if (!report) return null;
+  const due = actionableTodos(todos);
+
+  return (
+    <section className="mb-6" aria-labelledby="problems-heading">
+      <h2 id="problems-heading" className="mb-3 text-base font-semibold text-body">{tr("treeProblemsTitle")}</h2>
+      {cases.some((c) => c.severity === 4) && (
+        <p role="alert" className="mb-3 rounded-lg border-2 border-warning bg-warning-tint p-3 text-base font-semibold text-warning-ink">
+          ⛔ {tr("criticalNoFertiliser")}
+        </p>
+      )}
+      <div className="space-y-3">
+        {cases.map((c) => {
+          const caseDue = due.filter((td) => td.case_id === c.case_id);
+          const next = nextUpcomingTodo(todos, c.case_id);
+          return (
+            <div key={c.case_id} className="rounded-lg border border-line bg-surface p-4" data-testid="problem-case">
+              <div className="flex items-center justify-between gap-2">
+                <p className="flex items-center gap-2 text-lg font-bold text-ink">
+                  <span aria-hidden>{c.icon}</span>{t({ th: c.name_th, my: c.name_my, en: c.name_en }, lang)}
+                </p>
+                {c.severity && (
+                  <span className="flex-shrink-0 rounded-full bg-warning-tint px-3 py-1 text-sm font-semibold text-warning-ink">
+                    {tr("severityLevel", { n: c.severity })}
+                  </span>
+                )}
+              </div>
+              <p className="mt-1 text-sm text-muted">{tr("problemOpenedOn", { date: formatDate(c.opened_at, lang) })}</p>
+
+              {c.status === "ready_to_close" ? (
+                <p className="mt-3 rounded-lg bg-primary-tint p-3 text-base font-semibold text-primary-ink">🏁 {tr("caseWaitingToClose")}</p>
+              ) : (
+                <div className="mt-3 space-y-2">
+                  {treat && check && caseDue.map((td) => (
+                    <CaseTodoLink key={td.todo_key} todo={td} href={caseTodoHref(td, { treat, check })} />
+                  ))}
+                  {caseDue.length === 0 && (
+                    <p className="text-base text-muted">
+                      {next ? tr("nextTodoOn", { date: formatDate(next.due_date, lang) }) : tr("noTodosLeft")}
+                    </p>
+                  )}
+                </div>
+              )}
+
+              {treat && check && (
+                <div className="mt-3 flex flex-wrap gap-2 text-sm">
+                  <Link href={`/tree/${treeId}/task/${treat}?case=${c.case_id}`} className="min-h-11 rounded-lg border border-line px-3 py-2 font-semibold text-body">
+                    + {tr("extraTreatment")}
+                  </Link>
+                  <Link href={`/tree/${treeId}/task/${check}?case=${c.case_id}`} className="min-h-11 rounded-lg border border-line px-3 py-2 font-semibold text-body">
+                    + {tr("extraCheck")}
+                  </Link>
+                </div>
+              )}
+            </div>
+          );
+        })}
+
+        <Link
+          href={`/tree/${treeId}/task/${report}`}
+          className="flex min-h-15 w-full items-center justify-center gap-2 rounded-lg border-2 border-warning bg-surface text-lg font-semibold text-warning-ink active:bg-warning-tint"
+        >
+          <span aria-hidden>🩺</span>{tr("reportProblemButton")}
+        </Link>
+      </div>
+    </section>
   );
 }

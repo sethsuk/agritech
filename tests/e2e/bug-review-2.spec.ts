@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-import { admin, freshTree, loginAs, rpcSubmit, setNumber, submitTask, th, workerId } from "./helpers";
+import { admin, fillQuickTask, freshTree, loginAs, QUICK_TASK, rpcSubmit, submitTask, th, workerId } from "./helpers";
 
 /** Fixes for the second independent review (Dec 2026): scan binding, amend window, alerts. */
 
@@ -18,9 +18,9 @@ test("H1 — Back to an earlier tree doesn't send the other tree's QR value", as
   await page.goBack();
   await expect(page).toHaveURL(new RegExp(`/tree/${treeA}$`));
 
-  await page.goto(`/tree/${treeA}/task/watering_v1`);
+  await page.goto(`/tree/${treeA}/task/${QUICK_TASK}`);
   await page.getByRole("button", { name: th("submitButton") }).waitFor();
-  await setNumber(page, "ระยะเวลา (นาที)", 10);
+  await fillQuickTask(page);
   const request = page.waitForRequest((r) => r.url().endsWith("/api/submit-log") && r.method() === "POST");
   await submitTask(page);
   const body = (await request).postDataJSON();
