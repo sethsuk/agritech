@@ -79,12 +79,14 @@ export default function ManagerTreeDetailPage() {
     e.preventDefault();
     setSubmitted(true);
     // Never fail silently: invalid fields are highlighted by their own components.
-    if (!varietyValue || !planted.iso) {
+    // A tree with no recorded planting date may stay that way; a half-typed date never saves.
+    const plantedOptional = tree!.planted_date === null;
+    if (!varietyValue || planted.problem || (!planted.iso && !plantedOptional)) {
       toast.error(tr("fixErrorsFirst"));
       return;
     }
     patch.mutate(
-      { variety: varietyValue, plantedDate: planted.iso, ...(gps ? { lat: gps.lat, long: gps.long, accuracy: gps.accuracyMeters } : {}) },
+      { variety: varietyValue, ...(planted.iso ? { plantedDate: planted.iso } : {}), ...(gps ? { lat: gps.lat, long: gps.long, accuracy: gps.accuracyMeters } : {}) },
       { onSuccess: () => toast.success(tr("savedToast")) },
     );
   }
@@ -178,7 +180,7 @@ export default function ManagerTreeDetailPage() {
           <RequiredLegend />
         </div>
         <VarietyField value={variety} onChange={setVariety} />
-        <PlantedDateField initial={tree.planted_date} state={planted} onChange={setPlanted} showAllErrors={submitted} />
+        <PlantedDateField initial={tree.planted_date} state={planted} onChange={setPlanted} showAllErrors={submitted} optional={tree.planted_date === null} />
         <GpsField
           value={gps}
           onChange={setGps}

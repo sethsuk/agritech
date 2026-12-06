@@ -1,22 +1,23 @@
 /**
- * Make the database's zone A trees match the field survey (data/trees_zone_a.csv).
+ * Make the database's trees match the field survey (every data/trees_*.csv) — for each zone
+ * that has a CSV (A, D, E…).
  *
  *   npm run trees:sync                          → dry run against dev (.env.local): prints the diff
  *   npm run trees:sync -- --apply               → writes it, in one transaction
  *   ENV_FILE=.env.prod npm run trees:sync       → same, against prod
  *
- * The CSV is the source of truth for which trees exist in zone A and their variety:
+ * The CSVs are the source of truth for which trees exist in their zones and their variety:
  * - In the CSV and the DB → variety set from the CSV (a blank one becomes "Unspecified",
  *   shown as ไม่ระบุ, never a guess); planted_date set when the CSV has one; a retired tree
  *   is reactivated. qr_code, lat/long and location_set_at are never touched.
- * - In the CSV, not in the DB (e.g. the AN section) → inserted with placeholder coordinates
- *   and location_set_at NULL (GPS check off until someone captures it on site). Needs a
- *   planted_date (NOT NULL): rows without one are listed and skipped — re-run once filled in.
- * - Zone A trees not in the CSV (the old placeholder grid) → deleted: they never existed on
+ * - In the CSV, not in the DB (e.g. a new zone) → inserted with placeholder coordinates
+ *   and location_set_at NULL (GPS check off until someone captures it on site); planted_date
+ *   left NULL when the survey has no age (028) — never guessed.
+ * - Trees of those zones not in the CSV (the old placeholder grid) → deleted: they never existed on
  *   the farm. A tree that anything still points to (task_logs, sets, alerts, assignments) is
  *   listed instead, and --apply refuses until it's cleared (e.g. seed:demo -- --reset), so
  *   no real history is ever lost or orphaned.
- * Only zone A is read or written; the e2e zone Z and any other zone are left alone.
+ * Only zones that have a CSV are read or written; the e2e zone Z and any other zone are left alone.
  * Re-running after --apply is a no-op unless the CSV changed.
  */
 import { Client } from "pg";
@@ -24,59 +25,56 @@ import { config } from "dotenv";
 import { resolve } from "path";
 import { qrCodeForTreeId } from "../lib/treeId";
 import { UNSPECIFIED_VARIETY } from "../lib/i18n/varieties";
-import { readTreeCsv, type TreeCsvRow } from "./treeCsv";
+import { readAllTreeCsvs, type TreeCsvRow } from "./treeCsv";
 
 config({ path: resolve(process.cwd(), process.env.ENV_FILE ?? ".env.local"), quiet: true });
 
-const ZONE = "A";
 const APPLY = process.argv.includes("--apply");
 
 // Placeholder coordinates for inserted trees, on the same grid as supabase/seed/02_trees.ts.
 // Not where the tree stands: location_set_at stays NULL, so the GPS check is skipped.
 const BASE_LAT = 18.7;
 const BASE_LONG = 98.9;
-const SIDE_OFFSET: Record<string, number> = { L: 0, R: 0.002, N: 0.004 };
+const SIDE_OFFSET: Record<string, number> = { L: 0, R: 0.002, N: 0.004, "": 0.006 };
+const ZONE_OFFSET = (zone: string) => (zone.charCodeAt(0) - 65) * 0.01;
 const placeholderLatLong = (t: TreeCsvRow) => ({
-  lat: BASE_LAT + (SIDE_OFFSET[t.parsed.side] ?? 0) + t.parsed.rowNum * 0.00005,
+  lat: BASE_LAT + ZONE_OFFSET(t.parsed.zone) + (SIDE_OFFSET[t.parsed.side] ?? 0) + t.parsed.rowNum * 0.00005,
   long: BASE_LONG + t.parsed.position * 0.00005,
 });
 
-type DbTree = { tree_id: string; variety: string; planted_date: string; status: string };
+type DbTree = { tree_id: string; variety: string; planted_date: string | null; status: string };
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 async function main() {
   if (!process.env.DATABASE_URL) throw new Error("DATABASE_URL is not set (ENV_FILE selects the env file)");
-  const csv = readTreeCsv();
+  const csv = readAllTreeCsvs();
+  const zones = [...new Set(csv.map((t) => t.parsed.zone))].sort();
   const badDates = csv.filter((t) => t.planted_date && !ISO_DATE.test(t.planted_date));
   if (badDates.length) {
     throw new Error(`planted_date must be YYYY-MM-DD: ${badDates.map((t) => `${t.tree_id}="${t.planted_date}"`).join(", ")}`);
   }
-  const notZoneA = csv.filter((t) => t.parsed.zone !== ZONE);
-  if (notZoneA.length) throw new Error(`CSV has trees outside zone ${ZONE}: ${notZoneA.map((t) => t.tree_id).join(", ")}`);
 
   const client = new Client({ connectionString: process.env.DATABASE_URL, ssl: { rejectUnauthorized: false } });
   await client.connect();
   try {
     const { rows } = await client.query<DbTree>(
       `SELECT tree_id, variety, to_char(planted_date, 'YYYY-MM-DD') AS planted_date, status::text AS status
-       FROM public.trees WHERE zone = $1`,
-      [ZONE],
+       FROM public.trees WHERE zone = ANY($1)`,
+      [zones],
     );
     const db = new Map(rows.map((r) => [r.tree_id, r]));
     const inCsv = new Set(csv.map((t) => t.tree_id));
 
     const updates: { t: TreeCsvRow; variety: string; plantedDate: string | null; reactivate: boolean; what: string[] }[] = [];
     const inserts: TreeCsvRow[] = [];
-    const skipped: string[] = [];
     const notReactivated: string[] = [];
 
     for (const t of csv) {
       const variety = t.variety || UNSPECIFIED_VARIETY;
       const existing = db.get(t.tree_id);
       if (!existing) {
-        if (t.planted_date) inserts.push(t);
-        else skipped.push(t.tree_id);
+        inserts.push(t);
         continue;
       }
       const what: string[] = [];
@@ -100,7 +98,7 @@ async function main() {
     const remove = missing.filter((id) => !referenced.includes(id));
 
     const target = process.env.ENV_FILE ?? ".env.local";
-    console.log(`${APPLY ? "Applying" : "Dry run"} against ${target}: ${csv.length} trees in the CSV, ${rows.length} zone ${ZONE} trees in the DB\n`);
+    console.log(`${APPLY ? "Applying" : "Dry run"} against ${target}: ${csv.length} trees in the CSVs (zones ${zones.join(", ")}), ${rows.length} of those zones' trees in the DB\n`);
     const varietyChanges = updates.filter((u) => u.what.some((w) => w.startsWith("variety"))).length;
     const unspecified = updates.filter((u) => u.variety === UNSPECIFIED_VARIETY).length;
     console.log(`  update   ${updates.length} trees (${varietyChanges} variety, of which ${unspecified} → ${UNSPECIFIED_VARIETY}; ` +
@@ -112,9 +110,6 @@ async function main() {
     if (referenced.length) {
       console.log(`\n  ⛔ ${referenced.length} trees not in the survey still have logs/sets/alerts/assignments: ${preview(referenced)}` +
         `\n     Clear that data first (e.g. seed:demo -- --reset); --apply refuses until then.`);
-    }
-    if (skipped.length) {
-      console.log(`\n  ⚠ ${skipped.length} new trees NOT inserted — no planted_date in the CSV yet: ${preview(skipped)}`);
     }
     if (notReactivated.length) {
       console.log(`  ⚠ ${notReactivated.length} trees are marked dead in the DB but listed in the survey (left dead): ${preview(notReactivated)}`);
@@ -144,11 +139,11 @@ async function main() {
           `INSERT INTO public.trees (tree_id, qr_code, lat, long, zone, side, row_num, position, variety, planted_date, status)
            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 'active')`,
           [t.tree_id, qrCodeForTreeId(t.tree_id), lat, long, t.parsed.zone, t.parsed.side, t.parsed.rowNum,
-            t.parsed.position, t.variety || UNSPECIFIED_VARIETY, t.planted_date],
+            t.parsed.position, t.variety || UNSPECIFIED_VARIETY, t.planted_date || null],
         );
       }
       if (remove.length) {
-        await client.query(`DELETE FROM public.trees WHERE zone = $2 AND tree_id = ANY($1)`, [remove, ZONE]);
+        await client.query(`DELETE FROM public.trees WHERE zone = ANY($2) AND tree_id = ANY($1)`, [remove, zones]);
       }
       await client.query("COMMIT");
     } catch (err) {

@@ -23,8 +23,8 @@ npm run test:sql        # RPC/view tests in rolled-back transactions + a two-con
 
 npm run db:migrate      # runs supabase/migrations/*.sql in order via scripts/migrate.ts, then seeds task_definitions
 npm run db:seed:trees   # empty DB only: inserts zone A's 578 trees (AL, AR, AN) from data/trees_zone_a.csv
-npm run trees:sync      # dry run: diff zone A in the DB vs data/trees_zone_a.csv; `-- --apply` writes it (ENV_FILE for prod)
-npm run qr:labels       # printable QR label PDFs per section → qr-labels/ (gitignored); `-- --sample AL1-1` for one
+npm run trees:sync      # dry run: diff every zone that has a data/trees_*.csv vs the DB; `-- --apply` writes it (ENV_FILE for prod)
+npm run qr:labels       # printable QR label PDFs per section → qr-labels/ (gitignored); `-- --sections D,EL` for some, `-- --sample AL1-1` for one
 npx tsx scripts/normalize-tree-sheet.ts "<sheet export>.csv"   # field team's wide sheet → data/trees_zone_a.csv
 tsx scripts/seed-users.ts   # creates/repairs the 5 dummy accounts (owner, manager, 3 workers)
 npm run setup:storage   # creates the `task-photos` Supabase Storage bucket
@@ -417,9 +417,14 @@ Three languages (`th` default, `my` Burmese, `en`). `lib/i18n/t.ts` resolves an 
   (`Monthong`, …) whatever the UI language is. Translations are display-only, through
   `varietyName()`. Never store a translated variety. A tree whose variety nobody has recorded
   stores `UNSPECIFIED_VARIETY` ("Unspecified", shown as ไม่ระบุ) — never a guessed cultivar.
-- **The tree list** comes from the field team's survey: `data/trees_zone_a.csv` (made by
-  `scripts/normalize-tree-sheet.ts`) is read by the QR labels, `trees:sync` and the dev tree
-  seed. Zone A has three sections: `AL`, `AR` and the newer `AN` (side `N`, migration `020`).
+- **The tree list** comes from the field team's surveys: `data/trees_zone_a.csv` (made by
+  `scripts/normalize-tree-sheet.ts`) and `data/trees_zone_de.csv` (zones D and E, from the
+  farm's "ZONE D+E" sheet, Dec 2026 — no ages or varieties yet) are read by the QR labels and
+  `trees:sync` (every `data/trees_*.csv`); the dev tree seed reads zone A. Zone A has three
+  sections: `AL`, `AR` and the newer `AN` (side `N`, migration `020`); zone E has `EL`/`ER`.
+  **Zone D has no sides**: its trees are coded `D1-1` and stored with side `''` (empty string,
+  not NULL, so zone/side joins and keys keep working; `028`). `trees.planted_date` is
+  nullable (`028`) — a tree nobody has dated stays blank.
   The sheet records only ages, so `planted_date` is 1 January of the planting year
   (`plantedDateFor` in `scripts/treeCsv.ts`; only the year matters to the farm). A twin tree
   (ต้นคู่ — a second tree planted beside a failing one) shares one QR code and is **one** tree.
