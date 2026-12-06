@@ -65,6 +65,9 @@ async function run() {
   if (error || !data.user) { console.error("❌  Could not create the owner:", error?.message); process.exit(1); }
   const { error: uErr } = await admin.from("users").insert({ id: data.user.id, role: "owner", display_name: ownerName });
   if (uErr) { await admin.auth.admin.deleteUser(data.user.id); console.error("❌  Could not create the owner profile:", uErr.message); process.exit(1); }
+  // Staff can do field work too, and every log needs a workers row.
+  const { error: wErr } = await admin.from("workers").insert({ worker_id: data.user.id, language: "th", assigned_zones: [], trust_tier: "trusted" });
+  if (wErr) { console.error("❌  Could not create the owner's worker row:", wErr.message); process.exit(1); }
   console.log(`✓  owner ${ownerEmail} created`);
 
   console.log("\n✅  Production database is ready. Sign in at your site with the owner email + password.");

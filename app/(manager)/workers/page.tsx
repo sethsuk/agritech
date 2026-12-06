@@ -30,7 +30,8 @@ function Workers() {
   const workers = useWorkers();
   const showInactive = params.get("inactive") === "1";
 
-  const all = workers.data ?? [];
+  // Supervisors have a workers row too (so they can log work) but are managed on their own page.
+  const all = (workers.data ?? []).filter((w) => w.users?.role === "worker");
   const visible = all.filter((w) => w.active !== showInactive);
   const inactiveCount = all.filter((w) => !w.active).length;
 

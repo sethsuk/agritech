@@ -140,7 +140,7 @@ VALUES
  '[
    {"field_id":"problem_type","type":"problem_picker","label_icon":"🩺",
     "label":{"th":"ปัญหาที่พบ","my":"တွေ့ရှိသော ပြဿနာ","en":"Problem found"},
-    "hint":{"th":"ไม่แน่ใจ เลือก “ไม่แน่ใจ” แล้วหัวหน้าคนงานจะตรวจ","my":"မသေချာလျှင် “မသေချာ” ကို ရွေးပါ၊ အလုပ်သမားခေါင်းဆောင် စစ်ဆေးမည်","en":"Not sure? Choose “Not sure” and the crew lead will check"},
+    "hint":{"th":"ไม่แน่ใจ เลือก “ไม่แน่ใจ” แล้วหัวหน้าคนงานจะตรวจ","my":"မသေချာလျှင် “မသေချာ” ကို ရွေးပါ၊ ကြီးကြပ်သူ စစ်ဆေးမည်","en":"Not sure? Choose “Not sure” and the supervisor will check"},
     "required":true},
    {"field_id":"location","type":"multi_choice","label_icon":"📍",
     "label":{"th":"พบที่ส่วนไหน (เลือกได้หลายข้อ)","my":"ဘယ်နေရာမှာ တွေ့သလဲ (အများရွေးနိုင်)","en":"Where on the tree (pick all that apply)"},
@@ -237,7 +237,7 @@ VALUES
     "label":{"th":"รูปจุดที่เป็นตอนนี้","my":"ယခု ထိခိုက်နေရာ ဓာတ်ပုံ","en":"Photo of the spot now"},"required":true},
    {"field_id":"ready_to_close","type":"toggle","label_icon":"🏁",
     "label":{"th":"ดูหายแล้ว เสนอปิดปัญหา","my":"ပြန်ကောင်းပြီ — ပိတ်ရန် အဆိုပြု","en":"Looks recovered — propose closing"},
-    "hint":{"th":"หัวหน้าคนงานจะตรวจและปิดปัญหา","my":"အလုပ်သမားခေါင်းဆောင်က စစ်ဆေးပြီး ပိတ်မည်","en":"The crew lead checks and closes the problem"},
+    "hint":{"th":"หัวหน้าคนงานจะตรวจและปิดปัญหา","my":"ကြီးကြပ်သူက စစ်ဆေးပြီး ပိတ်မည်","en":"The supervisor checks and closes the problem"},
     "required":false},
    {"field_id":"note","type":"text","label_icon":"📝",
     "label":{"th":"หมายเหตุ","my":"မှတ်ချက်","en":"Note"},"required":false}

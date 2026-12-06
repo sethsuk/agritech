@@ -253,7 +253,7 @@ function Todos({ d, live, onChanged }: { d: ProblemDetail; live: boolean; onChan
                     className="h-9 max-w-[9rem] flex-shrink-0 rounded-lg border border-line bg-surface px-1 text-xs text-ink"
                   >
                     <option value="">{tr("assignAnyone")}</option>
-                    {(workers.data ?? []).filter((w) => w.active).map((w) => (
+                    {(workers.data ?? []).filter((w) => w.active && w.users?.role !== "owner").map((w) => (
                       <option key={w.worker_id} value={w.worker_id}>{w.users?.display_name ?? "—"}</option>
                     ))}
                   </select>

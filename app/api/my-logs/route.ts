@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { requireWorker } from "@/lib/auth/gate";
+import { requireFieldWork } from "@/lib/auth/gate";
 import type { DbTaskLog } from "@/types/database";
 
 // GET /api/my-logs — the calling worker's own submitted records (audit log), one
@@ -10,7 +10,7 @@ import type { DbTaskLog } from "@/types/database";
 const LIST_LIMIT = 100;
 
 export async function GET() {
-  const gate = await requireWorker();
+  const gate = await requireFieldWork();
   if (!gate.ok) return gate.response;
   const { admin, userId } = gate;
 

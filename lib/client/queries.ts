@@ -74,6 +74,7 @@ export type TodayTodo = CaseTodo & {
 /** GET /api/worker/today — lists come pre-sorted: assigned to me, my zones, the rest. */
 export interface Today {
   today: string;
+  staff: boolean;
   watering: (ZoneTodo & { assignedToMe: boolean; ownZone: boolean })[];
   todos: TodayTodo[];
 }
@@ -197,11 +198,12 @@ export function useTreeDetail(treeId: string) {
 
 export interface WorkerRow {
   worker_id: string;
+  /** workers/supervisors both have a workers row; the Workers page lists only role "worker". */
   language: WorkerLanguage;
   active: boolean;
   trust_tier: WorkerTrustTier;
   created_at: string;
-  users: { display_name: string } | null;
+  users: { display_name: string; role: "worker" | "manager" | "owner" } | null;
   reliability: WorkerReliability;
 }
 

@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { requireWorker } from "@/lib/auth/gate";
+import { requireFieldWork } from "@/lib/auth/gate";
 import { todayBkk } from "@/lib/time";
 import type { Side } from "@/lib/treeId";
 
@@ -20,7 +20,7 @@ const BodySchema = z.object({
  * `routine_already_done` with who did it, instead of a duplicate.
  */
 export async function POST(request: Request) {
-  const gate = await requireWorker();
+  const gate = await requireFieldWork();
   if (!gate.ok) return gate.response;
   const { admin, userId } = gate;
 

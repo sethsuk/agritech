@@ -17,7 +17,7 @@ export async function GET() {
 
   const [{ data: workers, error }, reliability] = await Promise.all([
     admin.from("workers")
-      .select("worker_id, language, active, trust_tier, created_at, users(display_name)")
+      .select("worker_id, language, active, trust_tier, created_at, users(display_name, role)")
       .order("created_at", { ascending: true }),
     reliabilityByWorker(admin),
   ]);

@@ -39,6 +39,13 @@ export default function TodayPage() {
           <span aria-hidden>📷</span>{tr("scanTreeButton")}
         </Link>
 
+        {data?.staff && (
+          // A supervisor/owner doing field work: the way back to their own screens.
+          <Link href="/dashboard" className="flex h-15 items-center justify-center gap-2 rounded-lg border-2 border-primary bg-surface text-base font-semibold text-primary-ink active:bg-primary-tint">
+            <span aria-hidden>📊</span>{tr("supervisorDashboardLink")}
+          </Link>
+        )}
+
         {today.isPending && (
           <div aria-busy className="space-y-3">{[1, 2, 3].map((i) => <div key={i} className="h-16 animate-pulse rounded-lg bg-surface-alt" />)}</div>
         )}
