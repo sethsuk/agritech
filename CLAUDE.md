@@ -102,7 +102,7 @@ The farm is a closed system, so the owner accepts both.
   `effective_task_logs`, `set_state` (`013`), `worker_stats`, `tree_summary` (`016`). Functions
   (`014`): `submit_task_log`, `correct_task_log`, `void_task_log`, `manager_set_failed`,
   `sync_set`, `set_available_at`, `dashboard_snapshot`; (`016`) `rollup_apply`, `rollup_rebuild`,
-  `fruit_by_grade`; (`024`) problems — see "Problems" below. Migrations from `015` on are additive and re-runnable (`IF NOT EXISTS`, self
+  `fruit_by_grade`; (`024`, `025`) problems — see "Problems" below. Migrations from `015` on are additive and re-runnable (`IF NOT EXISTS`, self
   backfilling) — prefer that over editing old table migrations, so deployed DBs never need a wipe.
   `018_security_hardening.sql` must run after every migration that creates functions (later
   ones like `019` only add columns) on every `db:migrate`: it pins `search_path` on every
@@ -348,6 +348,14 @@ lifecycle in `problem_cases`, everything else derived. At most one live case per
   It replaced the per-tree `watering_v1` task (retired like `pest_inspection_v1`: inactive, old
   logs still render). e2e specs use the soil check as their quick task (`helpers.QUICK_TASK`).
 - `todo_assignments` lets a manager assign a to-do (`todo_key`) to a worker; it tops their list.
+- **Manager screens** (`025_problem_reports.sql`): `/problems` (list from `problem_case_list`:
+  case state + overdue count / next due) and `/problems/[caseId]` (timeline with photos,
+  before/after photo comparison, plan to-dos with assignment, and the `manager_case_action`
+  actions; the closing photo must be the manager's own upload). Reached from the dashboard's
+  problem tiles (`dashboard_snapshot` `problems` / `overdueProblems`), the tree page, problem
+  alerts (they link to the case) and the desktop top nav — the phone bottom bar stays at five
+  tabs. `worker_problem_timeliness` (plan steps on time / late over 90 days, assigned overdue)
+  is on the worker page.
 
 ### Time — always Bangkok
 

@@ -97,16 +97,16 @@ lead = a manager account, grouped problem list, fixed check days.
   - Blocked by: —
   - Result: #23 — `024_problems.sql`, `supabase/seed/03_problems.sql`, `/today`, tree-page
     problems, zone watering; per-tree watering and pest inspection retired.
-- [ ] **T-081** Problems PR B: manager case list + case page `area:manager-ui` `size:L`
+- [x] **T-081** Problems PR B: manager case list + case page `area:manager-ui` `size:L`
   - Files: `app/(manager)/problems/…`, `app/api/manager/problems/…`, `app/api/manager/todo-assignments/…`
   - Blocked by: T-080
   - Done when: list filterable by zone, group, severity, ready-to-close, overdue; case page with
     timeline (photos), severity / diagnosis / extend / close (photo) / reopen through
     `manager_case_action`, assign to-dos; tree page problems card; alerts open the case;
     dashboard tiles (open problems, ready to close, overdue to-dos).
-- [ ] **T-082** Before/after photo comparison on a case `area:manager-ui` `size:M`
+- [x] **T-082** Before/after photo comparison on a case `area:manager-ui` `size:M`
   - Blocked by: T-081
-- [ ] **T-083** "Treated on time" per worker (due vs on time / late / overdue), in SQL `area:sql` `size:M`
+- [x] **T-083** "Treated on time" per worker (due vs on time / late / overdue), in SQL `area:sql` `size:M`
   - Blocked by: T-081
 - [ ] **T-084** Open cases for the survey's 39 problem trees `area:ops` `size:S`
   - Blocked by: T-080 on prod

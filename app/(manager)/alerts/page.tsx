@@ -189,7 +189,11 @@ function AlertCard({ alert, onAct }: { alert: AlertRow; onAct: (s: AlertRow["sta
           )}
           <p className="mt-1 text-xs text-muted">{formatDateTime(alert.created_at, lang)}</p>
           {alert.resolution_notes && <p className="mt-1 text-xs italic text-body">“{alert.resolution_notes}”</p>}
-          {alert.triggered_by_log_id && (
+          {alert.task_logs?.case_id ? (
+            <Link href={`/problems/${alert.task_logs.case_id}`} className="mt-2 inline-flex min-h-11 items-center text-sm font-semibold text-primary-ink hover:underline sm:min-h-0">
+              🩺 {tr("viewProblemLink")} →
+            </Link>
+          ) : alert.triggered_by_log_id && (
             <Link href={`/logs/${alert.triggered_by_log_id}`} className="mt-2 inline-flex min-h-11 items-center text-sm font-semibold text-primary-ink hover:underline sm:min-h-0">
               {tr("viewLogLink")} →
             </Link>

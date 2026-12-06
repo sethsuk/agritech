@@ -65,7 +65,7 @@ export default function ManagerWorkerDetailPage() {
     );
   }
 
-  const { worker, recentLogs, reliability } = detail.data;
+  const { worker, recentLogs, reliability, timeliness } = detail.data;
   const name = worker.users?.display_name ?? "—";
   const tier = TRUST_TIER[worker.trust_tier];
   const pinValid = /^\d{4,6}$/.test(pin);
@@ -122,6 +122,23 @@ export default function ManagerWorkerDetailPage() {
           {reliability.lastLogAt && (
             <p className="mt-2 text-xs text-muted">{tr("lastLogLabel")}: {formatDateTime(reliability.lastLogAt, lang)}</p>
           )}
+        </div>
+
+        {/* Problem plan steps done on time (025) — the owner's "did they treat when they should?" */}
+        <div className="mt-3 border-t border-line pt-3" data-testid="worker-timeliness">
+          <p className="mb-2 inline-flex items-center gap-1 text-xs font-semibold text-muted">🩺 {tr("timelinessTitle")} <InfoTip text={tr("help_timeliness")} /></p>
+          <dl className="grid grid-cols-3 gap-2 text-center">
+            {[
+              { label: tr("timelinessOnTime"), value: timeliness.on_time, color: "text-primary-ink" },
+              { label: tr("timelinessLate"), value: timeliness.late, color: "text-caution-ink" },
+              { label: tr("timelinessAssignedOverdue"), value: timeliness.assigned_overdue, color: "text-warning-ink" },
+            ].map(({ label, value, color }) => (
+              <div key={label} className="rounded-lg bg-surface-alt p-2">
+                <dt className="text-xs text-muted">{label}</dt>
+                <dd className={`text-xl font-bold ${color}`}>{value}</dd>
+              </div>
+            ))}
+          </dl>
         </div>
       </div>
 

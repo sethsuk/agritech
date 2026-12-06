@@ -5,10 +5,11 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { replaceQuery } from "@/lib/client/replaceQuery";
 import { useT } from "@/lib/i18n/LanguageContext";
+import { t } from "@/lib/i18n/t";
 import { alertSubtypeLabel, colorName, COLOR_ICON, flagLabel, taskLabel } from "@/lib/i18n/labels";
 import { useOverview, useTaskDefs, type Overview } from "@/lib/client/queries";
 import { parseZoneKey, zoneKey } from "@/lib/treeId";
-import { daysSince, formatDate, formatDateTime, RANGE_KEYS, type RangeKey } from "@/lib/time";
+import { daysBetween, daysSince, formatDate, formatDateTime, RANGE_KEYS, todayBkk, type RangeKey } from "@/lib/time";
 import { ALERT_CATEGORY_ICON, ALERT_TIER, validationBadgeClass } from "@/lib/ui/badges";
 import { InfoTip } from "@/components/InfoTip";
 import { ErrorState, RefreshBar } from "@/components/QueryState";
@@ -120,6 +121,25 @@ function Dashboard() {
             ))}
       </div>
 
+      {/* Problems (crew lead's work): not period-filtered — these are live states. */}
+      {view && (
+        <div className="mb-6 grid grid-cols-3 gap-3" data-testid="problem-tiles">
+          {[
+            { label: tr("statOpenProblems"), help: tr("help_openProblems"), value: view.problemsOpen, color: "text-caution-ink", href: `/problems${zone ? `?zone=${zone}` : ""}` },
+            { label: tr("statReadyToClose"), help: tr("help_readyToClose"), value: view.problemsReady, color: "text-primary-ink", href: `/problems?show=ready${zone ? `&zone=${zone}` : ""}` },
+            { label: tr("statOverdueProblems"), help: tr("help_overdueProblems"), value: view.problemsOverdue, color: "text-warning-ink", href: `/problems?show=overdue${zone ? `&zone=${zone}` : ""}` },
+          ].map(({ label, help, value, color, href }) => (
+            <div key={label} className="relative rounded-lg border border-line bg-surface">
+              <Link href={href} className="block h-full rounded-lg p-4 pr-10 active:bg-surface-alt">
+                <p className="text-xs leading-snug text-muted">🩺 {label}</p>
+                <p className={`mt-1 text-3xl font-bold ${color}`}>{value}</p>
+              </Link>
+              <span className="absolute right-2 top-2"><InfoTip text={help} label={label} /></span>
+            </div>
+          ))}
+        </div>
+      )}
+
       {view && view.fruitTotal > 0 && (
         <div className="mb-8 flex flex-wrap gap-2" aria-label={tr("gradeSummaryTitle")}>
           {view.fruitByGrade.map(([grade, count]) => (
@@ -143,6 +163,27 @@ function Dashboard() {
                 </Row>
               );
             })}
+          </Section>
+
+          <Section
+            title={tr("overdueProblemsTitle")}
+            empty={tr("noOverdueProblems")}
+            count={view.overdueProblems.length}
+            action={<Link href="/problems?show=overdue" className="inline-flex min-h-11 items-center text-sm text-primary-ink hover:underline sm:min-h-0">{tr("viewAll")} →</Link>}
+          >
+            {view.overdueProblems.slice(0, 10).map((p) => (
+              <Row
+                key={p.case_id}
+                href={`/problems/${p.case_id}`}
+                icon={p.icon}
+                title={`${p.tree_id} · ${t({ th: p.name_th, my: p.name_my, en: p.name_en }, lang)}`}
+                subtitle={`${zoneKey(p.zone, p.side)}${p.severity ? ` · ${tr("severityLevel", { n: p.severity })}` : ""}`}
+              >
+                <span className="rounded-full bg-warning-tint px-2 py-0.5 text-xs font-semibold text-warning-ink">
+                  {tr("todoOverdue", { n: daysBetween(p.oldest_overdue, todayBkk()) })}
+                </span>
+              </Row>
+            ))}
           </Section>
 
           <Section id="overdue-sets" title={tr("overdueSetsTitle")} empty={tr("noOverdueSets")} count={view.overdueSets.length}>
@@ -223,6 +264,7 @@ function select(o: Overview, zone: string | null, range: RangeKey) {
     .sort((a, b) => GRADE_ORDER.indexOf(a[0]) - GRADE_ORDER.indexOf(b[0]));
 
   const alerts = o.alerts.filter((a) => !z || inZone(a));
+  const problems = (o.problems ?? []).filter(inZone);
   // Compare as instants, not strings: Postgres and JS serialise timestamps differently.
   const since = range === "all" ? null : Date.parse(o.bounds[range]);
 
@@ -236,6 +278,10 @@ function select(o: Overview, zone: string | null, range: RangeKey) {
     staleCount: o.staleCounts.filter(inZone).reduce((n, r) => n + Number(r.count), 0),
     staleTrees: o.staleTrees.filter(inZone).slice(0, 20),
     overdueSets: o.overdueSets.filter(inZone),
+    problemsOpen: problems.reduce((n, p) => n + p.open + p.ready, 0),
+    problemsReady: problems.reduce((n, p) => n + p.ready, 0),
+    problemsOverdue: problems.reduce((n, p) => n + p.overdue, 0),
+    overdueProblems: (o.overdueProblems ?? []).filter(inZone),
     recentLogs: o.recentLogs
       .filter(inZone)
       .filter((l) => since === null || Date.parse(l.submitted_at) >= since)

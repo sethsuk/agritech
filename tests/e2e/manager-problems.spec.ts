@@ -1,0 +1,88 @@
+import { test, expect, type Page } from "@playwright/test";
+import { admin, freshTree, loginAs, th, workerId } from "./helpers";
+
+/**
+ * The crew lead's side of problems (manager account, desktop): find a case from the
+ * dashboard, change its severity, close it with a photo; assign a to-do and see it top the
+ * worker's /today list.
+ */
+
+const JPEG = Buffer.from(
+  "/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP//////////////////////////////////////////////////////////////////////////////////////wgALCAABAAEBAREA/8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAAgBAQABPxA=",
+  "base64",
+);
+
+async function submit(treeId: string, worker: string, type: string, form: object, caseId?: string) {
+  const at = new Date().toISOString();
+  const { data, error } = await admin.rpc("submit_task_log", {
+    p: {
+      tree_id: treeId, task_def_id: `${type}_v1`, task_type: type, worker_id: worker, case_id: caseId ?? null,
+      submitted_at: at, form_opened_at: at, qr_scanned_at: at, qr_value: `QR_${treeId}_v1`,
+      validation_status: "passed", validation_flags: [], form_data: form,
+    },
+  });
+  if (error || data?.error) throw new Error(error?.message ?? data.error);
+  return data as { log_id: string; case_id: string };
+}
+
+async function fakeUploads(page: Page, owner: string) {
+  await page.route("**/api/upload-photo", (route) => route.fulfill({
+    json: { url: `${process.env.NEXT_PUBLIC_SUPABASE_URL}/storage/v1/object/public/task-photos/${owner}/${Date.now()}.jpg` },
+  }));
+}
+
+test("crew lead closes a problem a worker proposed closing", async ({ page }) => {
+  const treeId = await freshTree();
+  const w = await workerId("worker1");
+  const { case_id } = await submit(treeId, w, "problem_report", { problem_type: "thrips", location: ["leaf"], severity: "2", photo_spot: "https://x/a.jpg" });
+  await submit(treeId, w, "problem_check", { outcome: "better", severity: "1", photo_check: "https://x/b.jpg", ready_to_close: true }, case_id);
+
+  await loginAs(page, "manager");
+  await fakeUploads(page, await workerId("manager"));
+  await page.getByTestId("problem-tiles").getByRole("link", { name: new RegExp(th("statReadyToClose")) }).click();
+  await expect(page).toHaveURL(/\/problems\?show=ready/);
+  await page.getByTestId("problem-row").filter({ hasText: treeId }).click();
+  await expect(page.getByText(th("caseReadyBanner"))).toBeVisible();
+  await expect(page.getByText(th("photoCompareTitle"), { exact: false })).toBeVisible();
+
+  // Severity 3 — recorded in the case's history.
+  await page.getByRole("button", { name: "3", exact: true }).click();
+  await expect(page.getByText(th("caseActionDone_set_severity"))).toBeVisible();
+  await expect.poll(async () => (await admin.from("problem_case_state").select("severity").eq("case_id", case_id).single()).data?.severity).toBe(3);
+
+  // Close needs a photo; with one, the case closes and its alerts are resolved.
+  const close = page.getByRole("button", { name: th("closeCaseButton") });
+  await expect(close).toBeDisabled();
+  await page.locator('input[type="file"]').setInputFiles({ name: "c.jpg", mimeType: "image/jpeg", buffer: JPEG });
+  await close.click();
+  await expect(page.getByText(th("caseActionDone_close"))).toBeVisible();
+  await expect.poll(async () => (await admin.from("problem_cases").select("status").eq("case_id", case_id).single()).data?.status).toBe("closed");
+  const { count } = await admin.from("alerts").select("alert_id", { count: "exact", head: true })
+    .eq("tree_id", treeId).in("status", ["open", "reviewed"]);
+  expect(count).toBe(0);
+  await expect(page.getByRole("button", { name: new RegExp(th("reopenCaseButton")) })).toBeVisible();
+});
+
+test("an assigned to-do tops the worker's list", async ({ page, browser }) => {
+  const treeId = await freshTree();
+  const w = await workerId("worker1");
+  const { case_id } = await submit(treeId, w, "problem_report", { problem_type: "root_rot", location: ["root"], severity: "1", photo_spot: "https://x/a.jpg" });
+
+  await loginAs(page, "manager");
+  await page.goto(`/problems/${case_id}`);
+  // The day-0 treatment (due today) → assign it to worker1.
+  const assign = page.getByRole("combobox", { name: th("assignToLabel") }).first();
+  await assign.selectOption(w);
+  await expect(page.getByText(th("todoAssignedToast"))).toBeVisible();
+  await expect.poll(async () => (await admin.from("todo_assignments").select("worker_id")
+    .eq("todo_key", `case:${case_id}:root_rot_w1`).maybeSingle()).data?.worker_id).toBe(w);
+
+  // The worker on their own phone (a fresh browser context).
+  const phone = await (await browser.newContext()).newPage();
+  await loginAs(phone, "worker1");
+  await expect(phone.getByRole("heading", { name: th("todayAssignedTitle") })).toBeVisible();
+  const first = phone.getByTestId("today-problem-todo").first();
+  await expect(first).toContainText(treeId);
+  await expect(first).toContainText(th("todoAssignedToYou"));
+  await phone.context().close();
+});

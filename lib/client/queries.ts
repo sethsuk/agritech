@@ -8,7 +8,8 @@ import { useQuery, keepPreviousData } from "@tanstack/react-query";
 import { api } from "./api";
 import type { Side } from "@/lib/treeId";
 import type {
-  AlertCategory, AlertStatus, AlertTier, CaseTodo, DbAlert, DbTaskDefinition, DbTree, ProblemCaseState, SetState, ZoneTodo,
+  AlertCategory, AlertStatus, AlertTier, CaseTodo, DbAlert, DbProblemCaseAction, DbProblemType, DbTaskDefinition, DbTree,
+  ProblemCaseListRow, ProblemCaseLog, ProblemCaseState, SetState, WorkerProblemTimeliness, ZoneTodo,
   TreeSummary, ValidationStatus, WorkerLanguage, WorkerTrustTier, EffectiveTaskLog,
 } from "@/types/database";
 import type { WorkerReliability } from "@/lib/derived/reliability";
@@ -30,6 +31,8 @@ export const qk = {
   myLog: (id: string) => ["myLog", id] as const,
   farmConfig: ["farmConfig"] as const,
   today: ["today"] as const,
+  problems: ["problems"] as const,
+  problem: (id: string) => ["problem", id] as const,
 };
 
 // --- Shared ---
@@ -111,6 +114,13 @@ export interface Overview {
     task_type: string; worker_name: string | null; submitted_at: string;
     validation_status: ValidationStatus; validation_flags: string[];
   }[];
+  /** Live problem cases per zone side (024/025). */
+  problems: { zone: string; side: string; open: number; ready: number; overdue: number }[];
+  /** Open cases with overdue to-dos, oldest first (≤ 100). */
+  overdueProblems: {
+    case_id: string; tree_id: string; zone: string; side: string; name_th: string; name_my: string;
+    name_en: string; icon: string; severity: number | null; oldest_overdue: string;
+  }[];
 }
 
 export function useOverview() {
@@ -129,6 +139,8 @@ export function useOverview() {
 export type AlertRow = DbAlert & {
   trees: { tree_id: string; zone: string; side: string } | null;
   workers: { worker_id: string; users: { display_name: string } | null } | null;
+  /** The triggering log's problem case, if any — problem alerts open the case page. */
+  task_logs: { case_id: string | null } | null;
 };
 
 export function useAlerts() {
@@ -170,6 +182,8 @@ export interface TreeDetail {
   sets: SetState[];
   recentLogs: Pick<EffectiveTaskLog, "log_id" | "task_def_id" | "task_type" | "worker_name" | "submitted_at" | "validation_status" | "validation_flags">[];
   openAlerts: Pick<DbAlert, "alert_id" | "tier" | "category" | "subtype" | "created_at">[];
+  cases: Pick<ProblemCaseListRow, "case_id" | "problem_type_id" | "name_th" | "name_my" | "name_en" | "icon" | "status"
+    | "severity" | "opened_at" | "closed_at" | "overdue_count" | "next_due">[];
 }
 
 export function useTreeDetail(treeId: string) {
@@ -206,12 +220,42 @@ export interface WorkerDetail {
   };
   recentLogs: Pick<EffectiveTaskLog, "log_id" | "task_def_id" | "task_type" | "tree_id" | "submitted_at" | "validation_status" | "validation_flags">[];
   reliability: WorkerReliability;
+  timeliness: Omit<WorkerProblemTimeliness, "worker_id">;
 }
 
 export function useWorkerDetail(workerId: string) {
   return useQuery({
     queryKey: qk.worker(workerId),
     queryFn: () => api<WorkerDetail>(`/api/manager/workers/${workerId}`),
+  });
+}
+
+// --- Problems (manager) ---
+
+export function useProblems() {
+  return useQuery({
+    queryKey: qk.problems,
+    queryFn: () => api<{ cases: ProblemCaseListRow[] }>("/api/manager/problems").then((r) => r.cases),
+    staleTime: 60_000,
+    refetchOnWindowFocus: true,
+  });
+}
+
+export interface ProblemDetail {
+  case: ProblemCaseState;
+  logs: Pick<ProblemCaseLog, "log_id" | "task_def_id" | "task_type" | "step_id" | "worker_id" | "worker_name"
+    | "submitted_at" | "form_data" | "validation_status" | "validation_flags" | "latest_correction_id">[];
+  actions: (Omit<DbProblemCaseAction, "case_id" | "actor"> & { users: { display_name: string } | null })[];
+  todos: CaseTodo[];
+  assignments: { todo_key: string; worker_id: string; workers: { users: { display_name: string } | null } | null }[];
+  problemTypes: Pick<DbProblemType, "problem_type_id" | "problem_group" | "name_th" | "name_my" | "name_en" | "icon">[];
+}
+
+export function useProblem(caseId: string) {
+  return useQuery({
+    queryKey: qk.problem(caseId),
+    queryFn: () => api<ProblemDetail>(`/api/manager/problems/${caseId}`),
+    staleTime: 30_000,
   });
 }
 
