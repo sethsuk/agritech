@@ -258,9 +258,11 @@ ON CONFLICT (task_def_id) DO UPDATE SET
   min_qr_to_submit_seconds = EXCLUDED.min_qr_to_submit_seconds,
   fields                   = EXCLUDED.fields;
 
--- Pest inspection is replaced by "Report a problem" (pests are a problem group there).
--- Deactivated, not deleted: its old logs and their alerts stay readable.
-UPDATE public.task_definitions SET active = FALSE WHERE task_def_id = 'pest_inspection_v1';
+-- Retired tasks — deactivated, not deleted, so their old logs and alerts stay readable:
+--   pest inspection → "Report a problem" (pests are a problem group there);
+--   per-tree watering → the daily zone watering routine on /today (the farm waters by zone,
+--   with root/base-rot trees listed to water less — 024 zone_routine_logs).
+UPDATE public.task_definitions SET active = FALSE WHERE task_def_id IN ('pest_inspection_v1', 'watering_v1');
 -- The problem forms are live (the upsert above doesn't touch `active`, so a row created
 -- inactive by an earlier experiment would otherwise stay hidden).
 UPDATE public.task_definitions SET active = TRUE

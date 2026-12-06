@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-import { field, freshTree, loginAs, openTask, setNumber, submitTask, th } from "./helpers";
+import { field, fillQuickTask, freshTree, loginAs, openTask, QUICK_TASK, submitTask, th } from "./helpers";
 
 /** Phase 3 usability fixes (Nielsen heuristics), on a phone. */
 test.describe("worker usability", () => {
@@ -23,8 +23,8 @@ test.describe("worker usability", () => {
   });
 
   test("after saving, the next step — scanning the next tree — is one tap", async ({ page }) => {
-    await openTask(page, treeId, "watering_v1");
-    await setNumber(page, "ระยะเวลา (นาที)", 20);
+    await openTask(page, treeId, QUICK_TASK);
+    await fillQuickTask(page);
     await submitTask(page);
     await expect(page.getByText(th("savedBannerTitle"))).toBeVisible();
     await page.getByRole("button", { name: th("scanNextTree") }).click();
@@ -32,8 +32,8 @@ test.describe("worker usability", () => {
   });
 
   test("a submitted form isn't reopened by Back", async ({ page }) => {
-    await openTask(page, treeId, "watering_v1");
-    await setNumber(page, "ระยะเวลา (นาที)", 25);
+    await openTask(page, treeId, QUICK_TASK);
+    await fillQuickTask(page);
     await submitTask(page);
     await expect(page).toHaveURL(new RegExp(`/tree/${treeId}\\?saved=1$`));
     await page.goBack();

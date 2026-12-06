@@ -345,6 +345,8 @@ lifecycle in `problem_cases`, everything else derived. At most one live case per
   `pest_inspection_v1` logs still render); screens offering tasks filter on `active`.
 - **Zone watering** (`zone_routine_logs`, `zone_todos`): one row per zone side per Bangkok day,
   logged from `/today`; root/base-rot trees are listed to water less. Not a task_log (no tree/QR).
+  It replaced the per-tree `watering_v1` task (retired like `pest_inspection_v1`: inactive, old
+  logs still render). e2e specs use the soil check as their quick task (`helpers.QUICK_TASK`).
 - `todo_assignments` lets a manager assign a to-do (`todo_key`) to a worker; it tops their list.
 
 ### Time — always Bangkok
