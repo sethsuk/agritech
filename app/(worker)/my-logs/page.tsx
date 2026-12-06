@@ -19,7 +19,7 @@ export default function MyLogsPage() {
 
   return (
     <div className="flex min-h-dvh flex-col">
-      <WorkerHeader variant="back" title={tr("myLogsTitle")} onBack={() => router.push("/scan")} />
+      <WorkerHeader variant="back" title={tr("myLogsTitle")} onBack={() => router.push("/today")} />
 
       <main className="mx-auto w-full max-w-md flex-1 px-4 py-6">
         {logs.isError && <ErrorState error={logs.error} onRetry={() => logs.refetch()} />}

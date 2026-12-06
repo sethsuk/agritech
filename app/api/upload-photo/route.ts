@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
-import { requireWorker } from "@/lib/auth/gate";
+import { requireRole } from "@/lib/auth/gate";
+import { PHOTO_BUCKET } from "@/lib/server/photos";
 
-const PHOTO_BUCKET = "task-photos";
 const MAX_BYTES = 10 * 1024 * 1024; // 10 MB
 const ALLOWED_TYPES = ["image/jpeg", "image/jpg", "image/png", "image/webp"];
 
@@ -9,12 +9,13 @@ const ALLOWED_TYPES = ["image/jpeg", "image/jpg", "image/png", "image/webp"];
  * POST /api/upload-photo
  *
  * Accepts multipart/form-data with a single "file" field. Returns { url, path }.
- * Photos are stored under `<worker id>/` — submit-log only accepts URLs from the
- * submitting worker's own folder. Errors are codes (photo_missing, photo_bad_type,
+ * Photos are stored under `<user id>/` — submit-log only accepts URLs from the
+ * submitting worker's own folder. Staff upload too: the crew lead's (a manager account)
+ * photo when closing a problem case. Errors are codes (photo_missing, photo_bad_type,
  * photo_too_large, server_error) mapped to translated text by the client.
  */
 export async function POST(request: Request) {
-  const gate = await requireWorker();
+  const gate = await requireRole("worker", "manager", "owner");
   if (!gate.ok) return gate.response;
   const { admin, userId } = gate;
 

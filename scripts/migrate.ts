@@ -47,19 +47,20 @@ async function run() {
     }
   }
 
-  // Run task-definitions seed
-  const seedFile = join(seedDir, "01_task_definitions.sql");
-  process.stdout.write(`\n  Seeding task definitions... `);
-  try {
-    const sql = readFileSync(seedFile, "utf-8");
-    await client.query(sql);
-    console.log("✓");
-  } catch (err) {
-    const msg = err instanceof Error ? err.message : String(err);
-    if (msg.includes("already exists") || msg.includes("duplicate")) {
-      console.log("(already seeded, skipped)");
-    } else {
+  // Reference-data seeds (task definitions, the problem catalog), in order. They are
+  // upserts, so re-running applies edits. Each file runs as one implicit transaction.
+  const seedFiles = readdirSync(seedDir).filter((f) => f.endsWith(".sql")).sort();
+  console.log("");
+  for (const file of seedFiles) {
+    process.stdout.write(`  Seeding ${file}... `);
+    try {
+      await client.query(readFileSync(join(seedDir, file), "utf-8"));
+      console.log("✓");
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
       console.error(`\n❌  Seed failed:\n${msg}`);
+      await client.end();
+      process.exit(1);
     }
   }
 

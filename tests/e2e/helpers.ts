@@ -15,8 +15,8 @@ config({ path: resolve(process.cwd(), ".env.local"), quiet: true });
 // a storageState file still sitting on disk for every other context that loads it
 // afterward. Logging in fresh avoids that class of cross-test flakiness entirely.
 export const CREDENTIALS = {
-  worker1: { username: "worker1", password: "1111", path: /\/scan/ },
-  worker2: { username: "worker2", password: "2222", path: /\/scan/ },
+  worker1: { username: "worker1", password: "1111", path: /\/today/ },
+  worker2: { username: "worker2", password: "2222", path: /\/today/ },
   manager: { username: "manager@farm.local", password: "manager1234", path: /\/dashboard/ },
   owner: { username: "owner@farm.local", password: "owner1234", path: /\/dashboard/ },
 } as const;

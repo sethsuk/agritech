@@ -96,16 +96,10 @@ export default function ScanPage() {
 
   return (
     <div className="flex min-h-dvh flex-col">
-      <WorkerHeader variant="home" />
+      {/* Home is /today (the worker's to-do list); the scanner is one step in from it. */}
+      <WorkerHeader variant="back" title={tr("scanTreeButton")} onBack={() => router.push("/today")} />
 
       <main className="mx-auto flex w-full max-w-md flex-1 flex-col px-4 py-6">
-        <Link
-          href="/my-logs"
-          className="mb-4 flex h-15 items-center justify-center gap-2 rounded-lg border border-line bg-surface text-base font-semibold text-body active:bg-surface-alt"
-        >
-          <span>📋</span>
-          <span>{tr("myLogsNavLabel")}</span>
-        </Link>
 
         <p className="mb-4 text-lg text-muted">{tr("scanPrompt")}</p>
         <div className="flex-1 space-y-4">

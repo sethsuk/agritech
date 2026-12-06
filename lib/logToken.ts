@@ -34,6 +34,13 @@ export interface LogTokenPayload {
    * log if the same id arrives again, so a retry after a lost response can't duplicate.
    */
   submissionId: string;
+  /**
+   * For a problem treatment / check: the case and plan step the form was opened for
+   * (validated by start-log), so they can't be swapped at submit. stepId null = an extra
+   * treatment / check that isn't one of the plan's steps.
+   */
+  caseId?: string | null;
+  stepId?: string | null;
   expiresAt: string;    // ISO timestamp
 }
 

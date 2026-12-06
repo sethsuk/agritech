@@ -24,8 +24,16 @@ export default async function globalTeardown() {
     await pg.query(`DELETE FROM public.alerts WHERE ${scope} OR resolution_resolved_by IN (SELECT id FROM auth.users WHERE email LIKE 'e2e\\_%')`);
     await pg.query(`UPDATE public.task_logs SET set_id = NULL WHERE ${scope}`);
     await pg.query(`DELETE FROM public.sets WHERE tree_id LIKE 'Z%' OR bloom_log_id IN (SELECT log_id FROM public.task_logs WHERE ${scope})`);
+    // Problem cases (024) and their logs point at each other: unlink, then delete both.
+    const cases = `(tree_id LIKE 'Z%' OR case_id IN (SELECT case_id FROM public.task_logs WHERE ${scope} AND case_id IS NOT NULL))`;
+    await pg.query(`DELETE FROM public.todo_assignments WHERE todo_key LIKE 'zone:Z:%' OR worker_id IN (SELECT id FROM auth.users WHERE email LIKE 'e2e\\_%')
+                    OR split_part(todo_key, ':', 2) IN (SELECT case_id::text FROM public.problem_cases WHERE ${cases})`);
+    await pg.query(`UPDATE public.problem_cases SET report_log_id = NULL WHERE ${cases}`);
     await pg.query(`DELETE FROM public.task_logs WHERE correction_of_log_id IS NOT NULL AND ${scope}`);
-    await pg.query(`DELETE FROM public.task_logs WHERE ${scope}`);
+    await pg.query(`DELETE FROM public.task_logs WHERE ${scope} OR case_id IN (SELECT case_id FROM public.problem_cases WHERE ${cases})`);
+    await pg.query(`DELETE FROM public.problem_case_actions WHERE case_id IN (SELECT case_id FROM public.problem_cases WHERE ${cases})`);
+    await pg.query(`DELETE FROM public.problem_cases WHERE ${cases}`);
+    await pg.query(`DELETE FROM public.zone_routine_logs WHERE zone = 'Z' OR worker_id IN (SELECT id FROM auth.users WHERE email LIKE 'e2e\\_%')`);
     await pg.query(`DELETE FROM public.trees WHERE tree_id LIKE 'Z%'`);
     // Direct deletes bypass the write RPCs that maintain the daily rollups — recompute them.
     await pg.query(`SELECT public.rollup_rebuild()`);

@@ -12,6 +12,8 @@ export type FieldsResult = { ok: true } | { ok: false; rejection: Rejection };
  */
 export function isMissing(field: TaskField, raw: unknown): boolean {
   if (raw === undefined || raw === null || raw === "") return true;
+  if (Array.isArray(raw)) return raw.length === 0;
+  if (field.type === "text" && typeof raw === "string") return raw.trim() === "";
   if (field.type === "grade_counter") {
     if (typeof raw !== "object") return true;
     return !Object.values(raw as Record<string, unknown>).some((v) => Number(v) > 0);
@@ -19,7 +21,15 @@ export function isMissing(field: TaskField, raw: unknown): boolean {
   return false;
 }
 
-const OPTION_FIELD_TYPES = ["dropdown", "color_picker", "severity_picker"];
+/**
+ * Single-choice fields whose value must be one of `options[].value`. The pickers' options
+ * come from the DB (problem_types / products), filled in by lib/server/taskDefs.ts before
+ * validation — so an inactive or made-up problem/product is refused here.
+ */
+const OPTION_FIELD_TYPES = ["dropdown", "color_picker", "severity_picker", "problem_picker", "product_picker"];
+
+/** Longest free-text value accepted. */
+export const TEXT_MAX_LENGTH = 1000;
 
 /** Whether `field` must be filled in, given the rest of the form (see `required_unless`). */
 export function isRequired(field: TaskField, formData: Record<string, unknown>): boolean {
@@ -71,6 +81,20 @@ export function checkFields(formData: Record<string, unknown>, fields: TaskField
 
     if (field.type === "toggle" && typeof raw !== "boolean") return fail("field_invalid_option");
     if (field.type === "set_picker" && typeof raw !== "string") return fail("field_invalid_option");
+
+    if (field.type === "multi_choice") {
+      if (!Array.isArray(raw)) return fail("field_invalid_option");
+      const allowed = (field.options ?? []).map((o) => o.value);
+      const bad = raw.find((v) => typeof v !== "string" || !allowed.includes(v));
+      if (bad !== undefined) return fail("field_invalid_option", String(bad));
+      if (new Set(raw).size !== raw.length) return fail("field_invalid_option");
+    }
+    // Whose folder a photo must come from is checked by the API (it knows the worker).
+    if (field.type === "photo" && typeof raw !== "string") return fail("field_invalid_option");
+    if (field.type === "text") {
+      if (typeof raw !== "string") return fail("field_invalid_option");
+      if (raw.length > TEXT_MAX_LENGTH) return fail("field_too_long");
+    }
   }
 
   return { ok: true };

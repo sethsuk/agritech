@@ -1,7 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
-import { useParams, useRouter } from "next/navigation";
+import { Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { t, taskDisplayName } from "@/lib/i18n/t";
@@ -26,8 +26,12 @@ interface StartLogResponse {
   photoRequirementReason: string;
 }
 
-/** Unsaved entries survive Back, reload, or the phone killing the tab (per tree + task). */
-const draftKey = (treeId: string, taskDefId: string) => `draft:${treeId}:${taskDefId}`;
+/**
+ * Unsaved entries survive Back, reload, or the phone killing the tab (per tree + task, and
+ * per problem case + step for treatments and checks).
+ */
+const draftKey = (treeId: string, taskDefId: string, caseId: string | null, stepId: string | null) =>
+  `draft:${treeId}:${taskDefId}${caseId ? `:${caseId}:${stepId ?? "extra"}` : ""}`;
 /**
  * The draft also keeps the form's token: reopening hands it back to start-log, which renews
  * it with the ORIGINAL form-open time and submission id — so restored entries don't look
@@ -45,7 +49,19 @@ function readDraft(key: string): Draft | null {
 type GpsState = { status: "reading" } | { status: "ok"; lat: number; long: number; accuracy: number } | { status: "off" };
 
 export default function TaskFormPage() {
+  return (
+    <Suspense>
+      <TaskForm />
+    </Suspense>
+  );
+}
+
+function TaskForm() {
   const { treeId, taskDefId } = useParams<{ treeId: string; taskDefId: string }>();
+  // Problem treatment / check: which case, and which plan step (none = an extra one).
+  const search = useSearchParams();
+  const caseId = search.get("case");
+  const stepId = search.get("step");
   const router = useRouter();
   const queryClient = useQueryClient();
   const { lang, tr } = useT();
@@ -63,7 +79,15 @@ export default function TaskFormPage() {
   const [gps, setGps] = useState<GpsState>({ status: "reading" });
   const submittedRef = useRef(false);
   const [draftRestored, setDraftRestored] = useState(false);
-  const key = draftKey(treeId, taskDefId);
+  const key = draftKey(treeId, taskDefId, caseId, stepId);
+  const pcase = treeQuery.data?.cases.find((c) => c.case_id === caseId) ?? null;
+  const step = stepId ? treeQuery.data?.todos.find((td) => td.case_id === caseId && td.step_id === stepId) ?? null : null;
+  /** A level-4 (critical) problem is open: the farm stops fertiliser and flowering work. */
+  const critical = treeQuery.data?.cases.some((c) => c.severity === 4) ?? false;
+  /** Problems already open on this tree — greyed out in the report's picker. */
+  const openProblems = treeQuery.data?.cases.map((c) => c.problem_type_id) ?? [];
+  /** This form has its own photo fields (problem forms) instead of the generic photo box. */
+  const hasPhotoFields = taskDef?.fields.some((f) => f.type === "photo") ?? false;
 
   const dirty = Object.keys(formData).length > 0 || photoUrl !== null;
 
@@ -127,12 +151,12 @@ export default function TaskFormPage() {
       const qrScannedAt = scanFor(treeId)?.scannedAt ?? new Date().toISOString();
       setStartLog(await api<StartLogResponse>("/api/start-log", {
         method: "POST",
-        json: { treeId, taskDefId, qrScannedAt, previousToken },
+        json: { treeId, taskDefId, qrScannedAt, previousToken, caseId: caseId ?? undefined, stepId: stepId ?? undefined },
       }));
     } catch (err) {
       setStartError(err);
     }
-  }, [treeId, taskDefId]);
+  }, [treeId, taskDefId, caseId, stepId]);
   // On open, renew a restored draft's token rather than starting a new form.
   useEffect(() => { openForm(readDraft(key)?.logToken); }, [openForm, key]);
 
@@ -195,6 +219,7 @@ export default function TaskFormPage() {
       if (data.validationFlags?.length) toast.success(tr("submitFlagged"));
       queryClient.invalidateQueries({ queryKey: qk.workerTree(treeId) });
       queryClient.invalidateQueries({ queryKey: qk.myLogs });
+      queryClient.invalidateQueries({ queryKey: qk.today });
       // replace, not push: Back from the tree screen shouldn't reopen a submitted form.
       // ?saved=1 shows the "saved — scan the next tree" banner there.
       goToTree(true);
@@ -205,10 +230,15 @@ export default function TaskFormPage() {
       } else if (body.error === "token_expired") {
         await openForm(startLog.logToken); // renewed token, same timings; entries are kept
         toast.error(tr("err_token_expired"), { duration: 8000 });
-      } else if (["ribbon_in_use", "set_not_open", "fruit_count_exceeds_remaining", "empty_harvest"].includes(body.error)) {
+      } else if (body.error === "case_not_open") {
+        // Closed or retracted meanwhile: nothing to log against any more.
+        toast.error(errorMessage(body, lang), { duration: 6000 });
+        queryClient.invalidateQueries({ queryKey: qk.workerTree(treeId) });
+      } else if (["ribbon_in_use", "set_not_open", "fruit_count_exceeds_remaining", "empty_harvest", "problem_already_open"].includes(body.error)) {
         const field = body.error === "ribbon_in_use" ? "color"
           : body.error === "fruit_count_exceeds_remaining" ? "fruit_count"
-          : body.error === "empty_harvest" ? "grade_counts" : "set_id";
+          : body.error === "empty_harvest" ? "grade_counts"
+          : body.error === "problem_already_open" ? "problem_type" : "set_id";
         showFieldError(field, errorMessage(body, lang));
         if (body.error === "set_not_open") queryClient.invalidateQueries({ queryKey: qk.workerTree(treeId) });
       } else {
@@ -258,6 +288,29 @@ export default function TaskFormPage() {
 
         <GpsChip gps={gps} onRetry={readGps} />
 
+        {critical && taskDef.task_type === "fertilizer" && (
+          <p role="alert" className="mb-4 rounded-lg border-2 border-warning bg-warning-tint p-3 text-base font-semibold text-warning-ink">
+            ⛔ {tr("criticalNoFertiliser")}
+          </p>
+        )}
+
+        {pcase && (
+          // What this treatment / check is for — the step's instruction and its draft status.
+          <div className="mb-4 rounded-lg border border-line bg-surface p-4">
+            <p className="flex items-center gap-2 text-lg font-bold text-ink">
+              <span aria-hidden>{pcase.icon}</span>{t({ th: pcase.name_th, my: pcase.name_my, en: pcase.name_en }, lang)}
+            </p>
+            {step ? (
+              <>
+                <p className="mt-1 text-base text-body">{t({ th: step.action_th, my: step.action_my, en: step.action_en }, lang)}</p>
+                {!step.confirmed && <p className="mt-2 text-sm text-caution-ink">📝 {tr("stepDraftNote")}</p>}
+              </>
+            ) : (
+              <p className="mt-1 text-base text-muted">{tr("extraVisitNote")}</p>
+            )}
+          </div>
+        )}
+
         {draftRestored && (
           <div role="status" className="mb-4 flex items-center justify-between gap-2 rounded-lg border border-status bg-status-tint p-3 text-sm text-status-ink">
             <span>↺ {tr("draftRestored")}</span>
@@ -277,22 +330,28 @@ export default function TaskFormPage() {
             fields={taskDef.fields}
             formData={formData}
             openSets={treeQuery.data?.sets ?? []}
+            suggestedProducts={step?.suggested_products}
+            disabledProblems={openProblems}
             errorField={fieldError?.field}
             errorMessage={fieldError?.message}
             onChange={(field, value) => {
-              setFormData((prev) => ({ ...prev, [field]: value }));
+              setFormData((prev) => {
+                const next = { ...prev, [field]: value };
+                if (value === undefined) delete next[field]; // cleared — not "filled in"
+                return next;
+              });
               if (fieldError?.field === field) setFieldError(null);
             }}
           />
 
-          <div className={`rounded-lg p-4 ${startLog.photoRequired ? "bg-caution-tint" : "bg-surface-alt"}`}>
+          {!hasPhotoFields && <div className={`rounded-lg p-4 ${startLog.photoRequired ? "bg-caution-tint" : "bg-surface-alt"}`}>
             <p className={`mb-3 text-lg font-semibold ${startLog.photoRequired ? "text-caution-ink" : "text-body"}`}>
               📸 {startLog.photoRequired
                 ? (startLog.photoRequirementReason === "random_audit" ? tr("photoAuditNotice") : tr("photoRequiredNotice"))
                 : tr("photoOptionalNotice")}
             </p>
             <PhotoCapture photoUrl={photoUrl} onChange={setPhotoUrl} />
-          </div>
+          </div>}
 
           <div className="fixed inset-x-0 bottom-0 border-t border-line bg-surface p-4 pb-[max(env(safe-area-inset-bottom),1rem)]">
             <div className="mx-auto max-w-md">

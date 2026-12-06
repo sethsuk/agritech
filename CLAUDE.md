@@ -67,8 +67,8 @@ RealtimeClient eagerly and Node < 22 has no native WebSocket. The app itself doe
 
 Dummy logins (after seeding): `owner@farm.local` / `owner1234`, `manager@farm.local` /
 `manager1234`, `worker1` / `1111` (and worker2/2222, worker3/3333). The login field takes a bare
-username and appends `@farm.local`. Root `/` redirects by role: workers → `/scan`,
-managers/owners → `/dashboard`.
+username and appends `@farm.local`. Root `/` redirects by role: workers → `/today` (their
+to-do home; the scanner is one tap in, at `/scan`), managers/owners → `/dashboard`.
 
 **Worker PINs and Supabase's password minimum:** Supabase Auth rejects passwords under 6
 characters, so a 4–6 digit PIN is stored as `pin-<PIN>` (`lib/auth/pin.ts` `toAuthPassword`).
@@ -102,7 +102,7 @@ The farm is a closed system, so the owner accepts both.
   `effective_task_logs`, `set_state` (`013`), `worker_stats`, `tree_summary` (`016`). Functions
   (`014`): `submit_task_log`, `correct_task_log`, `void_task_log`, `manager_set_failed`,
   `sync_set`, `set_available_at`, `dashboard_snapshot`; (`016`) `rollup_apply`, `rollup_rebuild`,
-  `fruit_by_grade`. Migrations from `015` on are additive and re-runnable (`IF NOT EXISTS`, self
+  `fruit_by_grade`; (`024`) problems — see "Problems" below. Migrations from `015` on are additive and re-runnable (`IF NOT EXISTS`, self
   backfilling) — prefer that over editing old table migrations, so deployed DBs never need a wipe.
   `018_security_hardening.sql` must run after every migration that creates functions (later
   ones like `019` only add columns) on every `db:migrate`: it pins `search_path` on every
@@ -312,6 +312,40 @@ ribbon colour per tree (partial unique index), so a harvest always maps to exact
   `failed` via `manager_set_failed`, from the set card on the tree page), and it reopens a set if
   a correction/void brings `remaining` back above 0. A last pick may have no fruit
   (`grade_counts.required_unless = "final_pick"`; see `isRequired` in `lib/validation/fields.ts`).
+
+### Problems — report → treat → check → close (`024_problems.sql`)
+
+A **problem case** is one problem (root rot, thrips…) on one tree. Like sets: identity and
+lifecycle in `problem_cases`, everything else derived. At most one live case per problem per tree.
+- **Report** (`problem_report_v1`) opens the case and starts its plan **immediately** — no
+  approval (owner's ruling); the crew lead is alerted (`problem_reported`: severity 3–4 tier 1,
+  1–2 tier 2). The crew lead (หัวหน้าคนงาน) uses a **manager account**; there is no lead role.
+- **Plan** = the problem type's `problem_steps` (treat / check, `day_offset` from
+  `plan_started_at`). Steps, problem types and products are **seed data**
+  (`supabase/seed/03_problems.sql`, upserted on every `db:migrate`; unlisted rows deactivate) —
+  fixing a step is a seed edit. Only root rot weeks 1–5 are farm-confirmed (`confirmed`); the
+  rest show a "draft" badge. **No prescribed doses**: steps suggest products, the worker records
+  product, amount and a photo of the product/mix.
+- **To-dos are derived** (`case_todos`): a treat step is done by a log for that step; a check
+  step by ANY check on/after its due date (one late visit covers earlier checks). Plus a rolling
+  **severity follow-up** (farm-confirmed): level 2 every 3 days, 3–4 daily (`step_id` NULL).
+  `lib/derived/todos.ts` `actionableTodos` collapses them to what needs a visit. Treat/check
+  logs carry `task_logs.case_id` / `step_id` (root rows only; signed into the log token by
+  start-log, so they can't be swapped). `problem_case_logs` = a case's effective logs.
+- **Closing**: a worker's check can propose it (`ready_to_close` + photo → status
+  `ready_to_close`, tier-2 alert, to-dos pause); only a manager closes (`manager_case_action`
+  `close`, photo required) — also `set_severity`, `set_problem_type` (diagnosis; restarts the
+  plan), `extend`, `reopen`, audited in `problem_case_actions`. `sync_case()` is the only other
+  writer of `status`; voiding a report with no other logs voids the case (`case_has_activity`
+  otherwise). Severity = latest of report, checks, manager override (`problem_case_state`).
+- **Field types** for these forms: `problem_picker` / `product_picker` (options filled in from
+  the DB by `lib/server/taskDefs.ts` — every server path that serves or validates a definition
+  goes through it), `multi_choice`, `photo` (own-folder URLs only, `lib/server/photos.ts`; locked
+  in corrections), `text`. `/api/task-definitions` returns inactive definitions too (old
+  `pest_inspection_v1` logs still render); screens offering tasks filter on `active`.
+- **Zone watering** (`zone_routine_logs`, `zone_todos`): one row per zone side per Bangkok day,
+  logged from `/today`; root/base-rot trees are listed to water less. Not a task_log (no tree/QR).
+- `todo_assignments` lets a manager assign a to-do (`todo_key`) to a worker; it tops their list.
 
 ### Time — always Bangkok
 

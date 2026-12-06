@@ -35,6 +35,8 @@ export interface TaskFieldOption {
   value: string;
   icon: string;
   label: I18nString;
+  /** problem_picker: the option's problem group (the picker shows groups first). */
+  group?: ProblemGroup;
 }
 
 export type TaskFieldType =
@@ -47,7 +49,20 @@ export type TaskFieldType =
   /** Picks one of the tree's open sets; value is the set_id (harvest, fruit check). */
   | "set_picker"
   /** Yes/no; value is a boolean. */
-  | "toggle";
+  | "toggle"
+  /**
+   * One problem type. Its options are NOT stored in the definition: the server fills them
+   * in from problem_types when it loads the definition (lib/server/taskDefs.ts).
+   */
+  | "problem_picker"
+  /** One product, plus "none" / "other". Options filled in from products, like problem_picker. */
+  | "product_picker"
+  /** Any number of the declared options; value is a string[]. */
+  | "multi_choice"
+  /** One uploaded photo; value is its URL (must be in the logging worker's own folder). */
+  | "photo"
+  /** Free text, ≤ 1000 characters. */
+  | "text";
 
 /** task_definitions.task_type values the code branches on. */
 export type TaskType =
@@ -57,7 +72,10 @@ export type TaskType =
   | "pest_inspection"
   | "soil_check"
   | "fruit_check"
-  | "harvest";
+  | "harvest"
+  | "problem_report"
+  | "problem_treat"
+  | "problem_check";
 
 export interface TaskField {
   field_id: string;
@@ -180,6 +198,10 @@ export interface DbTaskLog {
   amended_by: string | null;
   /** The set a fruit check / harvest was logged against (bloom logs: NULL — see sets.bloom_log_id). */
   set_id: string | null;
+  /** The problem case a report / treatment / check belongs to (024); root rows only. */
+  case_id: string | null;
+  /** The plan step a treatment / check was logged for; NULL = an extra one. */
+  step_id: string | null;
 }
 
 export interface DbSet {
@@ -195,6 +217,133 @@ export interface DbSet {
   close_reason: SetCloseReason | null;
   created_at: string;
   updated_at: string;
+}
+
+// --- Problems (024_problems.sql) ---
+
+export type ProblemGroup = "disease" | "pest" | "soil_nutrient" | "other";
+/** sync_case() derives open / ready_to_close / voided; a manager closes. */
+export type CaseStatus = "open" | "ready_to_close" | "closed" | "voided";
+export type StepKind = "treat" | "check";
+
+export interface DbProduct {
+  product_id: string;
+  name_th: string;
+  name_my: string;
+  name_en: string;
+  form: "liquid" | "powder" | "granule";
+  label_rate_th: string | null;
+  label_rate_en: string | null;
+  sort_order: number;
+  active: boolean;
+}
+
+export interface DbProblemType {
+  problem_type_id: string;
+  problem_group: ProblemGroup;
+  name_th: string;
+  name_my: string;
+  name_en: string;
+  symptoms_th: string | null;
+  symptoms_my: string | null;
+  symptoms_en: string | null;
+  close_criteria_th: string | null;
+  close_criteria_my: string | null;
+  close_criteria_en: string | null;
+  icon: string;
+  sort_order: number;
+  active: boolean;
+}
+
+export interface DbProblemCase {
+  case_id: string;
+  tree_id: string;
+  problem_type_id: string;
+  report_log_id: string | null;
+  opened_at: string;
+  plan_started_at: string;
+  status: CaseStatus;
+  closed_at: string | null;
+  closed_by: string | null;
+  close_photo_url: string | null;
+  close_note: string | null;
+  created_at: string;
+}
+
+export interface DbProblemStep {
+  step_id: string;
+  problem_type_id: string;
+  kind: StepKind;
+  day_offset: number;
+  action_th: string;
+  action_my: string;
+  action_en: string;
+  suggested_products: string[];
+  confirmed: boolean;
+  active: boolean;
+}
+
+/** problem_case_state — a case plus its derived severity, last outcome and counts. */
+export interface ProblemCaseState extends DbProblemCase {
+  zone: string;
+  side: Side;
+  problem_group: ProblemGroup;
+  name_th: string;
+  name_my: string;
+  name_en: string;
+  icon: string;
+  /** 1 mild … 4 critical; the latest of report, checks and a manager's override. */
+  severity: number | null;
+  last_outcome: "better" | "same" | "worse" | null;
+  last_check_at: string | null;
+  treat_count: number;
+  check_count: number;
+  last_activity_at: string | null;
+  reported_by: string | null;
+  reported_by_name: string | null;
+}
+
+/**
+ * case_todos — one plan step of an open case, with its due date and whether it's done; plus
+ * one rolling severity follow-up check per case at severity 2+ (every 3 days / daily).
+ */
+export interface CaseTodo {
+  todo_key: string;
+  case_id: string;
+  tree_id: string;
+  zone: string;
+  side: Side;
+  problem_type_id: string;
+  /** NULL on the rolling severity follow-up (not a plan step; logged as an extra check). */
+  step_id: string | null;
+  kind: StepKind;
+  day_offset: number | null;
+  action_th: string;
+  action_my: string;
+  action_en: string;
+  suggested_products: string[];
+  confirmed: boolean;
+  due_date: string;
+  done_log_id: string | null;
+  done: boolean;
+  overdue: boolean;
+  due_today: boolean;
+}
+
+/** zone_todos — today's watering for one zone side. */
+export interface ZoneTodo {
+  todo_key: string;
+  zone: string;
+  side: Side;
+  routine: "watering";
+  day: string;
+  trees: number;
+  done: boolean;
+  done_by: string | null;
+  done_by_name: string | null;
+  duration_minutes: number | null;
+  done_at: string | null;
+  reduce_water_trees: string[];
 }
 
 // --- Views (013_views.sql) — derived on read, never stored ---
@@ -329,12 +478,24 @@ export interface Database {
       sets: Table<DbSet>;
       alerts: Table<DbAlert>;
       assignments: Table<DbAssignment>;
+      products: Table<DbProduct>;
+      problem_types: Table<DbProblemType>;
+      problem_steps: Table<DbProblemStep>;
+      problem_cases: Table<DbProblemCase>;
+      zone_routine_logs: Table<{
+        routine_log_id: string; zone: string; side: string; routine: "watering"; day: string;
+        worker_id: string; duration_minutes: number | null; note: string | null; created_at: string;
+      }>;
+      todo_assignments: Table<{ todo_key: string; worker_id: string; assigned_by: string; assigned_at: string }>;
     };
     Views: {
       effective_task_logs: { Row: Flatten<EffectiveTaskLog>; Relationships: [] };
       set_state: { Row: Flatten<SetState>; Relationships: [] };
       worker_stats: { Row: Flatten<WorkerStats>; Relationships: [] };
       tree_summary: { Row: Flatten<TreeSummary>; Relationships: [] };
+      problem_case_state: { Row: Flatten<ProblemCaseState>; Relationships: [] };
+      case_todos: { Row: Flatten<CaseTodo>; Relationships: [] };
+      zone_todos: { Row: Flatten<ZoneTodo>; Relationships: [] };
     };
     Functions: {
       submit_task_log: { Args: { p: Record<string, unknown> }; Returns: RpcResult };
@@ -348,6 +509,13 @@ export interface Database {
       void_task_log: { Args: { p_log_id: string; p_actor: string; p_staff: boolean; p_reason: string }; Returns: RpcResult };
       dashboard_snapshot: { Args: { p_stale_days: number }; Returns: unknown };
       manager_set_failed: { Args: { p_set: string; p_failed: boolean }; Returns: RpcResult };
+      manager_case_action: {
+        Args: {
+          p_case: string; p_actor: string; p_action: string; p_severity?: number | null;
+          p_problem_type?: string | null; p_photo_url?: string | null; p_note?: string | null;
+        };
+        Returns: RpcResult;
+      };
       fruit_by_grade: {
         Args: { p_since?: string | null; p_zone?: string | null; p_side?: string | null; p_worker?: string | null; p_status?: ValidationStatus | null };
         Returns: Record<string, number>;

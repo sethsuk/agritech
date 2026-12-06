@@ -79,7 +79,7 @@ test("M6 — after logout, the next user never sees the previous user's records"
 
   await page.getByRole("button", { name: th("myLogsTitle") }).or(page.getByRole("button", { name: th("back") })).first().click();
   // Let the Back navigation land first — tapping logout mid-navigation raced it.
-  await expect(page).toHaveURL(/\/scan/);
+  await expect(page).toHaveURL(/\/today/);
   await page.getByRole("button", { name: th("logout") }).click();
   await expect(page).toHaveURL(/\/login/);
   await loginAs(page, "worker2");
@@ -93,7 +93,7 @@ test("deactivation takes effect at once, and a PIN reset works", async ({ page, 
   // The worker is signed in on their phone…
   const phone = await browser.newPage();
   await loginWith(phone, w.username, "4321");
-  await expect(phone).toHaveURL(/\/scan/);
+  await expect(phone).toHaveURL(/\/today/);
 
   // …the manager resets the PIN, then deactivates them.
   await loginAs(page, "manager");
@@ -119,7 +119,7 @@ test("deactivation takes effect at once, and a PIN reset works", async ({ page, 
   await expect(page.getByText(th("reactivatedWorkerToast"))).toBeVisible();
   const fresh = await browser.newPage();
   await loginWith(fresh, w.username, "8642");
-  await expect(fresh).toHaveURL(/\/scan/);
+  await expect(fresh).toHaveURL(/\/today/);
   await fresh.close();
 });
 

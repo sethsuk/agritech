@@ -28,6 +28,7 @@ function lookup(prefix: string, code: string, lang: Lang): string | null {
 /** Natural workflow order for task buttons: routine care first, then the set lifecycle. */
 export const TASK_ORDER = [
   "watering", "fertilizer", "pest_inspection", "soil_check", "bloom_log", "fruit_check", "harvest",
+  "problem_report", "problem_treat", "problem_check",
 ];
 export function sortTaskDefs<T extends { task_type: string }>(defs: T[]): T[] {
   const rank = (t: string) => { const i = TASK_ORDER.indexOf(t); return i === -1 ? 99 : i; };
@@ -113,6 +114,13 @@ export function colorName(color: string, lang: Lang): string {
 export function formValueLabel(field: TaskField, value: unknown, lang: Lang): string {
   if (value === undefined || value === null || value === "") return "—";
   if (field.type === "toggle") return t(value ? dict.yesLabel : dict.noLabel, lang);
+  if (field.type === "photo") return "📷";
+  if (field.type === "multi_choice" && Array.isArray(value)) {
+    return value.map((v) => {
+      const opt = field.options?.find((o) => o.value === v);
+      return opt ? `${opt.icon} ${t(opt.label, lang)}` : String(v);
+    }).join(", ") || "—";
+  }
   if (field.options && typeof value !== "object") {
     const opt = field.options.find((o) => o.value === String(value));
     if (opt) return `${opt.icon} ${t(opt.label, lang)}`;

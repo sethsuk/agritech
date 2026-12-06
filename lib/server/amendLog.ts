@@ -5,6 +5,7 @@ import { checkFields } from "@/lib/validation/fields";
 import { checkBounds, BOUNDS_FLAG_PREFIX } from "@/lib/validation/bounds";
 import { normalizeFormData } from "@/lib/validation/normalize";
 import { CORRECTION_ERROR_STATUS } from "@/lib/logCorrections";
+import { hydrateTaskDef } from "@/lib/server/taskDefs";
 import type { DbTaskDefinition, DbTaskLog } from "@/types/database";
 
 // Correct / void a submitted record — shared by the worker routes (/api/my-logs/…: own
@@ -49,14 +50,23 @@ export async function correctLog(request: Request, logId: string, { admin, userI
     .maybeSingle<Pick<DbTaskLog, "log_id" | "correction_of_log_id">>();
   if (!requested) return NextResponse.json({ error: "not_found" }, { status: 404 });
 
-  const { data: root } = await admin
-    .from("task_logs")
-    .select("validation_flags, task_definitions(fields)")
-    .eq("log_id", requested.correction_of_log_id ?? requested.log_id)
-    .maybeSingle<Pick<DbTaskLog, "validation_flags"> & { task_definitions: Pick<DbTaskDefinition, "fields"> | null }>();
-  const fieldsDef = root?.task_definitions?.fields;
-  if (!root || !fieldsDef) return NextResponse.json({ error: "not_found" }, { status: 404 });
+  const rootId = requested.correction_of_log_id ?? requested.log_id;
+  const [{ data: root }, { data: current }] = await Promise.all([
+    admin.from("task_logs").select("validation_flags, task_definitions(fields)").eq("log_id", rootId)
+      .maybeSingle<Pick<DbTaskLog, "validation_flags"> & { task_definitions: Pick<DbTaskDefinition, "fields"> | null }>(),
+    admin.from("effective_task_logs").select("form_data").eq("log_id", rootId)
+      .maybeSingle<{ form_data: Record<string, unknown> }>(),
+  ]);
+  if (!root?.task_definitions) return NextResponse.json({ error: "not_found" }, { status: 404 });
+  const fieldsDef = (await hydrateTaskDef(admin, root.task_definitions)).fields;
   const formData = normalizeFormData(parsed.data.formData, fieldsDef);
+  // Photos are evidence of the visit: a correction keeps them as they are (the amend form
+  // shows them read-only), whatever the request says.
+  for (const f of fieldsDef) {
+    if (f.type !== "photo") continue;
+    if (current?.form_data?.[f.field_id] !== undefined) formData[f.field_id] = current.form_data[f.field_id];
+    else delete formData[f.field_id];
+  }
 
   const fields = checkFields(formData, fieldsDef);
   if (!fields.ok) return NextResponse.json({ error: "submission_rejected", ...fields.rejection }, { status: 422 });

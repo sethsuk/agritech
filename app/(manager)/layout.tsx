@@ -9,7 +9,7 @@ import { T } from "@/components/T";
 export default async function ManagerLayout({ children }: { children: ReactNode }) {
   const me = await getSession();
   if (!me) redirect("/login");
-  if (!isStaff(me.role)) redirect("/scan");
+  if (!isStaff(me.role)) redirect("/today");
   if (!me.active) redirect("/login?reason=inactive");
 
   return (

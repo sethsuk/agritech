@@ -1,0 +1,106 @@
+import { test, expect, type Page } from "@playwright/test";
+import { admin, field, freshTree, loginAs, openTask, submitTask, th, workerId } from "./helpers";
+
+/**
+ * Problems on a phone (024): report root rot with a photo → it shows on the tree page and on
+ * /today → log the plan's day-0 treatment → a follow-up check proposes closing → the case
+ * waits for the crew lead. Plus today's zone watering.
+ */
+
+// A 1×1 JPEG — enough for the photo picker's compression step.
+const JPEG = Buffer.from(
+  "/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP//////////////////////////////////////////////////////////////////////////////////////wgALCAABAAEBAREA/8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAAgBAQABPxA=",
+  "base64",
+);
+
+/**
+ * Photo uploads are answered locally with a URL in the worker's own folder (the shape
+ * submit-log accepts), so the suite doesn't fill the dev Storage bucket.
+ */
+async function fakeUploads(page: Page, worker: string) {
+  await page.route("**/api/upload-photo", (route) =>
+    route.fulfill({
+      json: { url: `${process.env.NEXT_PUBLIC_SUPABASE_URL}/storage/v1/object/public/task-photos/${worker}/${Date.now()}.jpg` },
+    }));
+}
+
+async function addPhoto(page: Page, label: string) {
+  await field(page, label).locator('input[type="file"]').setInputFiles({ name: "p.jpg", mimeType: "image/jpeg", buffer: JPEG });
+  await expect(field(page, label).getByRole("button", { name: th("photoRetake") })).toBeVisible();
+}
+
+test.describe("problems", () => {
+  let treeId: string;
+  test.beforeAll(async () => { treeId = await freshTree(); });
+  test.beforeEach(async ({ page }) => {
+    await loginAs(page, "worker1");
+    await fakeUploads(page, await workerId("worker1"));
+  });
+
+  test("report → to-do → treatment → check proposes closing", async ({ page }) => {
+    // Report root rot, severity 2, with the required photo.
+    await openTask(page, treeId, "problem_report_v1");
+    const problem = field(page, "ปัญหาที่พบ");
+    await problem.getByRole("tab", { name: th("problemGroup_disease"), exact: true }).click();
+    await problem.getByRole("radio", { name: "รากเน่า" }).click();
+    await field(page, "พบที่ส่วนไหน").getByRole("checkbox", { name: "ราก", exact: true }).click();
+    await field(page, "ความรุนแรง").getByRole("radio", { name: /2 ปานกลาง/ }).click();
+    await addPhoto(page, "รูปจุดที่เป็น");
+    await submitTask(page);
+    await expect(page).toHaveURL(new RegExp(`/tree/${treeId}\\?saved=1$`));
+
+    const pcase = page.getByTestId("problem-case");
+    await expect(pcase).toContainText("รากเน่า");
+    await expect(pcase).toContainText(th("severityLevel", { n: 2 }));
+
+    // The same problem can't be reported twice on this tree.
+    await openTask(page, treeId, "problem_report_v1");
+    await field(page, "ปัญหาที่พบ").getByRole("tab", { name: th("problemGroup_disease"), exact: true }).click();
+    await expect(field(page, "ปัญหาที่พบ").getByRole("radio", { name: /รากเน่า/ })).toBeDisabled();
+
+    // The day-0 treatment is on the worker's home list.
+    await page.goto("/today");
+    await expect(page.getByTestId("today-problem-todo").filter({ hasText: treeId })).toContainText(th("todoTreat"));
+
+    // Log it from the tree page: the form names the step; record "no product" + the photo.
+    // (The scan of this tree from openTask is still in the tab's session.)
+    await page.goto(`/tree/${treeId}`);
+    await page.getByTestId("problem-case").getByRole("link", { name: new RegExp(`^${th("todoTreat")}:`) }).click();
+    await expect(page.getByText("ตรวจราก ความชื้น การระบายน้ำ")).toBeVisible();
+    await field(page, "ผลิตภัณฑ์ที่ใช้").getByRole("radio", { name: "ไม่ใช้ผลิตภัณฑ์" }).click();
+    await addPhoto(page, "รูปผลิตภัณฑ์และอัตราผสม");
+    await submitTask(page);
+    await expect(page).toHaveURL(new RegExp(`/tree/${treeId}\\?saved=1$`));
+
+    const { data: c } = await admin.from("problem_case_state").select("case_id, treat_count, status")
+      .eq("tree_id", treeId).eq("problem_type_id", "root_rot").single();
+    expect(c?.treat_count).toBe(1);
+
+    // An extra check that says it looks recovered: the case waits for the crew lead.
+    await page.getByTestId("problem-case").getByRole("link", { name: new RegExp(th("extraCheck")) }).click();
+    await field(page, "อาการเทียบกับครั้งก่อน").getByRole("radio", { name: /ดีขึ้น/ }).click();
+    await field(page, "ความรุนแรงตอนนี้").getByRole("radio", { name: /1 เล็กน้อย/ }).click();
+    await addPhoto(page, "รูปจุดที่เป็นตอนนี้");
+    await field(page, "ดูหายแล้ว").getByRole("radio", { name: th("yesLabel") }).click();
+    await submitTask(page);
+    await expect(page.getByText(th("caseWaitingToClose"))).toBeVisible();
+    await expect.poll(async () => (await admin.from("problem_cases").select("status").eq("case_id", c!.case_id).single()).data?.status)
+      .toBe("ready_to_close");
+    // …and the manager is told.
+    const { count } = await admin.from("alerts").select("alert_id", { count: "exact", head: true })
+      .eq("tree_id", treeId).eq("subtype", "problem_ready_to_close").eq("status", "open");
+    expect(count).toBe(1);
+  });
+
+  test("today's zone watering is logged once, by whoever does it", async ({ page }) => {
+    // Each device project runs this spec: start from "not watered yet" for zone ZL.
+    await admin.from("zone_routine_logs").delete().eq("zone", "Z").eq("side", "L");
+    await page.goto("/today");
+    const zone = page.getByTestId("watering-ZL");
+    await zone.getByRole("button", { name: th("logWateringButton") }).click();
+    await zone.getByRole("button", { name: "45", exact: true }).click();
+    await zone.getByRole("button", { name: th("saveWateringButton") }).click();
+    await expect(zone).toContainText("45");
+    await expect(zone.getByRole("button", { name: th("logWateringButton") })).toHaveCount(0);
+  });
+});

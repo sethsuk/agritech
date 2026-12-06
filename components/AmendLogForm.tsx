@@ -7,16 +7,19 @@ import { useT } from "@/lib/i18n/LanguageContext";
 import { errorMessage, formValueLabel } from "@/lib/i18n/labels";
 import { api, errorBody } from "@/lib/client/api";
 import { TaskFormRenderer } from "@/components/worker/TaskFormRenderer";
+import { FieldValue } from "@/components/FieldValue";
 import { ReasonField } from "@/components/worker/ReasonField";
 import type { DbTaskDefinition, TaskField } from "@/types/database";
 
 /**
- * Fields that identify which set a record belongs to can't be corrected (the server
- * refuses with locked_field) — moving fruit between sets is a void-and-relog. They're
- * shown read-only instead of as editable inputs.
+ * Fields that identify which set or problem case a record belongs to can't be corrected
+ * (the server refuses with locked_field) — moving fruit between sets is a void-and-relog,
+ * a wrong diagnosis is changed by a manager on the case. Photos are evidence of the visit
+ * and stay as taken (the server keeps them whatever is sent). All are shown read-only.
  */
 const isLockedField = (taskType: string, f: TaskField) =>
-  f.type === "set_picker" || (taskType === "bloom_log" && f.field_id === "color");
+  f.type === "set_picker" || f.type === "photo" || f.type === "problem_picker" ||
+  (taskType === "bloom_log" && f.field_id === "color");
 
 export type AmendMode = "correct" | "void";
 
@@ -80,13 +83,19 @@ export function AmendLogForm({
         <>
           {taskDef.fields.filter((f) => isLockedField(taskType, f)).map((f) => (
             <div key={f.field_id} className="rounded-lg border border-line bg-surface-alt p-4 text-base text-muted">
-              🔒 {t(f.label, lang)}{f.type !== "set_picker" && `: ${formValueLabel(f, formData[f.field_id], lang)}`}
+              🔒 {t(f.label, lang)}
+              {f.type === "photo" ? <div className="mt-2"><FieldValue field={f} value={formData[f.field_id]} /></div>
+                : f.type !== "set_picker" && `: ${formValueLabel(f, formData[f.field_id], lang)}`}
             </div>
           ))}
           <TaskFormRenderer
             fields={taskDef.fields.filter((f) => !isLockedField(taskType, f))}
             formData={formData}
-            onChange={(field, value) => setFormData((prev) => ({ ...prev, [field]: value }))}
+            onChange={(field, value) => setFormData((prev) => {
+              const next = { ...prev, [field]: value };
+              if (value === undefined) delete next[field];
+              return next;
+            })}
           />
           <ReasonField label={tr("correctReasonLabel")} placeholder={tr("correctReasonPlaceholder")} {...reasonProps} />
         </>
