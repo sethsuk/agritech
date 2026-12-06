@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { requireWorker } from "@/lib/auth/gate";
+import { requireFieldWork } from "@/lib/auth/gate";
 import { randomUUID } from "crypto";
 import { signToken, verifyToken, type LogTokenPayload } from "@/lib/logToken";
 import { photoDecisionFor } from "@/lib/photoAudit";
@@ -32,7 +32,7 @@ const RENEW_WINDOW_HOURS = 12;
  * and the QR-scan time. The token must accompany the submit-log call.
  */
 export async function POST(request: Request) {
-  const gate = await requireWorker(); // also refuses deactivated workers
+  const gate = await requireFieldWork(); // also refuses deactivated workers
   if (!gate.ok) return gate.response;
   const { admin, userId } = gate;
 

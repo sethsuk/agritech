@@ -101,5 +101,15 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "server_error" }, { status: 500 });
   }
 
+  // A supervisor can also do field work, and every log needs a workers row.
+  const { error: workerErr } = await admin.from("workers")
+    .insert({ worker_id: userId, language: "th", assigned_zones: [], trust_tier: "trusted" });
+  if (workerErr) {
+    console.error("supervisor workers insert error:", workerErr);
+    await admin.from("users").delete().eq("id", userId);
+    await admin.auth.admin.deleteUser(userId);
+    return NextResponse.json({ error: "server_error" }, { status: 500 });
+  }
+
   return NextResponse.json({ manager: { id: userId, displayName, username, email, password } });
 }

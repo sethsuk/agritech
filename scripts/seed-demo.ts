@@ -40,7 +40,7 @@ const EMAIL_LIKE = `${PREFIX.replace("_", "\\_")}%@farm.local`;
 
 type Account = { username: string; role: "manager" | "worker"; name: string; language?: "th" | "my" | "en" };
 const ACCOUNTS: Account[] = [
-  { username: "test_manager", role: "manager", name: "(ทดสอบ) ผู้จัดการ" },
+  { username: "test_manager", role: "manager", name: "(ทดสอบ) หัวหน้าคนงาน" },
   { username: "test_worker1", role: "worker", name: "(ทดสอบ) สมชาย", language: "th" },
   { username: "test_worker2", role: "worker", name: "(ทดสอบ) U Aung", language: "my" },
   { username: "test_worker3", role: "worker", name: "(ทดสอบ) Daw Khin", language: "my" },
@@ -92,13 +92,14 @@ async function ensureAccounts(): Promise<Map<string, string>> {
     }
     const { error: uErr } = await admin.from("users").upsert({ id, role: a.role, display_name: a.name }, { onConflict: "id" });
     if (uErr) throw new Error(`users ${email}: ${uErr.message}`);
-    if (a.role === "worker") {
-      const { error: wErr } = await admin.from("workers").upsert(
-        { worker_id: id, language: a.language, assigned_zones: ["A"], trust_tier: "standard", active: true },
-        { onConflict: "worker_id" },
-      );
-      if (wErr) throw new Error(`workers ${email}: ${wErr.message}`);
-    }
+    // Supervisors get a workers row too (they can do field work), trusted and zone-less.
+    const { error: wErr } = await admin.from("workers").upsert(
+      a.role === "worker"
+        ? { worker_id: id, language: a.language, assigned_zones: ["A"], trust_tier: "standard", active: true }
+        : { worker_id: id, language: "th", assigned_zones: [], trust_tier: "trusted", active: true },
+      { onConflict: "worker_id" },
+    );
+    if (wErr) throw new Error(`workers ${email}: ${wErr.message}`);
     ids.set(a.username, id);
     created.push(`  ${a.role.padEnd(8)} ${a.username.padEnd(14)} ${a.role === "worker" ? "PIN " : "password "}${secret}`);
   }

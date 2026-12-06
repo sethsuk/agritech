@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { getSession, isStaff } from "@/lib/auth/gate";
 import { ManagerBottomNav, ManagerTopNavLinks } from "@/components/manager/ManagerBottomNav";
 import { LogoutButton } from "@/components/manager/LogoutButton";
+import { MyWorkLink } from "@/components/manager/MyWorkLink";
 import { LanguageToggle } from "@/components/LanguageToggle";
 import { T } from "@/components/T";
 
@@ -25,6 +26,7 @@ export default async function ManagerLayout({ children }: { children: ReactNode 
           </span>
           <ManagerTopNavLinks isOwner={me.role === "owner"} />
           <div className="ml-auto flex items-center gap-3 sm:gap-4">
+            <MyWorkLink />
             <LanguageToggle />
             {/* Name is the least load-bearing item here — drop it on mobile so the
                 toggle and logout stay on one line. */}

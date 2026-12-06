@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { requireWorker } from "@/lib/auth/gate";
+import { requireFieldWork } from "@/lib/auth/gate";
 import type { DbTaskLog } from "@/types/database";
 
 // GET /api/my-logs/:logId — one record's full audit trail: the original submission
@@ -12,7 +12,7 @@ export async function GET(
 ) {
   const { logId } = await ctx.params;
 
-  const gate = await requireWorker();
+  const gate = await requireFieldWork();
   if (!gate.ok) return gate.response;
   const { admin, userId } = gate;
 

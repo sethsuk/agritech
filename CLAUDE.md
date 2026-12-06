@@ -146,7 +146,14 @@ so JSONB bought no real flexibility there.
 
 ### Auth & role routing
 
-Three roles: `worker`, `manager`, `owner` (stored in `users.role`). Auth is Supabase Auth
+Three roles: `worker`, `manager`, `owner` (stored in `users.role`). **The UI calls `manager`
+"supervisor"** (Thai: หัวหน้าคนงาน, the farm's own word; Burmese: ကြီးကြပ်သူ) — only on-screen
+words were renamed; the role value, `/api/manager/*`, `(manager)` and `requireStaff` keep
+their names. A supervisor is a worker who also gets the supervisor screens: every staff
+account has a `workers` row (`027`; created with the account), so they can scan, log tasks,
+use `/today` and "my logs" — those routes use `requireFieldWork()` (worker + manager + owner).
+Staff land on `/dashboard`; "My work" in their header and "Go to the supervisor dashboard" on
+`/today` link the two. The Workers page lists only role `worker`. Auth is Supabase Auth
 (email/password, email confirmation off since workers have no email access).
 
 - `middleware.ts` only enforces "is there a logged-in user" and redirects anonymous requests to
@@ -319,7 +326,7 @@ A **problem case** is one problem (root rot, thrips…) on one tree. Like sets: 
 lifecycle in `problem_cases`, everything else derived. At most one live case per problem per tree.
 - **Report** (`problem_report_v1`) opens the case and starts its plan **immediately** — no
   approval (owner's ruling); the crew lead is alerted (`problem_reported`: severity 3–4 tier 1,
-  1–2 tier 2). The crew lead (หัวหน้าคนงาน) uses a **manager account**; there is no lead role.
+  1–2 tier 2). The crew lead (หัวหน้าคนงาน) is a **supervisor** (the `manager` role); there is no lead role.
 - **Plan** = the problem type's `problem_steps` (treat / check, `day_offset` from
   `plan_started_at`). Steps, problem types and products are **seed data**
   (`supabase/seed/03_problems.sql`, upserted on every `db:migrate`; unlisted rows deactivate) —

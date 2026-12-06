@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { requireWorker } from "@/lib/auth/gate";
+import { requireFieldWork } from "@/lib/auth/gate";
 import { actionableTodos } from "@/lib/derived/todos";
 import { todayBkk } from "@/lib/time";
 import type { CaseTodo, ProblemCaseState, ZoneTodo } from "@/types/database";
@@ -20,9 +20,9 @@ export type TodayCaseTodo = CaseTodo & {
  * then the worker's own zones (`ownZone`), then everything else — each group overdue first.
  */
 export async function GET() {
-  const gate = await requireWorker();
+  const gate = await requireFieldWork();
   if (!gate.ok) return gate.response;
-  const { admin, userId } = gate;
+  const { admin, userId, role } = gate;
   const today = todayBkk();
 
   const [{ data: watering }, { data: due }, { data: assigned }, { data: worker }] = await Promise.all([
@@ -54,6 +54,8 @@ export async function GET() {
 
   return NextResponse.json({
     today,
+    /** A supervisor/owner doing field work: /today shows a link back to their dashboard. */
+    staff: role !== "worker",
     watering: (watering ?? [])
       .map((w) => ({ ...w, assignedToMe: mine.has(w.todo_key), ownZone: ownZone(w.zone) }))
       .sort((a, b) => rank(a) - rank(b)),

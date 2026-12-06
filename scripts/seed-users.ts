@@ -92,14 +92,15 @@ async function run() {
       process.exit(1);
     }
 
-    if (account.role === "worker" && account.zones) {
+    {
+      // Every account gets a workers row: supervisors and the owner can do field work too.
       const { error: workerErr } = await supabase
         .from("workers")
         .upsert({
           worker_id: userId,
-          language: "my",
-          assigned_zones: account.zones,
-          trust_tier: "audit",
+          language: account.role === "worker" ? "my" : "th",
+          assigned_zones: account.zones ?? [],
+          trust_tier: account.role === "worker" ? "audit" : "trusted",
         }, { onConflict: "worker_id" });
 
       if (workerErr) {

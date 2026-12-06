@@ -86,3 +86,10 @@ export async function requireRole(...roles: UserRole[]): Promise<Gate> {
 export const requireStaff = () => requireRole("manager", "owner");
 export const requireOwner = () => requireRole("owner");
 export const requireWorker = () => requireRole("worker");
+/**
+ * Field work — scanning, logging tasks, "my logs", today's list. Open to supervisors (the
+ * `manager` role) and the owner as well as workers: a supervisor is a worker who also gets
+ * the supervisor screens. Every log needs a `workers` row (task_logs.worker_id FK), which
+ * migration 027 gives every staff account.
+ */
+export const requireFieldWork = () => requireRole("worker", "manager", "owner");

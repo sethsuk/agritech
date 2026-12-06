@@ -136,7 +136,7 @@ SELECT id, grp, th, th, en, sym_th, sym_th, sym_en, close_th, close_th, close_en
    'แตกใบอ่อนในช่วงออกดอกหรือติดผล อาจทำให้ดอกหรือผลร่วง', 'New leaves flushing while flowering or fruiting, which can make flowers or fruit drop',
    'ใบเข้าสู่ระยะเพสลาด ไม่แตกยอดชุดใหม่ผิดปกติ', 'Leaves have hardened off, no unusual new flush', '🌿', 70),
   ('unknown', 'other', 'ไม่แน่ใจ', 'Not sure',
-   'อธิบายอาการในหมายเหตุ หัวหน้าคนงานจะตรวจและระบุปัญหา', 'Describe what you see in the note; the crew lead will check and diagnose',
+   'อธิบายอาการในหมายเหตุ หัวหน้าคนงานจะตรวจและระบุปัญหา', 'Describe what you see in the note; the supervisor will check and diagnose',
    NULL, NULL, '❓', 99)
 ) AS v(id, grp, th, en, sym_th, sym_en, close_th, close_en, icon, ord)
 ON CONFLICT (problem_type_id) DO UPDATE SET
@@ -178,14 +178,14 @@ SELECT id, pt, kind, day, th, th, en, prods, conf, TRUE FROM (VALUES
   -- Fungal leaf spot / blight / pink disease / dieback (farm's leaf & branch fungus SOP)
   ('leaf_spot_d0', 'leaf_spot', 'treat', 0, 'ตัดและเก็บใบ/กิ่งที่เป็นโรคออกจากแปลง พ่นยาตามชนิดโรคและฉลาก (สลับกลุ่มสาร)', 'Cut and remove diseased leaves/branches; spray per disease and label (rotate chemical groups)', '{R39,R42,R43,R44}', FALSE),
   ('leaf_spot_c3', 'leaf_spot', 'check', 3, 'ตรวจว่าแผลขยายหรือมีใบไหม้เพิ่ม', 'Check whether spots spread or more leaves burn', '{}', FALSE),
-  ('leaf_spot_c7', 'leaf_spot', 'check', 7, 'ประเมินผล ถ้ายังลุกลามแจ้งหัวหน้าเพื่อพ่นสารต่างกลุ่ม', 'Assess; if still spreading, tell the crew lead (spray a different group)', '{}', FALSE),
+  ('leaf_spot_c7', 'leaf_spot', 'check', 7, 'ประเมินผล ถ้ายังลุกลามแจ้งหัวหน้าเพื่อพ่นสารต่างกลุ่ม', 'Assess; if still spreading, tell the supervisor (spray a different group)', '{}', FALSE),
   ('leaf_spot_c14', 'leaf_spot', 'check', 14, 'ตรวจใบ กิ่ง ลำต้น และโคนต้นอีกครั้ง', 'Re-check leaves, branches, trunk and base', '{}', FALSE),
   ('leaf_spot_c21', 'leaf_spot', 'check', 21, 'ตรวจใบใหม่', 'Check new leaves', '{}', FALSE),
   ('leaf_spot_c28', 'leaf_spot', 'check', 28, 'ประเมินปิดปัญหา', 'Assess whether the problem can be closed', '{}', FALSE),
 
   ('leaf_blight_d0', 'leaf_blight', 'treat', 0, 'เก็บใบที่ติดกันและเป็นโรคออก ตัดแต่งให้โปร่ง พ่นยาตามฉลาก', 'Remove stuck, diseased leaves; thin the canopy; spray per label', '{R39,R43,R44}', FALSE),
   ('leaf_blight_c3', 'leaf_blight', 'check', 3, 'ตรวจใบไหม้หรือใบติดเพิ่ม', 'Check for more blighted or stuck leaves', '{}', FALSE),
-  ('leaf_blight_c7', 'leaf_blight', 'check', 7, 'ประเมินผล ถ้ายังลุกลามแจ้งหัวหน้า', 'Assess; if still spreading, tell the crew lead', '{}', FALSE),
+  ('leaf_blight_c7', 'leaf_blight', 'check', 7, 'ประเมินผล ถ้ายังลุกลามแจ้งหัวหน้า', 'Assess; if still spreading, tell the supervisor', '{}', FALSE),
   ('leaf_blight_c14', 'leaf_blight', 'check', 14, 'ตรวจใบและกิ่งข้างเคียง', 'Check nearby leaves and branches', '{}', FALSE),
   ('leaf_blight_c28', 'leaf_blight', 'check', 28, 'ประเมินปิดปัญหา', 'Assess whether the problem can be closed', '{}', FALSE),
 
@@ -200,7 +200,7 @@ SELECT id, pt, kind, day, th, th, en, prods, conf, TRUE FROM (VALUES
   ('dieback_c28', 'dieback', 'check', 28, 'ประเมินปิดปัญหา', 'Assess whether the problem can be closed', '{}', FALSE),
 
   -- Fruit rot and sunburn: the farm has not sent steps yet — minimal drafts
-  ('fruit_rot_d0', 'fruit_rot', 'treat', 0, 'เก็บผลที่เน่าออกจากต้นและแปลง แจ้งหัวหน้าคนงาน', 'Remove rotting fruit from the tree and the plot; tell the crew lead', '{}', FALSE),
+  ('fruit_rot_d0', 'fruit_rot', 'treat', 0, 'เก็บผลที่เน่าออกจากต้นและแปลง แจ้งหัวหน้าคนงาน', 'Remove rotting fruit from the tree and the plot; tell the supervisor', '{}', FALSE),
   ('fruit_rot_c3', 'fruit_rot', 'check', 3, 'ตรวจผลเน่าเพิ่ม', 'Check for more rotting fruit', '{}', FALSE),
   ('fruit_rot_c7', 'fruit_rot', 'check', 7, 'ตรวจผลเน่าเพิ่ม', 'Check for more rotting fruit', '{}', FALSE),
   ('fruit_rot_c14', 'fruit_rot', 'check', 14, 'ประเมินปิดปัญหา', 'Assess whether the problem can be closed', '{}', FALSE),
@@ -292,19 +292,19 @@ SELECT id, pt, kind, day, th, th, en, prods, conf, TRUE FROM (VALUES
   ('soil_acidic_c90', 'soil_acidic', 'check', 90, 'ประเมินปิดปัญหา', 'Assess whether the problem can be closed', '{}', FALSE),
 
   -- Alkaline soil: the farm still owes the plan; only measuring for now
-  ('soil_alkaline_d0', 'soil_alkaline', 'treat', 0, 'วัด pH EC ตรวจดินและน้ำ แจ้งหัวหน้าคนงาน', 'Measure pH and EC, check soil and water; tell the crew lead', '{}', FALSE),
+  ('soil_alkaline_d0', 'soil_alkaline', 'treat', 0, 'วัด pH EC ตรวจดินและน้ำ แจ้งหัวหน้าคนงาน', 'Measure pH and EC, check soil and water; tell the supervisor', '{}', FALSE),
   ('soil_alkaline_c30', 'soil_alkaline', 'check', 30, 'วัด pH และอาการใบซ้ำ', 'Re-measure pH; check leaves', '{}', FALSE),
   ('soil_alkaline_c60', 'soil_alkaline', 'check', 60, 'วัด pH ซ้ำ', 'Re-measure pH', '{}', FALSE),
   ('soil_alkaline_c90', 'soil_alkaline', 'check', 90, 'ประเมินปิดปัญหา', 'Assess whether the problem can be closed', '{}', FALSE),
 
   -- Leaf flush during flowering / fruiting
-  ('leaf_flush_d0', 'leaf_flush', 'treat', 0, 'ประเมินสัดส่วนยอดอ่อน งดสารกระตุ้นยอดและไนโตรเจน แจ้งหัวหน้าคนงาน', 'Estimate how much is flushing; stop shoot stimulants and nitrogen; tell the crew lead', '{}', FALSE),
+  ('leaf_flush_d0', 'leaf_flush', 'treat', 0, 'ประเมินสัดส่วนยอดอ่อน งดสารกระตุ้นยอดและไนโตรเจน แจ้งหัวหน้าคนงาน', 'Estimate how much is flushing; stop shoot stimulants and nitrogen; tell the supervisor', '{}', FALSE),
   ('leaf_flush_c3', 'leaf_flush', 'check', 3, 'ตรวจการร่วงของดอกและผลอ่อน', 'Check for flower and young-fruit drop', '{}', FALSE),
   ('leaf_flush_c7', 'leaf_flush', 'check', 7, 'ประเมินสมดุลใบกับผล ตรวจแมลงบนใบอ่อน', 'Assess the leaf/fruit balance; check young leaves for insects', '{}', FALSE),
   ('leaf_flush_c14', 'leaf_flush', 'check', 14, 'ตรวจว่าใบเข้าระยะเพสลาด ประเมินปิดปัญหา', 'Check the leaves have hardened off; assess closing', '{}', FALSE),
 
   -- Not sure: a follow-up photo while the crew lead diagnoses
-  ('unknown_c3', 'unknown', 'check', 3, 'ถ่ายรูปติดตามอาการ ระหว่างรอหัวหน้าคนงานระบุปัญหา', 'Take follow-up photos while the crew lead diagnoses', '{}', FALSE)
+  ('unknown_c3', 'unknown', 'check', 3, 'ถ่ายรูปติดตามอาการ ระหว่างรอหัวหน้าคนงานระบุปัญหา', 'Take follow-up photos while the supervisor diagnoses', '{}', FALSE)
 ) AS v(id, pt, kind, day, th, en, prods, conf)
 ON CONFLICT (step_id) DO UPDATE SET
   problem_type_id = EXCLUDED.problem_type_id, kind = EXCLUDED.kind, day_offset = EXCLUDED.day_offset,

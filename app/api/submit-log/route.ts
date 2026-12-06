@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { requireWorker } from "@/lib/auth/gate";
+import { requireFieldWork } from "@/lib/auth/gate";
 import { verifyToken } from "@/lib/logToken";
 import { validate } from "@/lib/validation";
 import { normalizeFormData } from "@/lib/validation/normalize";
@@ -45,7 +45,7 @@ const RPC_ERROR_STATUS: Record<string, number> = {
  * Errors are `{ error: <code>, ...details }`; the client maps codes to translated text.
  */
 export async function POST(request: Request) {
-  const gate = await requireWorker();
+  const gate = await requireFieldWork();
   if (!gate.ok) return gate.response;
   const { admin, userId } = gate;
 
