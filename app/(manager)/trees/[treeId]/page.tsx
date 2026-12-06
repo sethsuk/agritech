@@ -20,6 +20,8 @@ import { RequiredLegend } from "@/components/FormField";
 import { InfoTip } from "@/components/InfoTip";
 import { ErrorState } from "@/components/QueryState";
 import { TreeHealthBadge } from "@/components/manager/TreeHealthBadge";
+import { CaseStatusBadge } from "@/components/manager/CaseStatusBadge";
+import { t } from "@/lib/i18n/t";
 import { GpsField, PlantedDateField, VarietyField, varietyFromStored, varietyOf, type VarietyValue } from "@/components/manager/TreeFields";
 import type { SetState } from "@/types/database";
 
@@ -68,7 +70,7 @@ export default function ManagerTreeDetailPage() {
     return <div className="mx-auto max-w-2xl px-4 py-6"><ErrorState error={detail.error} onRetry={() => detail.refetch()} /></div>;
   }
 
-  const { sets, recentLogs, openAlerts } = detail.data;
+  const { sets, recentLogs, openAlerts, cases } = detail.data;
   const varietyValue = varietyOf(variety);
   const dirty =
     varietyValue !== tree.variety || (planted.iso !== null && planted.iso !== tree.planted_date) || gps !== null;
@@ -130,6 +132,31 @@ export default function ManagerTreeDetailPage() {
         >
           📥 {tr("downloadQr")}
         </button>
+      </div>
+
+      {/* Problem cases (024) — live first, then recent closed; each opens its case page. */}
+      <div className="mb-4 rounded-lg border border-line bg-surface p-5" data-testid="tree-problems">
+        <h2 className="mb-3 text-sm font-semibold text-body">🩺 {tr("treeProblemsTitle")}</h2>
+        {cases.length === 0 ? (
+          <p className="text-sm text-muted">{tr("noProblemsOnTree")}</p>
+        ) : (
+          <ul className="space-y-2">
+            {cases.map((c) => (
+              <li key={c.case_id}>
+                <Link href={`/problems/${c.case_id}`} className="flex min-h-11 items-center gap-3 rounded-lg border border-line px-3 py-2 active:bg-surface-alt">
+                  <span aria-hidden className="text-xl">{c.icon}</span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-sm font-semibold text-ink">{t({ th: c.name_th, my: c.name_my, en: c.name_en }, lang)}</span>
+                    <span className="block text-xs text-muted">
+                      {tr("problemOpenedOn", { date: formatDate(c.opened_at, lang) })}{c.severity ? ` · ${tr("severityLevel", { n: c.severity })}` : ""}
+                    </span>
+                  </span>
+                  <CaseStatusBadge row={{ ...c, oldest_overdue: null }} />
+                </Link>
+              </li>
+            ))}
+          </ul>
+        )}
       </div>
 
       {/* Sets — bloom → fruit count → harvest, with derived counts */}

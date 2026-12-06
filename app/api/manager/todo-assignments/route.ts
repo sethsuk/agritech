@@ -1,0 +1,40 @@
+import { NextResponse } from "next/server";
+import { z } from "zod";
+import { requireStaff } from "@/lib/auth/gate";
+
+// To-dos are open to every worker; a manager may assign one, and it then tops that worker's
+// /today list. Keys are the derived to-dos' keys (case_todos / zone_todos todo_key).
+const KEY = z.string().regex(/^(case:[0-9a-f-]{36}:[a-z0-9_]+|zone:[A-Z]{1,3}:[LRN]:watering:\d{4}-\d{2}-\d{2})$/);
+
+/** PUT /api/manager/todo-assignments { todoKey, workerId } — assign (or re-assign). */
+export async function PUT(request: Request) {
+  const gate = await requireStaff();
+  if (!gate.ok) return gate.response;
+  const { admin, userId } = gate;
+
+  const parsed = z.object({ todoKey: KEY, workerId: z.string().uuid() }).safeParse(await request.json().catch(() => null));
+  if (!parsed.success) return NextResponse.json({ error: "bad_request" }, { status: 400 });
+  const { todoKey, workerId } = parsed.data;
+
+  const { data: worker } = await admin.from("workers").select("active").eq("worker_id", workerId).maybeSingle();
+  if (!worker?.active) return NextResponse.json({ error: "worker_not_found" }, { status: 404 });
+
+  const { error } = await admin.from("todo_assignments")
+    .upsert({ todo_key: todoKey, worker_id: workerId, assigned_by: userId, assigned_at: new Date().toISOString() });
+  if (error) {
+    console.error("assign failed:", error);
+    return NextResponse.json({ error: "server_error" }, { status: 500 });
+  }
+  return NextResponse.json({ todoKey, workerId });
+}
+
+/** DELETE /api/manager/todo-assignments { todoKey } — back to "anyone can do it". */
+export async function DELETE(request: Request) {
+  const gate = await requireStaff();
+  if (!gate.ok) return gate.response;
+  const parsed = z.object({ todoKey: KEY }).safeParse(await request.json().catch(() => null));
+  if (!parsed.success) return NextResponse.json({ error: "bad_request" }, { status: 400 });
+  const { error } = await gate.admin.from("todo_assignments").delete().eq("todo_key", parsed.data.todoKey);
+  if (error) return NextResponse.json({ error: "server_error" }, { status: 500 });
+  return NextResponse.json({ todoKey: parsed.data.todoKey });
+}

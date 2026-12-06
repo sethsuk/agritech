@@ -5,7 +5,7 @@ import { usePathname } from "next/navigation";
 import { useT } from "@/lib/i18n/LanguageContext";
 import type { DictKey } from "@/lib/i18n/dictionary";
 
-type Tab = { href: string; labelKey: DictKey; icon: string };
+type Tab = { href: string; labelKey: DictKey; icon: string; desktopOnly?: boolean };
 
 /** One tab list for the desktop top nav and the mobile bottom nav. */
 const TABS: Tab[] = [
@@ -14,6 +14,9 @@ const TABS: Tab[] = [
   { href: "/logs",      labelKey: "navLogs",     icon: "📝" },
   { href: "/workers",   labelKey: "navWorkers",  icon: "👷" },
   { href: "/trees",     labelKey: "navTrees",    icon: "🌳" },
+  // Phones reach Problems from the dashboard's problem tiles: a 6th/7th bottom tab is too
+  // narrow to tap at 375 px.
+  { href: "/problems",  labelKey: "navProblems", icon: "🩺", desktopOnly: true },
 ];
 const OWNER_TAB: Tab = { href: "/managers", labelKey: "navManagers", icon: "🗂️" };
 
@@ -48,7 +51,7 @@ export function ManagerBottomNav({ isOwner }: { isOwner?: boolean }) {
   return (
     <nav className="fixed inset-x-0 bottom-0 z-10 border-t border-line bg-surface pb-[env(safe-area-inset-bottom)] sm:hidden">
       <div className="flex">
-        {(isOwner ? [...TABS, OWNER_TAB] : TABS).map((tab) => {
+        {(isOwner ? [...TABS, OWNER_TAB] : TABS).filter((tab) => !tab.desktopOnly).map((tab) => {
           const active = isActive(tab.href);
           return (
             <Link

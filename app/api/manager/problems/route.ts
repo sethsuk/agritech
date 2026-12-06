@@ -1,0 +1,28 @@
+import { NextResponse } from "next/server";
+import { requireStaff } from "@/lib/auth/gate";
+import { fetchAll } from "@/lib/supabase/fetchAll";
+
+const CLOSED_LIMIT = 200;
+
+/**
+ * GET /api/manager/problems — every live problem case (open or waiting to close) with its
+ * to-do summary (problem_case_list, 025), plus the most recently closed ones. The page
+ * filters zone / group / severity / status client-side, so switching filters needs no request.
+ */
+export async function GET() {
+  const gate = await requireStaff();
+  if (!gate.ok) return gate.response;
+  const { admin } = gate;
+
+  const [live, closed] = await Promise.all([
+    fetchAll((from, to) => admin.from("problem_case_list").select("*").in("status", ["open", "ready_to_close"])
+      .order("opened_at", { ascending: false }).order("case_id").range(from, to)),
+    admin.from("problem_case_list").select("*").eq("status", "closed")
+      .order("closed_at", { ascending: false }).limit(CLOSED_LIMIT),
+  ]);
+  if (live.error || closed.error) {
+    console.error("problems load failed:", live.error ?? closed.error);
+    return NextResponse.json({ error: "server_error" }, { status: 500 });
+  }
+  return NextResponse.json({ cases: [...(live.data ?? []), ...(closed.data ?? [])] });
+}

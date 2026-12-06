@@ -7,7 +7,7 @@ import { TREE_LOCATION_MAX_ACCURACY_M } from "@/lib/geo";
 import type { DbTree } from "@/types/database";
 
 // GET   /api/manager/trees/:treeId — tree + live status + every set (with derived
-//       counts) + recent logs (corrections applied, voids removed) + open alerts.
+//       counts) + recent logs (corrections applied, voids removed) + open alerts + problem cases.
 // PATCH /api/manager/trees/:treeId — edit variety / planted date / GPS, or retire.
 
 export async function GET(_request: Request, ctx: { params: Promise<{ treeId: string }> }) {
@@ -16,7 +16,7 @@ export async function GET(_request: Request, ctx: { params: Promise<{ treeId: st
   if (!gate.ok) return gate.response;
   const { admin } = gate;
 
-  const [tree, summary, sets, recentLogs, openAlerts] = await Promise.all([
+  const [tree, summary, sets, recentLogs, openAlerts, cases] = await Promise.all([
     admin.from("trees").select("*").eq("tree_id", treeId).maybeSingle(),
     admin.from("tree_summary").select("*").eq("tree_id", treeId).maybeSingle(),
     admin.from("set_state").select("*").eq("tree_id", treeId).order("bloom_date", { ascending: false }),
@@ -30,6 +30,11 @@ export async function GET(_request: Request, ctx: { params: Promise<{ treeId: st
       .eq("tree_id", treeId)
       .in("status", ["open", "reviewed"])
       .order("created_at", { ascending: false }),
+    // Problem cases (024): live ones first, then the most recent closed.
+    admin.from("problem_case_list")
+      .select("case_id, problem_type_id, name_th, name_my, name_en, icon, status, severity, opened_at, closed_at, overdue_count, next_due")
+      .eq("tree_id", treeId).neq("status", "voided")
+      .order("opened_at", { ascending: false }).limit(20),
   ]);
 
   if (!tree.data) return NextResponse.json({ error: "tree_not_found" }, { status: 404 });
@@ -40,6 +45,7 @@ export async function GET(_request: Request, ctx: { params: Promise<{ treeId: st
     sets: sets.data ?? [],
     recentLogs: recentLogs.data ?? [],
     openAlerts: openAlerts.data ?? [],
+    cases: cases.data ?? [],
   });
 }
 

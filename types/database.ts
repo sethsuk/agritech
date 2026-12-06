@@ -330,6 +330,40 @@ export interface CaseTodo {
   due_today: boolean;
 }
 
+/** problem_case_list (025) — a case for the managers' list, with its to-do summary. */
+export interface ProblemCaseListRow extends ProblemCaseState {
+  overdue_count: number;
+  oldest_overdue: string | null;
+  next_due: string | null;
+}
+
+/** A manager's action on a case (problem_case_actions). */
+export interface DbProblemCaseAction {
+  action_id: string;
+  case_id: string;
+  action: "set_severity" | "set_problem_type" | "extend" | "close" | "reopen";
+  actor: string;
+  at: string;
+  severity: number | null;
+  problem_type_id: string | null;
+  photo_url: string | null;
+  note: string | null;
+}
+
+/** problem_case_logs — a case's live logs (effective_task_logs + case_id / step_id). */
+export interface ProblemCaseLog extends EffectiveTaskLog {
+  case_id: string;
+  step_id: string | null;
+}
+
+/** worker_problem_timeliness (025) — plan steps done on time / late, last 90 days. */
+export interface WorkerProblemTimeliness {
+  worker_id: string;
+  on_time: number;
+  late: number;
+  assigned_overdue: number;
+}
+
 /** zone_todos — today's watering for one zone side. */
 export interface ZoneTodo {
   todo_key: string;
@@ -482,6 +516,7 @@ export interface Database {
       problem_types: Table<DbProblemType>;
       problem_steps: Table<DbProblemStep>;
       problem_cases: Table<DbProblemCase>;
+      problem_case_actions: Table<DbProblemCaseAction>;
       zone_routine_logs: Table<{
         routine_log_id: string; zone: string; side: string; routine: "watering"; day: string;
         worker_id: string; duration_minutes: number | null; note: string | null; created_at: string;
@@ -496,6 +531,9 @@ export interface Database {
       problem_case_state: { Row: Flatten<ProblemCaseState>; Relationships: [] };
       case_todos: { Row: Flatten<CaseTodo>; Relationships: [] };
       zone_todos: { Row: Flatten<ZoneTodo>; Relationships: [] };
+      problem_case_list: { Row: Flatten<ProblemCaseListRow>; Relationships: [] };
+      problem_case_logs: { Row: Flatten<ProblemCaseLog>; Relationships: [] };
+      worker_problem_timeliness: { Row: Flatten<WorkerProblemTimeliness>; Relationships: [] };
     };
     Functions: {
       submit_task_log: { Args: { p: Record<string, unknown> }; Returns: RpcResult };

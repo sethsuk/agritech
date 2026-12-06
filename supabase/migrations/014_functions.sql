@@ -738,6 +738,32 @@ BEGIN
       FROM public.set_state s JOIN public.trees t ON t.tree_id = s.tree_id
       WHERE s.closed_at IS NULL AND s.harvest_window_end < d_today
     ), '[]'::jsonb),
+    -- Live problem cases per zone (024/025): open, waiting for a manager to close, and
+    -- with to-dos overdue; plus the overdue cases themselves (oldest first).
+    'problems', COALESCE((
+      SELECT jsonb_agg(jsonb_build_object('zone', zone, 'side', side, 'open', n_open,
+                                          'ready', n_ready, 'overdue', n_overdue))
+      FROM (
+        SELECT zone, side,
+          COUNT(*) FILTER (WHERE status = 'open')::int AS n_open,
+          COUNT(*) FILTER (WHERE status = 'ready_to_close')::int AS n_ready,
+          COUNT(*) FILTER (WHERE overdue_count > 0)::int AS n_overdue
+        FROM public.problem_case_list WHERE status IN ('open', 'ready_to_close')
+        GROUP BY zone, side
+      ) pz
+    ), '[]'::jsonb),
+    'overdueProblems', COALESCE((
+      SELECT jsonb_agg(jsonb_build_object(
+        'case_id', case_id, 'tree_id', tree_id, 'zone', zone, 'side', side,
+        'name_th', name_th, 'name_my', name_my, 'name_en', name_en, 'icon', icon,
+        'severity', severity, 'oldest_overdue', oldest_overdue
+      ) ORDER BY oldest_overdue, tree_id)
+      FROM (
+        SELECT * FROM public.problem_case_list
+        WHERE status = 'open' AND overdue_count > 0
+        ORDER BY oldest_overdue, tree_id LIMIT 100
+      ) op
+    ), '[]'::jsonb),
     -- The 20 newest per zone: a LIMIT per zone walking the recent-roots index, instead of
     -- ranking every log with a window function.
     'recentLogs', COALESCE((
