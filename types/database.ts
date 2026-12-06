@@ -139,7 +139,8 @@ export interface DbTree {
   side: Side;
   row_num: number;
   position: number;
-  planted_date: string;
+  /** NULL when nobody has recorded it (new zones arrive from the survey without ages). */
+  planted_date: string | null;
   variety: string;
   status: TreeStatus;
   retired_date: string | null;

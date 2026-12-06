@@ -61,16 +61,18 @@ export function VarietyField({ value, onChange }: { value: VarietyValue; onChang
  * reported after the field loses focus or the form is submitted.
  */
 export function PlantedDateField({
-  initial, state, onChange, showAllErrors,
+  initial, state, onChange, showAllErrors, optional = false,
 }: {
-  initial: string;
+  initial: string | null;
   state: DateInputState;
   onChange: (s: DateInputState) => void;
   showAllErrors: boolean;
+  /** May stay blank — a tree nobody has recorded a planting date for (new survey zones). */
+  optional?: boolean;
 }) {
   const { tr } = useT();
   const [blurred, setBlurred] = useState(false);
-  const missing = !state.iso && !state.problem;
+  const missing = !optional && !state.iso && !state.problem;
   const problem =
     state.problem && (state.problem !== "dateIncomplete" || blurred || showAllErrors) ? state.problem
     : missing && showAllErrors ? "dateIncomplete"
@@ -81,15 +83,15 @@ export function PlantedDateField({
       <FormField
         htmlFor="tree-planted"
         label={tr("plantedDateLabel")}
-        required
+        required={!optional}
         hint={tr("dateFormatHint")}
         error={problem ? tr(problem) : undefined}
       >
         <DateInputDMY
           id="tree-planted"
-          value={initial}
+          value={initial ?? ""}
           onChange={onChange}
-          required
+          required={!optional}
           invalid={!!problem}
           describedBy={problem ? "tree-planted-error" : "tree-planted-hint"}
         />

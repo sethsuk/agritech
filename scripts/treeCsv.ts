@@ -1,11 +1,13 @@
-import { readFileSync } from "fs";
+import { readdirSync, readFileSync } from "fs";
 import { resolve } from "path";
 import { parseTreeId, type ParsedTreeId } from "../lib/treeId";
 
-// The cleaned field survey (one row per tree), produced by scripts/normalize-tree-sheet.ts
-// from the field team's Google Sheet. Read by the QR label generator, the tree sync and the
-// dev tree seed, so all three agree on what trees exist.
+// The cleaned field survey (one row per tree). Zone A's file is produced by
+// scripts/normalize-tree-sheet.ts from the field team's Google Sheet; later zones get their
+// own data/trees_zone_<x>.csv (same columns). The QR label generator and the tree sync read
+// every file (readAllTreeCsvs), so they agree on what trees exist; the dev seed reads zone A.
 export const TREE_CSV_PATH = resolve(process.cwd(), "data/trees_zone_a.csv");
+const DATA_DIR = resolve(process.cwd(), "data");
 
 export const TREE_CSV_COLUMNS = [
   "tree_id", "age_years", "variety_th", "variety", "planted_date", "condition", "problem", "notes",
@@ -57,6 +59,18 @@ export function readTreeCsv(path = TREE_CSV_PATH): TreeCsvRow[] {
     seen.add(cols.tree_id);
     return { ...cols, parsed };
   });
+}
+
+/** Every data/trees_*.csv, as one list (a tree listed in two files is an error). */
+export function readAllTreeCsvs(): TreeCsvRow[] {
+  const files = readdirSync(DATA_DIR).filter((f) => /^trees_.*\.csv$/.test(f)).sort();
+  const all = files.flatMap((f) => readTreeCsv(resolve(DATA_DIR, f)));
+  const seen = new Set<string>();
+  for (const t of all) {
+    if (seen.has(t.tree_id)) throw new Error(`tree ${t.tree_id} is listed in more than one data/trees_*.csv`);
+    seen.add(t.tree_id);
+  }
+  return all;
 }
 
 // --- Survey rules (the owner's decisions, Dec 2026) ---

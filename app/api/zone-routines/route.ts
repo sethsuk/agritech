@@ -6,7 +6,7 @@ import type { Side } from "@/lib/treeId";
 
 const BodySchema = z.object({
   zone: z.string().regex(/^[A-Z]{1,3}$/),
-  side: z.enum(["L", "R", "N"]),
+  side: z.enum(["L", "R", "N", ""]),
   routine: z.literal("watering"),
   durationMinutes: z.number().int().min(0).max(600).nullable().optional(),
   note: z.string().trim().max(500).nullable().optional(),
@@ -54,7 +54,7 @@ export async function POST(request: Request) {
 
 const UndoSchema = z.object({
   zone: z.string().regex(/^[A-Z]{1,3}$/),
-  side: z.enum(["L", "R", "N"]),
+  side: z.enum(["L", "R", "N", ""]),
   routine: z.literal("watering"),
 });
 

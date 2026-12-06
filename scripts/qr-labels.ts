@@ -1,10 +1,12 @@
 /**
  * Printable QR labels for the trees, to be laminated and attached in the field.
  *
- *   npm run qr:labels                       → qr-labels/AL.pdf, AR.pdf, AN.pdf (one per section)
+ *   npm run qr:labels                       → qr-labels/AL.pdf, AR.pdf, AN.pdf, D.pdf, EL.pdf… (one per section)
+ *   npm run qr:labels -- --sections D,EL,ER → only those sections
  *   npm run qr:labels -- --sample AL1-1     → qr-labels/sample.pdf (one label, to check before printing all)
  *
- * Reads data/trees_zone_a.csv. Each label: QR, tree code, and "พันธุ์ : <variety_th>" (blank after
+ * Reads every data/trees_*.csv. A section is a zone + side ("AL"), or just the zone ("D") for a
+ * zone without sides. Each label: QR, tree code, and "พันธุ์ : <variety_th>" (blank after
  * the colon when unknown). A4, 2 × 2 labels per page with dashed cut lines; every tree row
  * starts a new page with a heading, so the pages for one row can be handed to one person.
  * The QR encodes qrCodeForTreeId() — the same value stored in trees.qr_code and matched by
@@ -16,7 +18,7 @@ import QRCode from "qrcode";
 import fontkit from "@pdf-lib/fontkit";
 import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFPage } from "pdf-lib";
 import { parseTreeId, qrCodeForTreeId } from "../lib/treeId";
-import { readTreeCsv } from "./treeCsv";
+import { readAllTreeCsvs } from "./treeCsv";
 
 const OUT_DIR = resolve(process.cwd(), "qr-labels");
 
@@ -119,7 +121,7 @@ async function newDoc() {
 async function sample(treeId: string) {
   const id = treeId.trim().toUpperCase();
   if (!parseTreeId(id)) throw new Error(`invalid tree ID "${treeId}"`);
-  const row = readTreeCsv().find((t) => t.tree_id === id);
+  const row = readAllTreeCsvs().find((t) => t.tree_id === id);
   const { doc, fonts } = await newDoc();
   doc.setTitle(`QR label sample ${id}`);
   const page = doc.addPage([PAGE_W, PAGE_H]);
@@ -131,8 +133,9 @@ async function sample(treeId: string) {
   console.log(`✓ ${out}`);
 }
 
-async function all() {
-  const trees = readTreeCsv();
+async function all(only: Set<string> | null) {
+  const trees = readAllTreeCsvs().filter((t) => !only || only.has(`${t.parsed.zone}${t.parsed.side}`));
+  if (!trees.length) throw new Error("no trees in the selected sections");
   const varietyTh = new Map(trees.map((t) => [t.tree_id, t.variety_th]));
   const sections = new Map<string, Map<number, string[]>>();
   for (const t of trees) {
@@ -173,7 +176,7 @@ async function all() {
     console.log(`✓ ${out}  ${labels} labels, ${totalPages} pages`);
     totalLabels += labels;
   }
-  console.log(`\n${totalLabels} labels total (CSV has ${trees.length} trees).`);
+  console.log(`\n${totalLabels} labels total (CSVs have ${trees.length} trees${only ? " in those sections" : ""}).`);
   if (totalLabels !== trees.length) throw new Error("label count does not match tree count");
 }
 
@@ -181,7 +184,10 @@ async function main() {
   mkdirSync(OUT_DIR, { recursive: true });
   const i = process.argv.indexOf("--sample");
   if (i !== -1) await sample(process.argv[i + 1] ?? "AL1-1");
-  else await all();
+  else {
+    const j = process.argv.indexOf("--sections");
+    await all(j !== -1 ? new Set((process.argv[j + 1] ?? "").toUpperCase().split(",").filter(Boolean)) : null);
+  }
 }
 
 main().catch((err) => { console.error("❌", err instanceof Error ? err.message : err); process.exit(1); });
