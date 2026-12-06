@@ -347,6 +347,9 @@ lifecycle in `problem_cases`, everything else derived. At most one live case per
   logged from `/today`; root/base-rot trees are listed to water less. Not a task_log (no tree/QR).
   It replaced the per-tree `watering_v1` task (retired like `pest_inspection_v1`: inactive, old
   logs still render). e2e specs use the soil check as their quick task (`helpers.QUICK_TASK`).
+- A manager can open a case without a report (`manager_open_case`, `026`; action `open`
+  carries the severity) — `scripts/open-survey-cases.ts` (dry run; `--apply --actor <email>`)
+  does this for the survey's recorded problems.
 - `todo_assignments` lets a manager assign a to-do (`todo_key`) to a worker; it tops their list.
 - **Manager screens** (`025_problem_reports.sql`): `/problems` (list from `problem_case_list`:
   case state + overdue count / next due) and `/problems/[caseId]` (timeline with photos,

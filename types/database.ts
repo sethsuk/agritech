@@ -341,7 +341,8 @@ export interface ProblemCaseListRow extends ProblemCaseState {
 export interface DbProblemCaseAction {
   action_id: string;
   case_id: string;
-  action: "set_severity" | "set_problem_type" | "extend" | "close" | "reopen";
+  /** open: a manager opened the case without a worker's report (026). */
+  action: "open" | "set_severity" | "set_problem_type" | "extend" | "close" | "reopen";
   actor: string;
   at: string;
   severity: number | null;

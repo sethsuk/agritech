@@ -103,7 +103,8 @@ CREATE INDEX IF NOT EXISTS idx_problem_cases_tree ON public.problem_cases(tree_i
 CREATE TABLE IF NOT EXISTS public.problem_case_actions (
   action_id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   case_id UUID NOT NULL REFERENCES public.problem_cases(case_id),
-  action TEXT NOT NULL CHECK (action IN ('set_severity', 'set_problem_type', 'extend', 'close', 'reopen')),
+  -- 'open': a manager opened the case without a worker's report (026 manager_open_case).
+  action TEXT NOT NULL CHECK (action IN ('open', 'set_severity', 'set_problem_type', 'extend', 'close', 'reopen')),
   actor UUID NOT NULL REFERENCES public.users(id),
   at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp(),
   severity SMALLINT CHECK (severity BETWEEN 1 AND 4),
@@ -235,7 +236,7 @@ LEFT JOIN LATERAL (
       AND (l.form_data->>'severity') ~ '^[1-4]$'
     UNION ALL
     SELECT a.severity, a.at FROM public.problem_case_actions a
-    WHERE a.case_id = c.case_id AND a.action = 'set_severity'
+    WHERE a.case_id = c.case_id AND a.action IN ('set_severity', 'open') AND a.severity IS NOT NULL
   ) s ORDER BY s.at DESC LIMIT 1
 ) sev ON TRUE
 LEFT JOIN LATERAL (
@@ -420,7 +421,9 @@ BEGIN
     RETURN;
   END IF;
 
-  IF NOT EXISTS (SELECT 1 FROM public.effective_task_logs WHERE log_id = c.report_log_id) THEN
+  -- A case a manager opened has no report (report_log_id NULL); only a retracted report voids.
+  IF c.report_log_id IS NOT NULL
+     AND NOT EXISTS (SELECT 1 FROM public.effective_task_logs WHERE log_id = c.report_log_id) THEN
     v_status := 'voided';
   ELSE
     SELECT COALESCE(l.form_data->>'ready_to_close', 'false') = 'true' INTO v_ready

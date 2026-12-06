@@ -565,6 +565,7 @@ export const dict = {
   caseActionDone_extend: { th: "เริ่มแผนรักษาใหม่แล้ว", my: "အစီအစဉ် ပြန်စပြီ", en: "Plan restarted" },
   caseActionDone_close: { th: "ปิดปัญหาแล้ว", my: "ပြဿနာ ပိတ်ပြီး", en: "Problem closed" },
   caseActionDone_reopen: { th: "เปิดปัญหาอีกครั้งแล้ว", my: "ပြဿနာ ပြန်ဖွင့်ပြီး", en: "Problem reopened" },
+  caseAction_open: { th: "เปิดปัญหา", my: "ပြဿနာ ဖွင့်", en: "opened the problem" },
   caseAction_set_severity: { th: "เปลี่ยนความรุนแรง", my: "ပြင်းထန်မှု ပြောင်း", en: "changed severity" },
   caseAction_set_problem_type: { th: "เปลี่ยนปัญหา", my: "ပြဿနာ ပြောင်း", en: "changed diagnosis" },
   caseAction_extend: { th: "เริ่มแผนใหม่", my: "အစီအစဉ် ပြန်စ", en: "restarted the plan" },
