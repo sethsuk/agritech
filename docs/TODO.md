@@ -111,6 +111,8 @@ lead = a manager account, grouped problem list, fixed check days.
 - [ ] **T-084** Open cases for the survey's 39 problem trees `area:ops` `size:S`
   - Blocked by: T-080 on prod
   - Done when: survey problem text → problem types mapping shown to the owner; dry run; applied to prod with approval.
+  - Notes: `scripts/open-survey-cases.ts` (PR C). Dry run: 34 cases (21 root rot, 10 stunting,
+    3 not sure); the 5 borer trees are marked แก้ไขแล้ว and skipped.
 - [ ] **T-085** Reference photos per problem type in the picker `area:worker-ui` `size:M`
   - Blocked by: T-087 (the farm's own photos — the SOP's web images aren't usable)
 - [ ] **T-086** Richer follow-up check (lesion size, new lesions, leaf drop…) `area:worker-ui` `size:M`
