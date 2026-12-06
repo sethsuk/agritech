@@ -20,7 +20,7 @@ BEGIN
 
   c := (pg_temp.psubmit('problem_report', '{"problem_type":"root_rot","location":["root"],"severity":"2","photo_spot":"x"}', 10)->>'case_id')::uuid;
   -- Pretend the problem was reported 10 days ago: day-0 and day-7 steps are now overdue.
-  UPDATE public.problem_cases SET plan_started_at = now() - interval '10 days' WHERE case_id = c;
+  UPDATE public.problem_cases SET plan_started_at = now() - interval '10 days', opened_at = now() - interval '10 days' WHERE case_id = c;
 
   -- Day-0 step done today → late; day-28 step done today → on time.
   PERFORM pg_temp.psubmit('problem_treat', '{"product":"none","photo_mix":"x"}', 20, c, 'root_rot_w1');
@@ -37,6 +37,10 @@ BEGIN
   SELECT * INTO row FROM public.problem_case_list WHERE case_id = c;
   ASSERT row.overdue_count >= 1 AND row.oldest_overdue < (now() AT TIME ZONE 'Asia/Bangkok')::date, 'list shows overdue';
   ASSERT row.next_due IS NOT NULL, 'list shows the next due date';
+  -- Overdue counts visits: several overdue checks are one visit.
+  ASSERT (SELECT count(*) FROM public.case_todos WHERE case_id = c AND overdue AND kind = 'check') >= 2, 'setup: 2+ overdue checks';
+  ASSERT row.overdue_count = 1 + (SELECT count(*) FROM public.case_todos WHERE case_id = c AND overdue AND kind = 'treat'),
+    'overdue checks count once: ' || row.overdue_count;
 
   snap := public.dashboard_snapshot(3);
   SELECT z INTO zone_row FROM jsonb_array_elements(snap->'problems') z WHERE z->>'zone' = 'Z' AND z->>'side' = 'L';

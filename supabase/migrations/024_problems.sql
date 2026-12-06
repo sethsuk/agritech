@@ -409,6 +409,9 @@ $$;
 --   report voided              → voided
 --   latest check proposes close → ready_to_close
 --   otherwise                  → open
+-- Only checks since the plan (re)started count: reopen, extend and a new diagnosis reset
+-- plan_started_at, so an old "looks recovered" check can't flip the case straight back.
+-- (Same rule as case_todos.)
 CREATE OR REPLACE FUNCTION public.sync_case(p_case UUID)
 RETURNS VOID LANGUAGE plpgsql SET search_path = public, pg_temp AS $$
 DECLARE
@@ -429,6 +432,7 @@ BEGIN
     SELECT COALESCE(l.form_data->>'ready_to_close', 'false') = 'true' INTO v_ready
     FROM public.problem_case_logs l
     WHERE l.case_id = p_case AND l.task_type = 'problem_check'
+      AND l.submitted_at >= c.plan_started_at
     ORDER BY l.submitted_at DESC LIMIT 1;
     v_status := CASE WHEN COALESCE(v_ready, FALSE) THEN 'ready_to_close' ELSE 'open' END;
   END IF;
@@ -484,9 +488,11 @@ BEGIN
     EXCEPTION WHEN unique_violation THEN
       RETURN jsonb_build_object('error', 'problem_already_open', 'problem_type', p_problem_type);
     END;
+    PERFORM public.sync_case(p_case);
 
   ELSIF p_action = 'extend' THEN
     UPDATE public.problem_cases SET plan_started_at = clock_timestamp() WHERE case_id = p_case;
+    PERFORM public.sync_case(p_case);
 
   ELSIF p_action = 'close' THEN
     IF p_photo_url IS NULL OR p_photo_url = '' THEN

@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { redirect } from "next/navigation";
 import { getSession } from "@/lib/auth/gate";
+import { SignedInProvider } from "@/components/worker/SignedInContext";
 
 export default async function WorkerLayout({ children }: { children: ReactNode }) {
   const me = await getSession();
@@ -12,8 +13,10 @@ export default async function WorkerLayout({ children }: { children: ReactNode }
   if (!me.active) redirect("/login?reason=inactive");
 
   return (
-    <div className="min-h-dvh bg-surface-alt">
-      {children}
-    </div>
+    <SignedInProvider name={me.displayName}>
+      <div className="min-h-dvh bg-surface-alt">
+        {children}
+      </div>
+    </SignedInProvider>
   );
 }

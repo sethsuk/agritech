@@ -57,7 +57,11 @@ export async function GET() {
     /** A supervisor/owner doing field work: /today shows a link back to their dashboard. */
     staff: role !== "worker",
     watering: (watering ?? [])
-      .map((w) => ({ ...w, assignedToMe: mine.has(w.todo_key), ownZone: ownZone(w.zone) }))
+      .map((w) => ({
+        ...w, assignedToMe: mine.has(w.todo_key), ownZone: ownZone(w.zone),
+        /** Today's watering can be undone by whoever logged it, or a supervisor (zone-routines DELETE). */
+        canUndo: w.done && (w.done_by === userId || role !== "worker"),
+      }))
       .sort((a, b) => rank(a) - rank(b)),
     todos: result,
   });

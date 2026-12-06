@@ -214,7 +214,7 @@ This is the core domain flow and spans several files:
    - **Token renewal:** `start-log` accepts `previousToken` (an expired or draft-restored token for
      the same worker/tree/task, ≤ 12 h old) and keeps its form-open/QR-scan times, photo decision
      and submission id — so a timed-out or restored form isn't flagged "too fast" and can't be
-     duplicated. The task-page draft stores the token for this.
+     duplicated. The task-page draft (`lib/client/drafts.ts`: localStorage, per person, ≤ 12 h) stores the token for this.
    - **Lock order:** every set-touching RPC (`submit`, `correct`, `void`, `manager_set_failed`)
      locks the **tree row first**, so writes to one tree serialize and `sync_set` sees them all.
 5. `SKIP_VALIDATION=true` (env var, also toggled by `npm run dev:test`) skips the photo-audit roll

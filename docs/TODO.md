@@ -85,6 +85,24 @@ With Claude Code: `claude --worktree task-T-021` gives each session its own chec
   - Blocked by: —
   - Done when: merged with refreshed screenshots, or closed with a note why.
 
+- [ ] **T-054** Error monitoring (Sentry or similar) `area:ops` `size:S`
+  - Why: moved up from Later (Dec 2026 review) — the real team starts using the app; today
+    a server error is only visible in Vercel's logs if someone goes looking.
+  - Blocked by: —
+- [ ] **T-055** Verify a Supabase backup restore works `area:ops` `size:S`
+  - Why: moved up from Later (Dec 2026 review) — prod now holds real farm records.
+  - Blocked by: —
+- [ ] **T-091** Re-tier a problem's alert when a supervisor changes its severity `area:sql` `size:S`
+  - Why: `manager_case_action` `set_severity` leaves the report's `problem_reported` alert at
+    its original tier (a level-1 report raised to 4 stays tier 2).
+  - Files: `supabase/migrations/024_problems.sql`, `tests/sql/10_problem_cases.sql`
+  - Blocked by: —
+- [ ] **T-092** Block Submit while an optional photo is still uploading `area:worker-ui` `size:S`
+  - Why: submitting mid-upload saves the log without the photo (`PhotoCapture` keeps its
+    uploading state to itself).
+  - Files: `components/worker/PhotoCapture.tsx`, the task page, `TaskFormRenderer.tsx`
+  - Blocked by: —
+
 ## Feature: tree problems, treatment to-dos, zone watering
 
 Design: CLAUDE.md "Problems — report → treat → check → close". This **replaced** the earlier
@@ -147,10 +165,6 @@ mixing list (T-044) — both dropped; doses deferred to "the next phase". Non-tr
 - [ ] **T-052** Alert: set past its harvest window without a harvest `area:sql` `size:M`
   - Blocked by: —
 - [ ] **T-053** Behavioural fraud checks (Layer 5: always-clean worker, volume spikes) `area:sql` `size:L`
-  - Blocked by: —
-- [ ] **T-054** Error monitoring (Sentry or similar) `area:ops` `size:S`
-  - Blocked by: —
-- [ ] **T-055** Verify a Supabase backup restore works `area:ops` `size:S`
   - Blocked by: —
 - [ ] **T-056** Offline submission queue `area:worker-ui` `size:L`
   - Blocked by: —

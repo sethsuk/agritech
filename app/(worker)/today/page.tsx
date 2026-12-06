@@ -10,6 +10,7 @@ import { errorMessage } from "@/lib/i18n/labels";
 import { api, errorBody } from "@/lib/client/api";
 import { qk, useToday, type Today, type TodayTodo } from "@/lib/client/queries";
 import { zoneKey } from "@/lib/treeId";
+import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { formatDateTime } from "@/lib/time";
 import { WorkerHeader } from "@/components/worker/WorkerHeader";
 import { DueLabel } from "@/components/worker/CaseTodoLink";
@@ -130,7 +131,22 @@ function WateringRow({ row }: { row: Today["watering"][number] }) {
   const [minutes, setMinutes] = useState(30);
   const [note, setNote] = useState("");
   const [saving, setSaving] = useState(false);
+  const [confirmUndo, setConfirmUndo] = useState(false);
   const label = zoneKey(row.zone, row.side);
+
+  async function undo() {
+    setConfirmUndo(false);
+    setSaving(true);
+    try {
+      await api("/api/zone-routines", { method: "DELETE", json: { zone: row.zone, side: row.side, routine: "watering" } });
+      toast.success(tr("wateringUndoneToast", { zone: label }));
+    } catch (err) {
+      toast.error(errorMessage(errorBody(err), lang), { duration: 6000 });
+    } finally {
+      setSaving(false);
+      queryClient.invalidateQueries({ queryKey: qk.today });
+    }
+  }
 
   async function save() {
     setSaving(true);
@@ -161,12 +177,27 @@ function WateringRow({ row }: { row: Today["watering"][number] }) {
           </p>
           {row.assignedToMe && !row.done && <p className="text-sm font-semibold text-status-ink">👤 {tr("todoAssignedToYou")}</p>}
         </div>
+        {row.done && row.canUndo && (
+          <button type="button" disabled={saving} onClick={() => setConfirmUndo(true)}
+            className="min-h-15 flex-shrink-0 rounded-lg border border-line bg-surface px-4 text-base font-semibold text-body active:bg-surface-alt">
+            ↩ {tr("undoWateringButton")}
+          </button>
+        )}
         {!row.done && !open && (
           <button type="button" onClick={() => setOpen(true)} className="min-h-15 flex-shrink-0 rounded-lg bg-primary px-4 text-base font-semibold text-white active:bg-primary-press">
             {tr("logWateringButton")}
           </button>
         )}
       </div>
+
+      <ConfirmDialog
+        open={confirmUndo}
+        title={tr("undoWateringTitle", { zone: label })}
+        confirmLabel={tr("undoWateringButton")}
+        destructive
+        onConfirm={undo}
+        onCancel={() => setConfirmUndo(false)}
+      />
 
       {row.reduce_water_trees.length > 0 && (
         <p className="mt-2 rounded-lg bg-caution-tint p-2 text-sm text-caution-ink">

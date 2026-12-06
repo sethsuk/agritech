@@ -5,13 +5,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { createClient } from "@/lib/supabase/client";
 import { RECENT_TREES_KEY, clearScan } from "@/lib/client/scanContext";
 import { forgetUser } from "@/lib/i18n/LanguageContext";
-
-/** Remove this tab's unsaved task-form drafts (they hold the previous user's entries). */
-export function clearDrafts() {
-  try {
-    for (const k of Object.keys(sessionStorage)) if (k.startsWith("draft:")) sessionStorage.removeItem(k);
-  } catch { /* storage blocked */ }
-}
+import { clearDrafts } from "@/lib/client/drafts";
 
 /**
  * Sign out AND forget everything cached for this user. Farm phones are shared: without

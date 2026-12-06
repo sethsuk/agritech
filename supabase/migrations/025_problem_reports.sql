@@ -41,6 +41,8 @@ LEFT JOIN (
 
 -- problem_case_list — one row per case for the managers' list: the case state plus a
 -- to-do summary (how many are overdue, the next due date) and whether anything is assigned.
+-- overdue_count counts VISITS needed, like lib/derived/todos.ts actionableTodos: each
+-- overdue treatment, plus one for any overdue checks (one visit covers them all).
 CREATE OR REPLACE VIEW public.problem_case_list WITH (security_invoker = true) AS
 SELECT
   st.*,
@@ -50,7 +52,8 @@ SELECT
 FROM public.problem_case_state st
 LEFT JOIN (
   SELECT case_id,
-         COUNT(*) FILTER (WHERE overdue)::int AS overdue_count,
+         (COUNT(*) FILTER (WHERE overdue AND kind = 'treat')
+          + CASE WHEN bool_or(overdue AND kind = 'check') THEN 1 ELSE 0 END)::int AS overdue_count,
          MIN(due_date) FILTER (WHERE overdue) AS oldest_overdue,
          MIN(due_date) FILTER (WHERE NOT done AND NOT overdue) AS next_due
   FROM public.case_todos GROUP BY case_id

@@ -5,6 +5,8 @@ import { LanguageToggle } from "@/components/LanguageToggle";
 import { useLang } from "@/lib/i18n/LanguageContext";
 import { t } from "@/lib/i18n/t";
 import { dict } from "@/lib/i18n/dictionary";
+import { tr } from "@/lib/i18n/labels";
+import { useSignedInName } from "@/components/worker/SignedInContext";
 
 type HomeProps = {
   variant: "home";
@@ -31,13 +33,21 @@ export function WorkerHeader(props: Props) {
   const { lang } = useLang();
 
   const handleLogout = useSignOut();
+  const me = useSignedInName();
 
   if (props.variant === "home") {
     return (
       <header className="sticky top-0 z-20 flex items-center justify-between border-b border-line bg-surface px-4 py-3">
-        <div className="flex items-center gap-2">
+        <div className="flex min-w-0 items-center gap-2">
           <span className="text-xl">🌳</span>
-          <span className="text-base font-bold text-primary-ink">{t(dict.appName, lang)}</span>
+          <div className="min-w-0">
+            <div className="truncate text-base font-bold text-primary-ink">{t(dict.appName, lang)}</div>
+            {me && (
+              <div className="truncate text-sm text-muted" data-testid="signed-in-as" aria-label={tr("signedInAs", lang, { name: me })}>
+                👤 {me}
+              </div>
+            )}
+          </div>
         </div>
         <div className="flex items-center gap-2">
           <LanguageToggle size="worker" />

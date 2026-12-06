@@ -12,6 +12,7 @@ import { firstMissingRequiredField } from "@/lib/validation/fields";
 import { api, ApiError, errorBody } from "@/lib/client/api";
 import { qk, useTaskDefs, useWorkerTree } from "@/lib/client/queries";
 import { scanFor } from "@/lib/client/scanContext";
+import { draftKey, readDraft, removeDraft, writeDraft } from "@/lib/client/drafts";
 import { zoneKey } from "@/lib/treeId";
 import { WorkerHeader } from "@/components/worker/WorkerHeader";
 import { TaskFormRenderer, fieldDomId } from "@/components/worker/TaskFormRenderer";
@@ -24,26 +25,6 @@ interface StartLogResponse {
   logToken: string;
   photoRequired: boolean;
   photoRequirementReason: string;
-}
-
-/**
- * Unsaved entries survive Back, reload, or the phone killing the tab (per tree + task, and
- * per problem case + step for treatments and checks).
- */
-const draftKey = (treeId: string, taskDefId: string, caseId: string | null, stepId: string | null) =>
-  `draft:${treeId}:${taskDefId}${caseId ? `:${caseId}:${stepId ?? "extra"}` : ""}`;
-/**
- * The draft also keeps the form's token: reopening hands it back to start-log, which renews
- * it with the ORIGINAL form-open time and submission id — so restored entries don't look
- * "filled in too fast", and a submission that already went through can't be duplicated.
- */
-type Draft = { formData: Record<string, unknown>; photoUrl: string | null; logToken?: string };
-
-function readDraft(key: string): Draft | null {
-  try {
-    const raw = sessionStorage.getItem(key);
-    return raw ? (JSON.parse(raw) as Draft) : null;
-  } catch { return null; }
 }
 
 type GpsState = { status: "reading" } | { status: "ok"; lat: number; long: number; accuracy: number } | { status: "off" };
@@ -91,24 +72,33 @@ function TaskForm() {
 
   const dirty = Object.keys(formData).length > 0 || photoUrl !== null;
 
-  // Restore a draft once on open; afterwards keep it in step with every change.
+  // Restore a draft once on open (lib/client/drafts.ts); afterwards keep it in step with
+  // every change. The restored token is held in a ref for openForm below: these effects run
+  // in order in the same commit, and the save effect would otherwise see the still-empty
+  // form and delete the draft — token included — before openForm could read it.
+  const restoredToken = useRef<string | undefined>(undefined);
+  const restorePending = useRef(false);
   useEffect(() => {
     const draft = readDraft(key);
+    restoredToken.current = draft?.logToken;
     if (draft && (Object.keys(draft.formData).length > 0 || draft.photoUrl)) {
       setFormData(draft.formData);
       setPhotoUrl(draft.photoUrl);
       setDraftRestored(true);
+      restorePending.current = true;
     }
   }, [key]);
   useEffect(() => {
-    try {
-      if (submittedRef.current) return;
-      if (dirty) sessionStorage.setItem(key, JSON.stringify({ formData, photoUrl, logToken: startLog?.logToken } satisfies Draft));
-      else sessionStorage.removeItem(key);
-    } catch { /* storage blocked — drafts are a convenience */ }
+    if (submittedRef.current) return;
+    if (restorePending.current) {
+      if (!dirty) return; // the restored entries haven't reached state yet
+      restorePending.current = false;
+    }
+    if (dirty) writeDraft(key, { formData, photoUrl, logToken: startLog?.logToken ?? restoredToken.current });
+    else removeDraft(key);
   }, [key, formData, photoUrl, dirty, startLog]);
 
-  const clearDraft = () => { try { sessionStorage.removeItem(key); } catch { /* ignore */ } };
+  const clearDraft = () => removeDraft(key);
 
   // --- GPS: watched while the form is open, keeping the MOST ACCURATE fix (a phone's
   // first fix is often ±30 m+ and sharpens over the next seconds). Its ± radius is sent
@@ -158,7 +148,7 @@ function TaskForm() {
     }
   }, [treeId, taskDefId, caseId, stepId]);
   // On open, renew a restored draft's token rather than starting a new form.
-  useEffect(() => { openForm(readDraft(key)?.logToken); }, [openForm, key]);
+  useEffect(() => { openForm(restoredToken.current); }, [openForm, key]);
 
   // --- Unsaved-input protection for reload / closing the tab. ---
   useEffect(() => {

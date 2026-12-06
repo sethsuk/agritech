@@ -61,8 +61,15 @@ export async function PATCH(request: Request, ctx: { params: Promise<{ workerId:
     return NextResponse.json({ error: "bad_request" }, { status: 400 });
   }
 
+  // Every staff account has a workers row too (027), so check WHOSE account this is: a
+  // supervisor may only change workers; the owner may also change supervisors; nobody
+  // changes the owner here. (Otherwise a supervisor could reset the owner's PIN and sign in
+  // as them, or ban them.)
+  const { data: target } = await admin.from("users").select("role")
+    .eq("id", workerId).maybeSingle<Pick<DbUser, "role">>();
   const { data: exists } = await admin.from("workers").select("worker_id").eq("worker_id", workerId).maybeSingle();
-  if (!exists) return NextResponse.json({ error: "not_found" }, { status: 404 });
+  const allowed = target?.role === "worker" || (target?.role === "manager" && gate.role === "owner");
+  if (!exists || !allowed) return NextResponse.json({ error: "not_found" }, { status: 404 });
 
   if (displayName !== undefined) {
     const { error } = await admin.from("users")

@@ -102,5 +102,10 @@ test.describe("problems", () => {
     await zone.getByRole("button", { name: th("saveWateringButton") }).click();
     await expect(zone).toContainText("45");
     await expect(zone.getByRole("button", { name: th("logWateringButton") })).toHaveCount(0);
+
+    // A mis-tap can be undone by whoever logged it.
+    await zone.getByRole("button", { name: `↩ ${th("undoWateringButton")}`, exact: true }).click();
+    await page.getByRole("dialog").getByRole("button", { name: th("undoWateringButton"), exact: true }).click();
+    await expect(zone.getByRole("button", { name: th("logWateringButton") })).toBeVisible();
   });
 });

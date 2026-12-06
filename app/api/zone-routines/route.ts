@@ -18,6 +18,8 @@ const BodySchema = z.object({
  * Zone work has no tree or QR, so it isn't a task_log (024 zone_routine_logs). One row per
  * zone side per Bangkok day: the first worker to log it wins; a second attempt gets
  * `routine_already_done` with who did it, instead of a duplicate.
+ * DELETE undoes today's log (a mis-tap would otherwise hide that zone's watering from
+ * everyone for the rest of the day) — by whoever logged it, or a supervisor/owner.
  */
 export async function POST(request: Request) {
   const gate = await requireFieldWork();
@@ -48,4 +50,31 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "server_error" }, { status: 500 });
   }
   return NextResponse.json({ routineLogId: data.routine_log_id });
+}
+
+const UndoSchema = z.object({
+  zone: z.string().regex(/^[A-Z]{1,3}$/),
+  side: z.enum(["L", "R", "N"]),
+  routine: z.literal("watering"),
+});
+
+export async function DELETE(request: Request) {
+  const gate = await requireFieldWork();
+  if (!gate.ok) return gate.response;
+  const { admin, userId, role } = gate;
+
+  const parsed = UndoSchema.safeParse(await request.json().catch(() => null));
+  if (!parsed.success) return NextResponse.json({ error: "bad_request" }, { status: 400 });
+  const { zone, side, routine } = parsed.data;
+
+  let query = admin.from("zone_routine_logs").delete()
+    .eq("zone", zone).eq("side", side).eq("routine", routine).eq("day", todayBkk());
+  if (role === "worker") query = query.eq("worker_id", userId);
+  const { data, error } = await query.select("routine_log_id");
+  if (error) {
+    console.error("zone routine undo failed:", error);
+    return NextResponse.json({ error: "server_error" }, { status: 500 });
+  }
+  if (!data?.length) return NextResponse.json({ error: "not_found" }, { status: 404 });
+  return NextResponse.json({ ok: true });
 }

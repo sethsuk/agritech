@@ -27,3 +27,21 @@ test("a supervisor can log field work and moves between both home screens", asyn
   await page.goto("/my-logs");
   await expect(page.locator("main li a").filter({ hasText: treeId }).first()).toBeVisible();
 });
+
+/** Staff accounts have a workers row too (027) — a supervisor must still not manage them. */
+test("a supervisor can't reset the owner's PIN or deactivate another supervisor", async ({ page }) => {
+  await loginAs(page, "manager");
+  const owner = await workerId("owner");
+  const me = await workerId("manager");
+  for (const target of [owner, me]) {
+    for (const body of [{ pin: "4826" }, { active: false }]) {
+      const res = await page.request.patch(`/api/manager/workers/${target}`, { data: body });
+      expect(res.status()).toBe(404);
+    }
+  }
+  // Workers can still be managed.
+  const w = await workerId("worker1");
+  const { data: row } = await admin.from("workers").select("language").eq("worker_id", w).single();
+  const res = await page.request.patch(`/api/manager/workers/${w}`, { data: { language: row!.language } });
+  expect(res.status()).toBe(200);
+});
