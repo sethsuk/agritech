@@ -326,7 +326,13 @@ A **problem case** is one problem (root rot, thrips…) on one tree. Like sets: 
 lifecycle in `problem_cases`, everything else derived. At most one live case per problem per tree.
 - **Report** (`problem_report_v1`) opens the case and starts its plan **immediately** — no
   approval (owner's ruling); the crew lead is alerted (`problem_reported`: severity 3–4 tier 1,
-  1–2 tier 2). The crew lead (หัวหน้าคนงาน) is a **supervisor** (the `manager` role); there is no lead role.
+  1–2 tier 2). One report may name **several problems** (`problem_picker` holds a list):
+  `submit_problem_report` (`029`) splits it into one report log + case + alert per problem in
+  one transaction (all or nothing), sharing the photos/location/severity, so every other rule
+  stays per problem. The spot photo takes 1–4 photos (`max_photos`; such a field stores a
+  `string[]`, read through `photoUrls()` in `lib/photoValue.ts`). The crew lead (หัวหน้าคนงาน) is a **supervisor** (the `manager` role); there is no lead role.
+- **Burmese** for problem names/symptoms/steps lives in `supabase/seed/04_problems_my.sql`
+  (runs after `03`, which fills `_my` with Thai); machine-translated, a fix is a seed edit.
 - **Plan** = the problem type's `problem_steps` (treat / check, `day_offset` from
   `plan_started_at`). Steps, problem types and products are **seed data**
   (`supabase/seed/03_problems.sql`, upserted on every `db:migrate`; unlisted rows deactivate) —

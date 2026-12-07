@@ -15,6 +15,8 @@ import { Toggle } from "./Toggle";
 import { ProblemPicker } from "./ProblemPicker";
 import { ProductPicker } from "./ProductPicker";
 import { MultiChoice } from "./MultiChoice";
+import { PhotoSet } from "./PhotoSet";
+import { photoUrls } from "@/lib/photoValue";
 import { PhotoCapture } from "./PhotoCapture";
 import { TEXT_MAX_LENGTH } from "@/lib/validation/fields";
 
@@ -106,7 +108,12 @@ export function TaskFormRenderer({ fields, formData, onChange, openSets = [], er
         } else if (field.type === "toggle") {
           control = <Toggle labelledBy={labelId} value={raw === true} onChange={(v) => onChange(field.field_id, v)} />;
         } else if (field.type === "problem_picker") {
-          control = <ProblemPicker labelledBy={labelId} options={field.options ?? []} disabled={disabledProblems} value={typeof raw === "string" ? raw : null} onChange={(v) => onChange(field.field_id, v)} />;
+          control = (
+            <ProblemPicker labelledBy={labelId} options={field.options ?? []} disabled={disabledProblems}
+              // Older drafts hold one problem as a plain string.
+              value={Array.isArray(raw) ? (raw as string[]) : typeof raw === "string" ? [raw] : []}
+              onChange={(v) => onChange(field.field_id, v.length ? v : undefined)} />
+          );
         } else if (field.type === "product_picker") {
           control = (
             <ProductPicker labelledBy={labelId} options={field.options ?? []} suggested={suggestedProducts}
@@ -122,7 +129,10 @@ export function TaskFormRenderer({ fields, formData, onChange, openSets = [], er
               onChange={(v) => onChange(field.field_id, v.length ? v : undefined)} />
           );
         } else if (field.type === "photo") {
-          control = <PhotoCapture photoUrl={typeof raw === "string" ? raw : null} onChange={(v) => onChange(field.field_id, v ?? undefined)} />;
+          const max = field.max_photos ?? 1;
+          control = max > 1
+            ? <PhotoSet max={max} value={photoUrls(raw)} onChange={(v) => onChange(field.field_id, v.length ? v : undefined)} />
+            : <PhotoCapture photoUrl={typeof raw === "string" ? raw : null} onChange={(v) => onChange(field.field_id, v ?? undefined)} />;
         } else if (field.type === "text") {
           control = (
             <textarea

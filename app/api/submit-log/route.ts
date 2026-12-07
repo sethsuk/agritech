@@ -113,7 +113,10 @@ export async function POST(request: Request) {
     );
   }
 
-  const { data: result, error: rpcErr } = await admin.rpc("submit_task_log", {
+  // A report may name several problems: submit_problem_report saves one report (and one
+  // case) per problem in a single transaction (029).
+  const rpcName = taskDef.task_type === "problem_report" ? "submit_problem_report" : "submit_task_log";
+  const { data: result, error: rpcErr } = await admin.rpc(rpcName, {
     p: {
       tree_id: token.treeId,
       task_def_id: token.taskDefId,
@@ -144,7 +147,7 @@ export async function POST(request: Request) {
   });
 
   if (rpcErr || !result) {
-    console.error("submit_task_log failed:", rpcErr);
+    console.error(`${rpcName} failed:`, rpcErr);
     return NextResponse.json({ error: "server_error" }, { status: 500 });
   }
   if (result.error) {

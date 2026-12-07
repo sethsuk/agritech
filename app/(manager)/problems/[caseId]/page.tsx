@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { photoUrls } from "@/lib/photoValue";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
@@ -280,8 +281,9 @@ function PhotoCompare({ d, defs }: { d: ProblemDetail; defs: DbTaskDefinition[] 
       const def = defs?.find((x) => x.task_def_id === log.task_def_id);
       for (const f of def?.fields ?? []) {
         const v = log.form_data[f.field_id];
-        if (f.type === "photo" && typeof v === "string" && v) {
-          out.push({ url: v, at: log.submitted_at, who: log.worker_name, label: t(f.label, lang),
+        if (f.type !== "photo") continue;
+        for (const url of photoUrls(v)) {
+          out.push({ url, at: log.submitted_at, who: log.worker_name, label: t(f.label, lang),
             severity: typeof log.form_data.severity === "string" ? log.form_data.severity : null });
         }
       }

@@ -1,4 +1,5 @@
 import type { TaskField } from "@/types/database";
+import { photoUrls } from "@/lib/photoValue";
 
 export const PHOTO_BUCKET = "task-photos";
 
@@ -18,6 +19,9 @@ export function photoFieldsAreOwn(formData: Record<string, unknown>, fields: Tas
   return fields.every((f) => {
     if (f.type !== "photo") return true;
     const v = formData[f.field_id];
-    return v === undefined || v === null || v === "" || (typeof v === "string" && isOwnPhotoUrl(v, ownerId));
+    if (v === undefined || v === null || v === "") return true;
+    if (typeof v !== "string" && !Array.isArray(v)) return false;
+    const urls = photoUrls(v);
+    return urls.length === (Array.isArray(v) ? v.length : 1) && urls.every((u) => isOwnPhotoUrl(u, ownerId));
   });
 }

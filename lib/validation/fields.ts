@@ -26,7 +26,7 @@ export function isMissing(field: TaskField, raw: unknown): boolean {
  * come from the DB (problem_types / products), filled in by lib/server/taskDefs.ts before
  * validation — so an inactive or made-up problem/product is refused here.
  */
-const OPTION_FIELD_TYPES = ["dropdown", "color_picker", "severity_picker", "problem_picker"];
+const OPTION_FIELD_TYPES = ["dropdown", "color_picker", "severity_picker"];
 
 /** product_picker's "no product" choice — it can't be ticked together with a product. */
 export const PRODUCT_NONE = "none";
@@ -97,6 +97,17 @@ export function checkFields(formData: Record<string, unknown>, fields: TaskField
       if (picks.length > 1 && picks.includes(PRODUCT_NONE)) return fail("field_invalid_option", PRODUCT_NONE);
     }
 
+    // A report can name several problems (each becomes its own case, 029). A single string
+    // is an older draft's or log's value, so it's still accepted.
+    if (field.type === "problem_picker") {
+      const picks = typeof raw === "string" ? [raw] : raw;
+      if (!Array.isArray(picks)) return fail("field_invalid_option");
+      const allowed = (field.options ?? []).map((o) => o.value);
+      const bad = picks.find((v) => typeof v !== "string" || (allowed.length > 0 && !allowed.includes(v)));
+      if (bad !== undefined) return fail("field_invalid_option", String(bad));
+      if (new Set(picks).size !== picks.length) return fail("field_invalid_option");
+    }
+
     if (field.type === "multi_choice") {
       if (!Array.isArray(raw)) return fail("field_invalid_option");
       const allowed = (field.options ?? []).map((o) => o.value);
@@ -105,7 +116,15 @@ export function checkFields(formData: Record<string, unknown>, fields: TaskField
       if (new Set(raw).size !== raw.length) return fail("field_invalid_option");
     }
     // Whose folder a photo must come from is checked by the API (it knows the worker).
-    if (field.type === "photo" && typeof raw !== "string") return fail("field_invalid_option");
+    // A multi-photo field (max_photos > 1) holds a list; a single-photo field one string.
+    if (field.type === "photo") {
+      const max = field.max_photos ?? 1;
+      if (typeof raw !== "string") {
+        if (max <= 1 || !Array.isArray(raw)) return fail("field_invalid_option");
+        if (raw.length > max || raw.some((v) => typeof v !== "string" || v === "")) return fail("field_invalid_option");
+        if (new Set(raw).size !== raw.length) return fail("field_invalid_option");
+      }
+    }
     if (field.type === "text") {
       if (typeof raw !== "string") return fail("field_invalid_option");
       if (raw.length > TEXT_MAX_LENGTH) return fail("field_too_long");

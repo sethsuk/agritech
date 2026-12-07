@@ -97,6 +97,8 @@ export interface TaskField {
    * harvest's grade counts aren't needed for a "last pick" that found no fruit.
    */
   required_unless?: string;
+  /** photo: how many photos the field takes (default 1). Above 1 the value is a string[]. */
+  max_photos?: number;
 }
 
 // DB row shapes
@@ -539,6 +541,8 @@ export interface Database {
     };
     Functions: {
       submit_task_log: { Args: { p: Record<string, unknown> }; Returns: RpcResult };
+      /** 029: a problem report naming several problems → one report log + case each, one transaction. */
+      submit_problem_report: { Args: { p: Record<string, unknown> }; Returns: RpcResult };
       correct_task_log: {
         Args: {
           p_log_id: string; p_actor: string; p_staff: boolean; p_form: Record<string, unknown>;
