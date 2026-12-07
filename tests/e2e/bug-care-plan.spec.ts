@@ -33,9 +33,26 @@ async function addPhoto(page: Page, label: string) {
   await expect(retake).toHaveCount(before + 1);
 }
 
+/**
+ * page.goto that survives the app's own client-side navigation landing at the same moment
+ * (WebKit reports "interrupted by another navigation" after a login redirect or a form's
+ * router.replace) — retry until our navigation wins.
+ */
+async function go(page: Page, url: string) {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      await page.goto(url);
+      return;
+    } catch (err) {
+      if (attempt >= 3 || !String(err).includes("interrupted by another navigation")) throw err;
+      await page.waitForLoadState("load");
+    }
+  }
+}
+
 /** Open the tree page as if its QR had just been scanned (plan steps start from there). */
 async function scanTree(page: Page, treeId: string) {
-  await page.goto(`/tree/${treeId}`);
+  await go(page, `/tree/${treeId}`);
   await page.evaluate(([id]) => {
     sessionStorage.setItem("scan", JSON.stringify({ treeId: id, qrValue: `QR_${id}_v1`, scannedAt: new Date(Date.now() - 60_000).toISOString() }));
   }, [treeId]);
@@ -88,7 +105,7 @@ test.describe("post-harvest care plan", () => {
     expect(ph08).toMatchObject({ repeat_round: 1, done: false, start_date: bkkDate(-7) });
 
     // It's on the worker's home list too, by tree (PH-03 is now the most urgent).
-    await page.goto("/today");
+    await go(page, "/today");
     await expect(page.getByTestId("today-plan-todo").filter({ hasText: treeId })).toContainText("PH-03");
   });
 
@@ -106,7 +123,7 @@ test.describe("post-harvest care plan", () => {
     await expect(plan).toContainText(th("planGroup", { g: "C" }));
 
     // Supervisor tree page: cancel, then start again from the same card.
-    await page.goto(`/trees/${treeId}`);
+    await go(page, `/trees/${treeId}`);
     const card = page.getByTestId("tree-plans");
     await expect(card.getByTestId("tree-plan")).toContainText(th("planGroup", { g: "C" }));
     await card.getByRole("button", { name: th("planCancelButton") }).click();
