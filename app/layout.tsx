@@ -42,6 +42,10 @@ const notoMyanmar = Noto_Sans_Myanmar({
 export const metadata: Metadata = {
   title: "ระบบบริหารสวนทุเรียน",
   description: "ระบบบันทึกและตรวจสอบการดูแลสวนทุเรียน",
+  // Name under the home-screen icon (iOS "Add to Home Screen"); the icon itself is
+  // app/apple-icon.png, and app/icon.svg is the browser tab icon — both picked up by
+  // Next.js file conventions.
+  appleWebApp: { title: "สวนทุเรียน" },
 };
 
 export const viewport: Viewport = {
