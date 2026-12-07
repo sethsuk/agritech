@@ -55,7 +55,7 @@ export type TaskFieldType =
    * in from problem_types when it loads the definition (lib/server/taskDefs.ts).
    */
   | "problem_picker"
-  /** One product, plus "none" / "other". Options filled in from products, like problem_picker. */
+  /** Products used (string[]; old logs hold one string), plus "none" / "other". Options filled in from products, like problem_picker. */
   | "product_picker"
   /** Any number of the declared options; value is a string[]. */
   | "multi_choice"

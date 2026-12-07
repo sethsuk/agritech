@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { PRODUCT_NONE } from "@/lib/validation/fields";
 import type { DbProblemType, DbProduct, DbTaskDefinition, TaskField, TaskFieldOption } from "@/types/database";
 
 /**
@@ -12,7 +13,7 @@ import type { DbProblemType, DbProduct, DbTaskDefinition, TaskField, TaskFieldOp
  */
 
 /** Product picker choices that aren't register products. */
-export const PRODUCT_NONE = "none";
+export { PRODUCT_NONE };
 export const PRODUCT_OTHER = "other";
 
 export interface Catalog {

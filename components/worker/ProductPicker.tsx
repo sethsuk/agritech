@@ -5,21 +5,23 @@ import type { TaskFieldOption } from "@/types/database";
 import { t } from "@/lib/i18n/t";
 import { useT } from "@/lib/i18n/LanguageContext";
 import { SelectedCheck } from "./SelectedCheck";
+import { PRODUCT_NONE } from "@/lib/validation/fields";
 
 const SPECIAL = ["none", "other"];
 
 /**
- * The product actually used. The plan step's suggested products come first; the rest of
- * the farm register is one tap away ("show all products"), with "no product" and "other"
- * always visible. Nothing here prescribes a dose — the farm deferred rates; the worker
- * records the amount on the next field.
+ * The products actually used — any number, since the farm often mixes several into one
+ * application. The plan step's suggested products come first; the rest of the farm
+ * register is one tap away ("show all products"), with "no product" and "other" always
+ * visible. "No product" clears the others and vice versa. Nothing here prescribes a dose —
+ * the farm deferred rates; the worker records the amount on the next field.
  */
 export function ProductPicker({
   options, value, onChange, suggested = [], labelledBy,
 }: {
   options: TaskFieldOption[];
-  value: string | null;
-  onChange: (v: string) => void;
+  value: string[];
+  onChange: (v: string[]) => void;
   suggested?: string[];
   labelledBy?: string;
 }) {
@@ -28,28 +30,41 @@ export function ProductPicker({
   const special = options.filter((o) => SPECIAL.includes(o.value));
   const top = products.filter((o) => suggested.includes(o.value));
   const rest = products.filter((o) => !suggested.includes(o.value));
-  // Show everything when nothing is suggested, or when the current value isn't suggested.
-  const [showAll, setShowAll] = useState(top.length === 0 || rest.some((o) => o.value === value));
+  // Show everything when nothing is suggested, or when a ticked product isn't suggested.
+  const [showAll, setShowAll] = useState(top.length === 0 || rest.some((o) => value.includes(o.value)));
 
-  const button = (opt: TaskFieldOption) => (
-    <button
-      key={opt.value}
-      type="button"
-      role="radio"
-      aria-checked={value === opt.value}
-      onClick={() => onChange(opt.value)}
-      className={`relative flex min-h-15 w-full items-center gap-3 rounded-lg px-4 py-3 pr-10 text-left ${
-        value === opt.value ? "bg-primary-tint ring-2 ring-primary text-primary-ink" : "bg-surface-alt text-body"
-      }`}
-    >
-      {value === opt.value && <SelectedCheck />}
-      <span aria-hidden className="text-xl">{opt.icon}</span>
-      <span className="text-base font-semibold">{t(opt.label, lang)}</span>
-    </button>
-  );
+  const toggle = (v: string) => {
+    let next: string[];
+    if (value.includes(v)) next = value.filter((x) => x !== v);
+    else if (v === PRODUCT_NONE) next = [v];
+    else next = [...value.filter((x) => x !== PRODUCT_NONE), v];
+    // Keep option order, so the same picks always store the same value.
+    onChange(options.map((o) => o.value).filter((o) => next.includes(o)));
+  };
+
+  const button = (opt: TaskFieldOption) => {
+    const on = value.includes(opt.value);
+    return (
+      <button
+        key={opt.value}
+        type="button"
+        role="checkbox"
+        aria-checked={on}
+        onClick={() => toggle(opt.value)}
+        className={`relative flex min-h-15 w-full items-center gap-3 rounded-lg px-4 py-3 pr-10 text-left ${
+          on ? "bg-primary-tint ring-2 ring-primary text-primary-ink" : "bg-surface-alt text-body"
+        }`}
+      >
+        {on && <SelectedCheck />}
+        <span aria-hidden className="text-xl">{opt.icon}</span>
+        <span className="text-base font-semibold">{t(opt.label, lang)}</span>
+      </button>
+    );
+  };
 
   return (
-    <div className="space-y-2" role="radiogroup" aria-labelledby={labelledBy}>
+    <div className="space-y-2" role="group" aria-labelledby={labelledBy}>
+      <p className="text-sm text-muted">{tr("pickAllProductsUsed")}</p>
       {top.length > 0 && <p className="text-sm font-semibold text-muted">{tr("suggestedForStep")}</p>}
       {top.map(button)}
       {showAll ? (

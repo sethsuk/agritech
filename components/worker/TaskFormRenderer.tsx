@@ -110,7 +110,9 @@ export function TaskFormRenderer({ fields, formData, onChange, openSets = [], er
         } else if (field.type === "product_picker") {
           control = (
             <ProductPicker labelledBy={labelId} options={field.options ?? []} suggested={suggestedProducts}
-              value={typeof raw === "string" ? raw : null} onChange={(v) => onChange(field.field_id, v)} />
+              // Older logs and drafts hold one product as a plain string.
+              value={Array.isArray(raw) ? (raw as string[]) : typeof raw === "string" ? [raw] : []}
+              onChange={(v) => onChange(field.field_id, v.length ? v : undefined)} />
           );
         } else if (field.type === "multi_choice") {
           control = (

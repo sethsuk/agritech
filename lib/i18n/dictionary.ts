@@ -486,6 +486,7 @@ export const dict = {
   problemPickGroupFirst: { th: "เลือกกลุ่มปัญหาก่อน", my: "ပြဿနာအုပ်စုကို အရင်ရွေးပါ", en: "Choose a group first" },
   problemAlreadyOpenShort: { th: "ต้นนี้มีปัญหานี้อยู่แล้ว — ดูที่หน้าต้นไม้", my: "ဤပင်တွင် ဤပြဿနာ ရှိပြီးသား — သစ်ပင်စာမျက်နှာတွင် ကြည့်ပါ", en: "Already open on this tree — see the tree page" },
   suggestedForStep: { th: "แนะนำสำหรับขั้นตอนนี้", my: "ဤအဆင့်အတွက် အကြံပြုချက်", en: "Suggested for this step" },
+  pickAllProductsUsed: { th: "เลือกได้หลายตัว ถ้าผสมใช้ด้วยกัน", my: "အတူရောသုံးလျှင် အများအပြား ရွေးနိုင်သည်", en: "Pick every product you mixed in" },
   otherProducts: { th: "ผลิตภัณฑ์อื่น", my: "အခြား ထုတ်ကုန်များ", en: "Other products" },
   showAllProducts: { th: "แสดงผลิตภัณฑ์ทั้งหมด ({n})", my: "ထုတ်ကုန်အားလုံး ပြရန် ({n})", en: "Show all products ({n})" },
   stepDraftNote: { th: "ขั้นตอนนี้เป็นฉบับร่าง ไร่ยังไม่ได้ยืนยัน — ถามหัวหน้าคนงานถ้าไม่แน่ใจ", my: "ဤအဆင့်သည် မူကြမ်းဖြစ်သည်၊ ခြံက အတည်မပြုရသေးပါ — မသေချာလျှင် ကြီးကြပ်သူကို မေးပါ", en: "This step is a draft the farm hasn't confirmed — ask the supervisor if unsure" },
