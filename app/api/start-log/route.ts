@@ -15,10 +15,14 @@ const BodySchema = z.object({
   /** Problem treatment / check forms: the case, and the plan step (omitted = an extra one). */
   caseId: z.string().uuid().optional(),
   stepId: z.string().max(100).optional(),
+  /** Care-plan step forms (030): the plan; stepId is then the plan step. */
+  planId: z.string().uuid().optional(),
 });
 
 /** Task types logged against a problem case (024). */
 const CASE_TASK_TYPES = ["problem_treat", "problem_check"];
+/** Task types logged against a care-plan step (030). */
+const PLAN_TASK_TYPES = ["care_task", "care_group", "care_approval"];
 
 const TOKEN_TTL_MINUTES = 60;
 /** How long after first opening a form its token can still be renewed. */
@@ -34,7 +38,7 @@ const RENEW_WINDOW_HOURS = 12;
 export async function POST(request: Request) {
   const gate = await requireFieldWork(); // also refuses deactivated workers
   if (!gate.ok) return gate.response;
-  const { admin, userId } = gate;
+  const { admin, userId, role } = gate;
 
   const body = await request.json().catch(() => null);
   const parsed = BodySchema.safeParse(body);
@@ -57,7 +61,22 @@ export async function POST(request: Request) {
   // plan's steps of the matching kind. submit_task_log re-checks all of this at submit time.
   const caseId = parsed.data.caseId ?? null;
   const stepId = parsed.data.stepId ?? null;
-  if (CASE_TASK_TYPES.includes(taskDef.task_type)) {
+  const planId = parsed.data.planId ?? null;
+  if (PLAN_TASK_TYPES.includes(taskDef.task_type)) {
+    // A care-plan step: this tree's open plan, one of its steps that opens this form, a
+    // supervisor for staff-only steps. submit_task_log re-checks all of it (and "done").
+    if (!planId || !stepId || caseId) return NextResponse.json({ error: "plan_not_open" }, { status: 409 });
+    const { data: plan } = await admin.from("care_plans").select("plan_type_id, status")
+      .eq("plan_id", planId).eq("tree_id", treeId).maybeSingle<{ plan_type_id: string; status: string }>();
+    if (!plan || plan.status !== "open") return NextResponse.json({ error: "plan_not_open" }, { status: 409 });
+    const { data: step } = await admin.from("care_plan_steps").select("staff_only")
+      .eq("step_id", stepId).eq("plan_type_id", plan.plan_type_id).eq("task_def_id", taskDefId).eq("active", true)
+      .maybeSingle<{ staff_only: boolean }>();
+    if (!step) return NextResponse.json({ error: "invalid_step" }, { status: 422 });
+    if (step.staff_only && role === "worker") return NextResponse.json({ error: "step_staff_only" }, { status: 403 });
+  } else if (planId) {
+    return NextResponse.json({ error: "bad_request" }, { status: 400 });
+  } else if (CASE_TASK_TYPES.includes(taskDef.task_type)) {
     if (!caseId) return NextResponse.json({ error: "case_not_open" }, { status: 409 });
     const { data: pcase } = await admin.from("problem_cases").select("problem_type_id, status")
       .eq("case_id", caseId).eq("tree_id", treeId).maybeSingle<{ problem_type_id: string; status: string }>();
@@ -98,6 +117,7 @@ export async function POST(request: Request) {
     prev?.ok &&
     prev.payload.workerId === userId && prev.payload.treeId === treeId && prev.payload.taskDefId === taskDefId &&
     (prev.payload.caseId ?? null) === caseId && (prev.payload.stepId ?? null) === stepId &&
+    (prev.payload.planId ?? null) === planId &&
     now.getTime() - Date.parse(prev.payload.formOpenedAt) < RENEW_WINDOW_HOURS * 3_600_000
       ? prev.payload
       : null;
@@ -118,6 +138,7 @@ export async function POST(request: Request) {
         submissionId: randomUUID(),
         caseId,
         stepId,
+        planId,
         expiresAt,
       };
   const token = signToken(payload);

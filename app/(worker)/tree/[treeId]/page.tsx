@@ -16,7 +16,8 @@ import { CaseTodoLink, caseTodoHref } from "@/components/worker/CaseTodoLink";
 import { actionableTodos, nextUpcomingTodo } from "@/lib/derived/todos";
 import { t } from "@/lib/i18n/t";
 import { formatDate } from "@/lib/time";
-import type { CaseTodo, DbTaskDefinition, ProblemCaseState } from "@/types/database";
+import { PlanTodoLink } from "@/components/worker/PlanTodoLink";
+import type { CarePlanState, CareTodo, CaseTodo, DbTaskDefinition, ProblemCaseState } from "@/types/database";
 
 // Ribbon colour is a discrete round swatch on a neutral chip, never a coloured pill,
 // so it can't be mistaken for a status badge.
@@ -29,8 +30,9 @@ const swatch: Record<string, string> = {
 
 /** Tasks that must be logged against an existing open set. */
 const NEEDS_OPEN_SET = new Set(["harvest", "fruit_check"]);
-/** Problem tasks live in the "Problems on this tree" section, not the plain task list. */
-const PROBLEM_TASKS = new Set(["problem_report", "problem_treat", "problem_check"]);
+/** Problem tasks live in the "Problems on this tree" section, care-plan steps in the plan
+ *  card — neither in the plain task list. */
+const PROBLEM_TASKS = new Set(["problem_report", "problem_treat", "problem_check", "care_task", "care_group", "care_approval"]);
 
 export default function TreeDetailPage() {
   return (
@@ -79,7 +81,7 @@ function TreeDetail() {
     );
   }
 
-  const { tree, sets, cases, todos } = treeQuery.data;
+  const { tree, sets, cases, todos, plans, planTodos, staff } = treeQuery.data;
   const defs = (defsQuery.data ?? []).filter((d) => d.active);
   const tasks = sortTaskDefs(defs.filter((d) => !PROBLEM_TASKS.has(d.task_type)));
 
@@ -120,6 +122,10 @@ function TreeDetail() {
             </div>
           )}
         </div>
+
+        {plans.map((p) => (
+          <PlanCard key={p.plan_id} plan={p} todos={planTodos.filter((td) => td.plan_id === p.plan_id)} staff={staff} />
+        ))}
 
         <ProblemsSection treeId={tree.tree_id} cases={cases} todos={todos} defs={defs} />
 
@@ -246,6 +252,58 @@ function ProblemsSection({
           <span aria-hidden>🩺</span>{tr("reportProblemButton")}
         </Link>
       </div>
+    </section>
+  );
+}
+
+/**
+ * An open care plan on this tree (030): day N of its length, the day-1 health group, progress,
+ * and every step whose window has started and isn't done, as big buttons into its form. A
+ * worker sees staff-only steps locked (a supervisor logs them). The full schedule folds out.
+ */
+function PlanCard({ plan, todos, staff }: { plan: CarePlanState; todos: CareTodo[]; staff: boolean }) {
+  const { lang, tr } = useT();
+  const due = todos.filter((td) => td.visible && !td.done)
+    .sort((a, b) => Number(b.overdue) - Number(a.overdue) || a.end_date.localeCompare(b.end_date) || a.sort_order - b.sort_order);
+  const next = todos.filter((td) => !td.visible && !td.done).sort((a, b) => a.start_date.localeCompare(b.start_date))[0];
+  return (
+    <section className="mb-6 rounded-lg border border-line bg-surface p-4" aria-labelledby={`plan-${plan.plan_id}`} data-testid="care-plan">
+      <div className="flex items-center justify-between gap-2">
+        <h2 id={`plan-${plan.plan_id}`} className="flex items-center gap-2 text-lg font-bold text-ink">
+          <span aria-hidden>{plan.icon}</span>{t({ th: plan.name_th, my: plan.name_my, en: plan.name_en }, lang)}
+        </h2>
+        <span className="flex-shrink-0 rounded-full bg-primary-tint px-3 py-1 text-sm font-semibold text-primary-ink">
+          {plan.health_group ? tr("planGroup", { g: plan.health_group }) : tr("planNoGroupYet")}
+        </span>
+      </div>
+      <p className="mt-1 text-sm text-muted">
+        {tr("planDayN", { n: Math.max(plan.day_n, 0), total: plan.length_days })} · {tr("planProgress", { done: plan.steps_done, total: plan.steps_total })}
+      </p>
+      {plan.last_decision === "not_ready" && (
+        <p className="mt-2 rounded-lg bg-caution-tint p-2 text-sm font-semibold text-caution-ink">⏳ {tr("planNotReadyNote")}</p>
+      )}
+      <div className="mt-3 space-y-2">
+        {due.map((td) => <PlanTodoLink key={td.todo_key} todo={td} locked={td.staff_only && !staff} />)}
+        {due.length === 0 && (
+          <p className="text-base text-muted">
+            {next ? tr("planNextOn", { date: formatDate(next.start_date, lang) }) : tr("planNothingDue")}
+          </p>
+        )}
+      </div>
+      <details className="mt-3">
+        <summary className="min-h-11 cursor-pointer py-2 text-sm font-semibold text-body">{tr("planAllSteps", { n: todos.length })}</summary>
+        <ul className="mt-2 space-y-1 text-sm">
+          {[...todos].sort((a, b) => a.sort_order - b.sort_order).map((td) => (
+            <li key={td.todo_key} className={`flex justify-between gap-2 ${td.done ? "text-muted" : "text-body"}`}>
+              <span>{td.done ? "✓" : td.overdue ? "⏰" : "○"} {td.step_id} · {t({ th: td.title_th, my: td.title_my, en: td.title_en }, lang)}</span>
+              <span className="flex-shrink-0 text-muted">{formatDate(td.start_date, lang)}</span>
+            </li>
+          ))}
+        </ul>
+        <p className="mt-2 text-xs text-muted">
+          {tr("planDay0", { date: formatDate(plan.day0, lang) })} · {tr(plan.started_from === "harvest" ? "planFromHarvest" : "planFromManager")}
+        </p>
+      </details>
     </section>
   );
 }

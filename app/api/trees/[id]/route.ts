@@ -1,12 +1,13 @@
 import { NextResponse } from "next/server";
 import { getSession } from "@/lib/auth/gate";
 import { createAdminClient } from "@/lib/supabase/admin";
-import type { CaseTodo, DbTree, ProblemCaseState, SetState } from "@/types/database";
+import type { CarePlanState, CareTodo, CaseTodo, DbTree, ProblemCaseState, SetState } from "@/types/database";
 
 // GET /api/trees/:id — look up an active tree by tree_id OR qr_code, plus its OPEN sets
 // with live counts (remaining fruit etc. from the set_state view). The worker's harvest
 // and fruit-count forms pick from these sets, and bloom greys out ribbons in use.
-// Also its live problem cases (open / waiting to close) and their plan to-dos (024).
+// Also its live problem cases (open / waiting to close) and their plan to-dos (024), and its
+// open care plans with their steps (030). `staff`: the viewer may log staff-only steps.
 export async function GET(_req: Request, ctx: { params: Promise<{ id: string }> }) {
   const { id } = await ctx.params;
 
@@ -30,14 +31,21 @@ export async function GET(_req: Request, ctx: { params: Promise<{ id: string }> 
     .maybeSingle<DbTree>();
   if (!tree) return NextResponse.json({ error: "tree_not_found" }, { status: 404 });
 
-  const [{ data: sets }, { data: cases }, { data: todos }] = await Promise.all([
+  const [{ data: sets }, { data: cases }, { data: todos }, { data: plans }, { data: planTodos }] = await Promise.all([
     admin.from("set_state").select("*").eq("tree_id", tree.tree_id).is("closed_at", null)
       .order("bloom_date", { ascending: true }).returns<SetState[]>(),
     admin.from("problem_case_state").select("*").eq("tree_id", tree.tree_id)
       .in("status", ["open", "ready_to_close"]).order("opened_at").returns<ProblemCaseState[]>(),
     admin.from("case_todos").select("*").eq("tree_id", tree.tree_id)
       .order("due_date").order("day_offset").returns<CaseTodo[]>(),
+    admin.from("care_plan_state").select("*").eq("tree_id", tree.tree_id).eq("status", "open")
+      .order("day0").returns<CarePlanState[]>(),
+    admin.from("care_todos").select("*").eq("tree_id", tree.tree_id)
+      .order("sort_order").returns<CareTodo[]>(),
   ]);
 
-  return NextResponse.json({ tree, sets: sets ?? [], cases: cases ?? [], todos: todos ?? [] });
+  return NextResponse.json({
+    tree, sets: sets ?? [], cases: cases ?? [], todos: todos ?? [],
+    plans: plans ?? [], planTodos: planTodos ?? [], staff: session.role !== "worker",
+  });
 }

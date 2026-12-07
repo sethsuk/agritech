@@ -23,7 +23,8 @@ import { TreeHealthBadge } from "@/components/manager/TreeHealthBadge";
 import { CaseStatusBadge } from "@/components/manager/CaseStatusBadge";
 import { t } from "@/lib/i18n/t";
 import { GpsField, PlantedDateField, VarietyField, varietyFromStored, varietyOf, type VarietyValue } from "@/components/manager/TreeFields";
-import type { SetState } from "@/types/database";
+import { StartPlanForm } from "@/components/manager/StartPlanForm";
+import type { CarePlanState, CareTodo, SetState } from "@/types/database";
 
 export default function ManagerTreeDetailPage() {
   const { treeId } = useParams<{ treeId: string }>();
@@ -70,7 +71,7 @@ export default function ManagerTreeDetailPage() {
     return <div className="mx-auto max-w-2xl px-4 py-6"><ErrorState error={detail.error} onRetry={() => detail.refetch()} /></div>;
   }
 
-  const { sets, recentLogs, openAlerts, cases } = detail.data;
+  const { sets, recentLogs, openAlerts, cases, plans, planTodos } = detail.data;
   const varietyValue = varietyOf(variety);
   const dirty =
     varietyValue !== tree.variety || (planted.iso !== null && planted.iso !== tree.planted_date) || gps !== null;
@@ -134,6 +135,19 @@ export default function ManagerTreeDetailPage() {
         >
           📥 {tr("downloadQr")}
         </button>
+      </div>
+
+      {/* Care plans (030) — the post-harvest plan's progress; start or cancel it here. */}
+      <div className="mb-4 rounded-lg border border-line bg-surface p-5" data-testid="tree-plans">
+        <h2 className="mb-3 text-sm font-semibold text-body">🌱 {tr("planSectionTitle")}</h2>
+        {plans.length === 0 ? (
+          <>
+            <p className="mb-3 text-sm text-muted">{tr("planNone")}</p>
+            <StartPlanForm treeId={tree.tree_id} />
+          </>
+        ) : plans.map((p) => (
+          <PlanPanel key={p.plan_id} plan={p} todos={planTodos.filter((td) => td.plan_id === p.plan_id)} treeId={tree.tree_id} />
+        ))}
       </div>
 
       {/* Problem cases (024) — live first, then recent closed; each opens its case page. */}
@@ -319,6 +333,51 @@ function Stat({ label, value, strong }: { label: string; value: number | string;
     <div className="rounded bg-surface px-1 py-1.5">
       <dt className="text-[11px] text-muted">{label}</dt>
       <dd className={`text-sm font-bold ${strong ? "text-primary-ink" : "text-ink"}`}>{value}</dd>
+    </div>
+  );
+}
+
+/** One open care plan: day, group, progress, every step's state, and a cancel button. */
+function PlanPanel({ plan, todos, treeId }: { plan: CarePlanState; todos: CareTodo[]; treeId: string }) {
+  const { lang, tr } = useT();
+  const queryClient = useQueryClient();
+  const [confirm, setConfirm] = useState(false);
+  const cancel = useMutation({
+    mutationFn: () => api(`/api/manager/plans/${plan.plan_id}`, { method: "DELETE" }),
+    onSuccess: () => {
+      toast.success(tr("planCancelledToast"));
+      queryClient.invalidateQueries({ queryKey: qk.tree(treeId) });
+      queryClient.invalidateQueries({ queryKey: qk.plans });
+    },
+    onError: (err) => toast.error(errorMessage(errorBody(err), lang)),
+  });
+  return (
+    <div data-testid="tree-plan">
+      <p className="font-semibold text-ink">{plan.icon} {t({ th: plan.name_th, my: plan.name_my, en: plan.name_en }, lang)}</p>
+      <p className="text-xs text-muted">
+        {tr("planDayN", { n: Math.max(plan.day_n, 0), total: plan.length_days })} · {tr("planDay0", { date: formatDate(plan.day0, lang) })}
+        {" · "}{tr(plan.started_from === "harvest" ? "planFromHarvest" : "planFromManager")}
+      </p>
+      <p className="mt-1 text-sm text-body">
+        {plan.health_group ? tr("planGroup", { g: plan.health_group }) : tr("planNoGroupYet")}
+        {" · "}{tr("planProgress", { done: plan.steps_done, total: plan.steps_total })}
+        {plan.overdue_count > 0 && <span className="font-semibold text-warning-ink"> · {tr("planOverdueCount", { n: plan.overdue_count })}</span>}
+      </p>
+      {plan.last_decision === "not_ready" && <p className="mt-1 text-sm text-caution-ink">⏳ {tr("planNotReadyNote")}</p>}
+      <ul className="mt-3 space-y-1 text-sm">
+        {[...todos].sort((a, b) => a.sort_order - b.sort_order).map((td) => (
+          <li key={td.todo_key} className={`flex justify-between gap-2 ${td.done ? "text-muted" : td.overdue ? "text-warning-ink" : "text-body"}`}>
+            <span>{td.done ? "✓" : td.overdue ? "⏰" : td.visible ? "●" : "○"} {td.step_id} · {t({ th: td.title_th, my: td.title_my, en: td.title_en }, lang)}{td.staff_only ? " 👷" : ""}</span>
+            <span className="flex-shrink-0 text-xs text-muted">{formatDate(td.start_date, lang)}{td.end_date !== td.start_date ? ` – ${formatDate(td.end_date, lang)}` : ""}</span>
+          </li>
+        ))}
+      </ul>
+      <button type="button" onClick={() => setConfirm(true)} disabled={cancel.isPending}
+        className="mt-3 h-11 w-full rounded-lg border border-line text-sm font-semibold text-warning-ink active:bg-surface-alt">
+        {tr("planCancelButton")}
+      </button>
+      <ConfirmDialog open={confirm} title={tr("planCancelButton")} message={tr("planCancelConfirm")} confirmLabel={tr("planCancelButton")}
+        destructive onConfirm={() => { setConfirm(false); cancel.mutate(); }} onCancel={() => setConfirm(false)} />
     </div>
   );
 }

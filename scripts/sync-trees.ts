@@ -91,6 +91,7 @@ async function main() {
       `SELECT DISTINCT tree_id FROM (
          SELECT tree_id FROM public.task_logs UNION ALL SELECT tree_id FROM public.sets
          UNION ALL SELECT tree_id FROM public.alerts UNION ALL SELECT tree_id FROM public.assignments
+         UNION ALL SELECT tree_id FROM public.problem_cases UNION ALL SELECT tree_id FROM public.care_plans
        ) refs WHERE tree_id = ANY($1)`,
       [missing],
     );

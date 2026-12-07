@@ -41,6 +41,8 @@ export interface LogTokenPayload {
    */
   caseId?: string | null;
   stepId?: string | null;
+  /** For a care-plan step (030): the plan, with stepId = the plan step (e.g. "PH-07"). */
+  planId?: string | null;
   expiresAt: string;    // ISO timestamp
 }
 

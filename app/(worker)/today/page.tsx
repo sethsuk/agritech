@@ -14,6 +14,8 @@ import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { formatDateTime } from "@/lib/time";
 import { WorkerHeader } from "@/components/worker/WorkerHeader";
 import { DueLabel } from "@/components/worker/CaseTodoLink";
+import { PlanDueLabel } from "@/components/worker/PlanTodoLink";
+import type { TodayPlanTree } from "@/types/database";
 import { ErrorState } from "@/components/QueryState";
 
 /**
@@ -70,6 +72,12 @@ export default function TodayPage() {
               {others.map((td) => <ProblemTodoRow key={td.todo_key} todo={td} />)}
               {others.length === 0 && <p className="text-base text-muted">✓ {tr("todayNoProblemTodos")}</p>}
             </Section>
+
+            {data.planTrees.length > 0 && (
+              <Section title={`${tr("todayPlanTitle")} (${data.planTreesTotal})`}>
+                {data.planTrees.map((row) => <PlanTreeRow key={row.tree_id} row={row} />)}
+              </Section>
+            )}
           </>
         )}
 
@@ -118,6 +126,32 @@ function ProblemTodoRow({ todo }: { todo: TodayTodo }) {
           {todo.assignedToMe && <span className="font-semibold text-status-ink">👤 {tr("todoAssignedToYou")}</span>}
         </span>
         <span className="mt-1 block text-sm text-muted">📷 {tr("scanToLogTodo", { tree: todo.tree_id })}</span>
+      </span>
+    </Link>
+  );
+}
+
+/** A tree on a care plan with a step open: the most urgent step, how many more. Opens the scanner. */
+function PlanTreeRow({ row }: { row: TodayPlanTree }) {
+  const { lang, tr } = useT();
+  const td = row.top;
+  return (
+    <Link
+      href="/scan"
+      data-testid="today-plan-todo"
+      className={`flex min-h-15 items-start gap-3 rounded-lg border px-4 py-3 active:bg-surface-alt ${
+        row.overdue ? "border-warning bg-warning-tint" : "border-line bg-surface"
+      }`}
+    >
+      <span aria-hidden className="text-2xl">🗓️</span>
+      <span className="min-w-0 flex-1">
+        <span className="block text-lg font-bold text-ink">{row.tree_id}</span>
+        <span className="block text-base text-body">{td.step_id} · {t({ th: td.title_th, my: td.title_my, en: td.title_en }, lang)}</span>
+        <span className="mt-1 flex flex-wrap gap-x-3 text-sm">
+          <PlanDueLabel todo={td} />
+          {row.more > 0 && <span className="text-muted">{tr("todayPlanMore", { n: row.more })}</span>}
+        </span>
+        <span className="mt-1 block text-sm text-muted">📷 {tr("scanToLogTodo", { tree: row.tree_id })}</span>
       </span>
     </Link>
   );

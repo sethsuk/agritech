@@ -373,6 +373,28 @@ lifecycle in `problem_cases`, everything else derived. At most one live case per
   tabs. `worker_problem_timeliness` (plan steps on time / late over 90 days, assigned overdue)
   is on the worker page.
 
+### Care plans — a fixed schedule from a Day 0 (`030_care_plans.sql`)
+
+A **care plan** is a schedule of steps for one tree counted from a Day 0 — so far only the
+farm's **post-harvest recovery plan** (120 days, PH-01…PH-15, `supabase/seed/05_care_plans.sql`,
+from `trees_data/แผนฟื้นฟู…xlsx`). Same shape as problems: identity in `care_plans`, to-dos
+derived (`care_todos`, `care_plan_state`), logs carry `task_logs.plan_id` / `plan_step_id`
+(root rows; signed into the log token by start-log as `planId` + `stepId`).
+- **Start:** automatically when a harvest leaves the tree with **no open set** (its last
+  pick; `maybe_start_post_harvest` in `submit_task_log`), Day 0 = that harvest's Bangkok date;
+  or a supervisor starts it for a tree / a zone side (`manager_start_care_plan`, from the
+  supervisor tree page or `/plans`) for trees picked without a harvest log. One open plan per
+  type per tree; a new start supersedes the old one.
+- **Steps** have a window `[start_day, end_day]`: shown from the start, overdue after the end,
+  done by one log of that step (`step_already_done` otherwise). Each step names its form:
+  `care_task_v1` (products if any, photos 1–4), `care_group_v1` (day-1 health group A–D —
+  meanings are a draft for the farm), `care_approval_v1` (day-120 checklist + decision).
+  `staff_only` steps (the sheet's crew lead / farm manager = the manager role) refuse a
+  worker (`step_staff_only`); workers see them locked.
+- **Close:** a day-120 log with decision `approved` closes the plan (`sync_plan`, the only
+  writer besides cancel/supersede); "not yet" leaves the step to redo; voiding the approval
+  reopens. Workers see plan steps on the tree page and `/today` (one row per tree, capped).
+
 ### Time — always Bangkok
 
 All date formatting and day/week/month bucketing goes through `lib/time.ts` (`formatDateTime`,

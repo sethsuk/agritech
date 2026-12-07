@@ -205,6 +205,9 @@ export interface DbTaskLog {
   case_id: string | null;
   /** The plan step a treatment / check was logged for; NULL = an extra one. */
   step_id: string | null;
+  /** The care plan and its step a care_* log belongs to (030); root rows only. */
+  plan_id: string | null;
+  plan_step_id: string | null;
 }
 
 export interface DbSet {
@@ -331,6 +334,75 @@ export interface CaseTodo {
   done: boolean;
   overdue: boolean;
   due_today: boolean;
+}
+
+/** care_plans (030) — a fixed schedule of work for one tree from a Day 0 (post-harvest). */
+export interface DbCarePlan {
+  plan_id: string;
+  tree_id: string;
+  plan_type_id: string;
+  day0: string; // Bangkok date
+  started_from: "harvest" | "manager";
+  start_log_id: string | null;
+  started_by: string | null;
+  status: "open" | "closed";
+  outcome: "approved" | "cancelled" | "superseded" | null;
+  closed_at: string | null;
+  closed_by: string | null;
+  created_at: string;
+}
+
+/** care_plan_state (030) — a plan with its derived day, health group and progress. */
+export interface CarePlanState extends DbCarePlan {
+  zone: string;
+  side: Side;
+  name_th: string;
+  name_my: string;
+  name_en: string;
+  icon: string;
+  length_days: number;
+  day_n: number;
+  health_group: "A" | "B" | "C" | "D" | null;
+  last_decision: "approved" | "not_ready" | null;
+  last_decision_at: string | null;
+  steps_total: number;
+  steps_done: number;
+  overdue_count: number;
+}
+
+/** care_todos (030) — one step of an open plan, with its window. */
+export interface CareTodo {
+  todo_key: string;
+  plan_id: string;
+  tree_id: string;
+  zone: string;
+  side: Side;
+  plan_type_id: string;
+  step_id: string;
+  task_def_id: string;
+  start_day: number;
+  end_day: number;
+  title_th: string; title_my: string; title_en: string;
+  detail_th: string; detail_my: string; detail_en: string;
+  note_th: string | null; note_my: string | null; note_en: string | null;
+  staff_only: boolean;
+  sort_order: number;
+  start_date: string;
+  end_date: string;
+  done_log_id: string | null;
+  done: boolean;
+  visible: boolean;
+  overdue: boolean;
+}
+
+/** /api/worker/today: a tree's care-plan work (030) — its most urgent open step, and how many more. */
+export interface TodayPlanTree {
+  tree_id: string;
+  zone: string;
+  top: CareTodo;
+  more: number;
+  overdue: boolean;
+  ownZone: boolean;
 }
 
 /** problem_case_list (025) — a case for the managers' list, with its to-do summary. */
@@ -526,6 +598,9 @@ export interface Database {
         worker_id: string; duration_minutes: number | null; note: string | null; created_at: string;
       }>;
       todo_assignments: Table<{ todo_key: string; worker_id: string; assigned_by: string; assigned_at: string }>;
+      care_plan_types: Table<{ plan_type_id: string; name_th: string; name_my: string; name_en: string; icon: string; length_days: number; active: boolean }>;
+      care_plan_steps: Table<Omit<CareTodo, "todo_key" | "plan_id" | "tree_id" | "zone" | "side" | "start_date" | "end_date" | "done_log_id" | "done" | "visible" | "overdue"> & { active: boolean }>;
+      care_plans: Table<DbCarePlan>;
     };
     Views: {
       effective_task_logs: { Row: Flatten<EffectiveTaskLog>; Relationships: [] };
@@ -538,6 +613,9 @@ export interface Database {
       problem_case_list: { Row: Flatten<ProblemCaseListRow>; Relationships: [] };
       problem_case_logs: { Row: Flatten<ProblemCaseLog>; Relationships: [] };
       worker_problem_timeliness: { Row: Flatten<WorkerProblemTimeliness>; Relationships: [] };
+      care_plan_state: { Row: Flatten<CarePlanState>; Relationships: [] };
+      care_todos: { Row: Flatten<CareTodo>; Relationships: [] };
+      care_plan_logs: { Row: Flatten<EffectiveTaskLog & { plan_id: string; plan_step_id: string }>; Relationships: [] };
     };
     Functions: {
       submit_task_log: { Args: { p: Record<string, unknown> }; Returns: RpcResult };
@@ -553,6 +631,14 @@ export interface Database {
       void_task_log: { Args: { p_log_id: string; p_actor: string; p_staff: boolean; p_reason: string }; Returns: RpcResult };
       dashboard_snapshot: { Args: { p_stale_days: number }; Returns: unknown };
       manager_set_failed: { Args: { p_set: string; p_failed: boolean }; Returns: RpcResult };
+      manager_start_care_plan: {
+        Args: {
+          p_actor: string; p_type: string; p_day0: string; p_tree?: string | null; p_zone?: string | null;
+          p_side?: string | null; p_replace?: boolean;
+        };
+        Returns: RpcResult;
+      };
+      manager_cancel_care_plan: { Args: { p_plan: string; p_actor: string }; Returns: RpcResult };
       manager_case_action: {
         Args: {
           p_case: string; p_actor: string; p_action: string; p_severity?: number | null;

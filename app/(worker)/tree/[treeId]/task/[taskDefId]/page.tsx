@@ -43,6 +43,8 @@ function TaskForm() {
   const search = useSearchParams();
   const caseId = search.get("case");
   const stepId = search.get("step");
+  // Care-plan step (030): which plan; stepId is then the plan step (e.g. PH-07).
+  const planId = search.get("plan");
   const router = useRouter();
   const queryClient = useQueryClient();
   const { lang, tr } = useT();
@@ -60,7 +62,9 @@ function TaskForm() {
   const [gps, setGps] = useState<GpsState>({ status: "reading" });
   const submittedRef = useRef(false);
   const [draftRestored, setDraftRestored] = useState(false);
-  const key = draftKey(treeId, taskDefId, caseId, stepId);
+  const key = draftKey(treeId, taskDefId, caseId ?? planId, stepId);
+  const plan = planId ? treeQuery.data?.plans.find((p) => p.plan_id === planId) ?? null : null;
+  const planStep = plan ? treeQuery.data?.planTodos.find((td) => td.plan_id === planId && td.step_id === stepId) ?? null : null;
   const pcase = treeQuery.data?.cases.find((c) => c.case_id === caseId) ?? null;
   const step = stepId ? treeQuery.data?.todos.find((td) => td.case_id === caseId && td.step_id === stepId) ?? null : null;
   /** A level-4 (critical) problem is open: the farm stops fertiliser and flowering work. */
@@ -141,12 +145,12 @@ function TaskForm() {
       const qrScannedAt = scanFor(treeId)?.scannedAt ?? new Date().toISOString();
       setStartLog(await api<StartLogResponse>("/api/start-log", {
         method: "POST",
-        json: { treeId, taskDefId, qrScannedAt, previousToken, caseId: caseId ?? undefined, stepId: stepId ?? undefined },
+        json: { treeId, taskDefId, qrScannedAt, previousToken, caseId: caseId ?? undefined, stepId: stepId ?? undefined, planId: planId ?? undefined },
       }));
     } catch (err) {
       setStartError(err);
     }
-  }, [treeId, taskDefId, caseId, stepId]);
+  }, [treeId, taskDefId, caseId, stepId, planId]);
   // On open, renew a restored draft's token rather than starting a new form.
   useEffect(() => { openForm(restoredToken.current); }, [openForm, key]);
 
@@ -220,6 +224,10 @@ function TaskForm() {
       } else if (body.error === "token_expired") {
         await openForm(startLog.logToken); // renewed token, same timings; entries are kept
         toast.error(tr("err_token_expired"), { duration: 8000 });
+      } else if (["plan_not_open", "step_already_done", "step_staff_only"].includes(body.error)) {
+        // The plan closed, someone else logged this step, or it's a supervisor's step.
+        toast.error(errorMessage(body, lang), { duration: 6000 });
+        queryClient.invalidateQueries({ queryKey: qk.workerTree(treeId) });
       } else if (body.error === "case_not_open") {
         // Closed or retracted meanwhile: nothing to log against any more.
         toast.error(errorMessage(body, lang), { duration: 6000 });
@@ -297,6 +305,25 @@ function TaskForm() {
               </>
             ) : (
               <p className="mt-1 text-base text-muted">{tr("extraVisitNote")}</p>
+            )}
+          </div>
+        )}
+
+        {plan && planStep && (
+          // Which plan step this is: the farm's task id, title, what to do and its caution.
+          <div className="mb-4 rounded-lg border border-line bg-surface p-4" data-testid="plan-step-header">
+            <p className="flex items-center gap-2 text-sm font-semibold text-muted">
+              <span aria-hidden>{plan.icon}</span>{t({ th: plan.name_th, my: plan.name_my, en: plan.name_en }, lang)}
+              {" · "}{tr("planDayN", { n: Math.max(plan.day_n, 0), total: plan.length_days })}
+            </p>
+            <p className="mt-1 text-lg font-bold text-ink">
+              {planStep.step_id} · {t({ th: planStep.title_th, my: planStep.title_my, en: planStep.title_en }, lang)}
+            </p>
+            <p className="mt-1 text-base text-body">{t({ th: planStep.detail_th, my: planStep.detail_my, en: planStep.detail_en }, lang)}</p>
+            {planStep.note_th && (
+              <p className="mt-2 text-sm text-caution-ink">
+                ⚠️ {tr("planStepNote")}: {t({ th: planStep.note_th, my: planStep.note_my ?? planStep.note_th, en: planStep.note_en ?? planStep.note_th }, lang)}
+              </p>
             )}
           </div>
         )}
