@@ -10,6 +10,13 @@
 -- CREATE OR REPLACE so re-running db:migrate picks up edits (unlike tables, which are
 -- skipped once they exist).
 
+-- A person's English name (farm request, Dec 2026: Burmese workers' names are written in
+-- Thai script; show the English spelling too, in every language). Added here, not in 002,
+-- because the views below read it and 002 is skipped once its tables exist. Shown as
+-- "display_name (display_name_en)" wherever a name is derived — see worker_name below and
+-- lib/personName.ts for the app side.
+ALTER TABLE public.users ADD COLUMN IF NOT EXISTS display_name_en TEXT;
+
 -- Sum of a grade_counts object ({"A":3,"B":1}). Non-numeric values count as 0 rather
 -- than throwing, so one malformed historical row can't break every aggregate.
 CREATE OR REPLACE FUNCTION public.grade_total(grades JSONB)
@@ -36,7 +43,8 @@ SELECT
   r.task_type,
   r.set_id,
   r.worker_id,
-  u.display_name AS worker_name,
+  CASE WHEN NULLIF(btrim(u.display_name_en), '') IS NULL OR btrim(u.display_name_en) = u.display_name
+       THEN u.display_name ELSE u.display_name || ' (' || btrim(u.display_name_en) || ')' END AS worker_name,
   r.submitted_at,
   r.form_opened_at,
   r.qr_scanned_at,

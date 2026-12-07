@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { requireStaff } from "@/lib/auth/gate";
+import { personName } from "@/lib/personName";
 
 // GET /api/manager/logs/:logId — one record as it stands now (effective_task_logs) plus
 // its full audit trail (original + corrections + void) and any alerts it raised. This
@@ -19,7 +20,7 @@ export async function GET(_request: Request, ctx: { params: Promise<{ logId: str
   const [effective, trail, alerts, root] = await Promise.all([
     admin.from("effective_task_logs").select("*").eq("log_id", rootId).maybeSingle(),
     admin.from("task_logs")
-      .select("log_id, correction_type, correction_reason, submitted_at, form_data, validation_status, validation_flags, amender:users!task_logs_amended_by_fkey(display_name)")
+      .select("log_id, correction_type, correction_reason, submitted_at, form_data, validation_status, validation_flags, amender:users!task_logs_amended_by_fkey(display_name, display_name_en)")
       .or(`log_id.eq.${rootId},correction_of_log_id.eq.${rootId}`)
       .order("submitted_at", { ascending: true }),
     admin.from("alerts").select("alert_id, tier, subtype, status, created_at").eq("triggered_by_log_id", rootId),
@@ -27,7 +28,7 @@ export async function GET(_request: Request, ctx: { params: Promise<{ logId: str
     // the name is two hops away. (`users:worker_id(…)` looked up display_name on workers,
     // failed, and — unchecked — left `root` null, so every log page showed an error.)
     admin.from("task_logs")
-      .select("log_id, tree_id, task_def_id, task_type, worker_id, submitted_at, gps_delta_meters, photo_url, validation_flags, form_data, workers(users(display_name)), set:sets!task_logs_set_id_fkey(color, bloom_date)")
+      .select("log_id, tree_id, task_def_id, task_type, worker_id, submitted_at, gps_delta_meters, photo_url, validation_flags, form_data, workers(users(display_name, display_name_en)), set:sets!task_logs_set_id_fkey(color, bloom_date)")
       .eq("log_id", rootId)
       .maybeSingle(),
   ]);
@@ -39,16 +40,16 @@ export async function GET(_request: Request, ctx: { params: Promise<{ logId: str
   }
 
   const { workers, ...rootRow } = root.data as unknown as Record<string, unknown> & {
-    workers: { users: { display_name: string } | null } | null;
+    workers: { users: { display_name: string; display_name_en: string | null } | null } | null;
   };
   return NextResponse.json({
     rootId,
     // Null when the record was voided — the root row is still returned for the trail.
     effective: effective.data,
-    root: { ...rootRow, worker_name: workers?.users?.display_name ?? null },
+    root: { ...rootRow, worker_name: workers?.users ? personName(workers.users) : null },
     trail: (trail.data ?? []).map(({ amender, ...r }) => ({
       ...r,
-      amended_by_name: (amender as unknown as { display_name: string } | null)?.display_name ?? null,
+      amended_by_name: amender ? personName(amender as unknown as { display_name: string; display_name_en: string | null }) : null,
     })),
     alerts: alerts.data ?? [],
   });

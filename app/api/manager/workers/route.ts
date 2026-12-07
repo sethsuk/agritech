@@ -17,7 +17,7 @@ export async function GET() {
 
   const [{ data: workers, error }, reliability] = await Promise.all([
     admin.from("workers")
-      .select("worker_id, language, active, trust_tier, created_at, users(display_name, role)")
+      .select("worker_id, language, active, trust_tier, created_at, users(display_name, display_name_en, role)")
       .order("created_at", { ascending: true }),
     reliabilityByWorker(admin),
   ]);
@@ -36,6 +36,7 @@ export async function GET() {
 
 const CreateWorkerSchema = z.object({
   displayName: z.string().trim().min(1),
+  displayNameEn: z.string().trim().max(100).optional(),
   username: z.string().trim().toLowerCase().regex(/^[a-z0-9._-]+$/),
   // Worker PINs: 4–6 digits. Supabase's 6-char password minimum is satisfied by the
   // prefix lib/auth/pin.ts adds — a raw 4-digit password was what made this route 500.
@@ -55,7 +56,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: pinBad ? "weak_pin" : "bad_request" }, { status: 400 });
   }
 
-  const { displayName, username, password, language } = parsed.data;
+  const { displayName, displayNameEn, username, password, language } = parsed.data;
   const email = `${username}@farm.local`;
 
   const { data: authData, error: authErr } = await admin.auth.admin.createUser({
@@ -83,7 +84,7 @@ export async function POST(request: Request) {
 
   const { error: userErr } = await admin
     .from("users")
-    .insert({ id: userId, role: "worker", display_name: displayName });
+    .insert({ id: userId, role: "worker", display_name: displayName, display_name_en: displayNameEn || null });
   if (userErr) {
     console.error("users insert error:", userErr);
     await rollback();

@@ -10,7 +10,7 @@ export type { Rejection } from "./rejection";
 export interface ValidationInput {
   tree: DbTree;
   taskDef: DbTaskDefinition;
-  qrValue: string;
+  qrValue: string | null;
   qrScannedAt: Date;
   formOpenedAt: Date;
   submittedAt: Date;

@@ -10,7 +10,8 @@ import type { DbTree, DbTaskDefinition } from "@/types/database";
 
 const BodySchema = z.object({
   logToken: z.string(),
-  qrValue: z.string(),
+  /** null = the form was opened without a scan (from a to-do on the worker home list). */
+  qrValue: z.string().nullable(),
   gpsLat: z.number().nullable(),
   gpsLong: z.number().nullable(),
   gpsAccuracy: z.number().nonnegative().max(100000).nullable().optional(),
@@ -134,7 +135,7 @@ export async function POST(request: Request) {
       submitted_at: submittedAt.toISOString(),
       form_opened_at: token.formOpenedAt,
       qr_scanned_at: token.qrScannedAt,
-      qr_value: qrValue,
+      qr_value: qrValue ?? "", // "" = opened without a scan (task_logs.qr_value is NOT NULL)
       gps_lat: gpsLat,
       gps_long: gpsLong,
       gps_accuracy_m: gpsAccuracy != null ? Math.min(Math.round(gpsAccuracy * 10) / 10, 99999.9) : null,

@@ -10,6 +10,7 @@ import { formatAvgCompletion, formatFlagRate, type ReliabilityWindow } from "@/l
 import { chipClass, TRUST_TIER } from "@/lib/ui/badges";
 import { InfoTip } from "@/components/InfoTip";
 import { ErrorState, RefreshBar } from "@/components/QueryState";
+import { personName } from "@/lib/personName";
 
 export default function WorkersPage() {
   return (
@@ -73,7 +74,7 @@ function Workers() {
           <li key={w.worker_id}>
             <Link href={`/workers/${w.worker_id}`} className="block rounded-lg border border-line bg-surface p-4 active:bg-surface-alt">
               <div className="flex items-center justify-between gap-2">
-                <p className="font-semibold text-ink">{w.users?.display_name ?? "—"}</p>
+                <p className="font-semibold text-ink">{personName(w.users)}</p>
                 <TierBadge w={w} />
               </div>
               {w.reliability.allTime.logsTotal === 0 ? (
@@ -114,7 +115,7 @@ function Workers() {
               {visible.map((w) => (
                 <tr key={w.worker_id} className="border-b border-line last:border-0 hover:bg-surface-alt">
                   <td className="px-4 py-3 font-semibold text-ink">
-                    <Link href={`/workers/${w.worker_id}`} className="block hover:underline">{w.users?.display_name ?? "—"}</Link>
+                    <Link href={`/workers/${w.worker_id}`} className="block hover:underline">{personName(w.users)}</Link>
                   </td>
                   <Pair a={String(w.reliability.recent.logsTotal)} b={String(w.reliability.allTime.logsTotal)} />
                   <Pair a={formatFlagRate(w.reliability.recent)} b={formatFlagRate(w.reliability.allTime)} />

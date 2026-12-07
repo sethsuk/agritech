@@ -22,7 +22,7 @@ export async function GET(_request: Request, ctx: { params: Promise<{ caseId: st
     admin.from("problem_case_logs")
       .select("log_id, task_def_id, task_type, step_id, worker_id, worker_name, submitted_at, form_data, validation_status, validation_flags, latest_correction_id")
       .eq("case_id", caseId).order("submitted_at", { ascending: true }),
-    admin.from("problem_case_actions").select("action_id, action, at, severity, problem_type_id, photo_url, note, users(display_name)")
+    admin.from("problem_case_actions").select("action_id, action, at, severity, problem_type_id, photo_url, note, users(display_name, display_name_en)")
       .eq("case_id", caseId).order("at", { ascending: true }),
     admin.from("case_todos").select("*").eq("case_id", caseId).order("due_date").order("day_offset"),
     admin.from("problem_types").select("problem_type_id, problem_group, name_th, name_my, name_en, icon")
@@ -32,7 +32,7 @@ export async function GET(_request: Request, ctx: { params: Promise<{ caseId: st
 
   const keys = (todos.data ?? []).map((t) => t.todo_key);
   const { data: assignments } = keys.length
-    ? await admin.from("todo_assignments").select("todo_key, worker_id, workers(users(display_name))").in("todo_key", keys)
+    ? await admin.from("todo_assignments").select("todo_key, worker_id, workers(users(display_name, display_name_en))").in("todo_key", keys)
     : { data: [] };
 
   return NextResponse.json({

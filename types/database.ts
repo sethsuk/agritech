@@ -107,6 +107,8 @@ export interface DbUser {
   id: string;
   role: UserRole;
   display_name: string;
+  /** English spelling of the name (013); shown in brackets after display_name. */
+  display_name_en: string | null;
   created_at: string;
   updated_at: string;
 }

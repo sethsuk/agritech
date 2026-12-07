@@ -10,7 +10,7 @@ import { fetchAll } from "@/lib/supabase/fetchAll";
 const CLOSED_LIMIT = 300;
 
 // task_logs(case_id): a problem alert links to its case page rather than the log.
-const SELECT = "*, trees(tree_id, zone, side), workers(worker_id, users(display_name)), task_logs(case_id)";
+const SELECT = "*, trees(tree_id, zone, side), workers(worker_id, users(display_name, display_name_en)), task_logs(case_id)";
 
 export async function GET() {
   const gate = await requireStaff();

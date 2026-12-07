@@ -9,7 +9,7 @@ import type { DbUser, DbWorker } from "@/types/database";
 // PATCH /api/manager/workers/:workerId — edit name/language/trust tier, deactivate or
 //       reactivate (soft delete — history is kept), or reset the PIN.
 
-const WORKER_SELECT = "*, users(id, display_name, role)";
+const WORKER_SELECT = "*, users(id, display_name, display_name_en, role)";
 
 export async function GET(_request: Request, ctx: { params: Promise<{ workerId: string }> }) {
   const { workerId } = await ctx.params;
@@ -38,6 +38,8 @@ export async function GET(_request: Request, ctx: { params: Promise<{ workerId: 
 
 const PatchSchema = z.object({
   displayName: z.string().trim().min(1).optional(),
+  /** English spelling of the name; "" clears it. */
+  displayNameEn: z.string().trim().max(100).optional(),
   language: z.enum(["my", "th", "en"]).optional(),
   active: z.boolean().optional(),
   trustTier: z.enum(["trusted", "standard", "audit"]).optional(),
@@ -56,8 +58,8 @@ export async function PATCH(request: Request, ctx: { params: Promise<{ workerId:
     const pinBad = parsed.error.issues.some((i) => i.path[0] === "pin");
     return NextResponse.json({ error: pinBad ? "weak_pin" : "bad_request" }, { status: 400 });
   }
-  const { displayName, language, active, trustTier, pin } = parsed.data;
-  if ([displayName, language, active, trustTier, pin].every((v) => v === undefined)) {
+  const { displayName, displayNameEn, language, active, trustTier, pin } = parsed.data;
+  if ([displayName, displayNameEn, language, active, trustTier, pin].every((v) => v === undefined)) {
     return NextResponse.json({ error: "bad_request" }, { status: 400 });
   }
 
@@ -71,10 +73,11 @@ export async function PATCH(request: Request, ctx: { params: Promise<{ workerId:
   const allowed = target?.role === "worker" || (target?.role === "manager" && gate.role === "owner");
   if (!exists || !allowed) return NextResponse.json({ error: "not_found" }, { status: 404 });
 
-  if (displayName !== undefined) {
-    const { error } = await admin.from("users")
-      .update({ display_name: displayName } satisfies Partial<DbUser>)
-      .eq("id", workerId);
+  if (displayName !== undefined || displayNameEn !== undefined) {
+    const names: Partial<DbUser> = {};
+    if (displayName !== undefined) names.display_name = displayName;
+    if (displayNameEn !== undefined) names.display_name_en = displayNameEn || null;
+    const { error } = await admin.from("users").update(names).eq("id", workerId);
     if (error) return NextResponse.json({ error: "server_error" }, { status: 500 });
   }
 

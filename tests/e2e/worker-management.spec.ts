@@ -3,7 +3,8 @@ import { loginAs, loginWith, th } from "./helpers";
 
 // e2e_ prefix: matched and deleted by global-teardown.ts after the run.
 const username = `e2e_worker_${Date.now()}`;
-const displayName = "E2E Test Worker";
+const displayName = "อีทูอี เทสต์";
+const displayNameEn = "E2E Test Worker";
 
 test.describe.serial("manager: create, adjust, and deactivate a worker", () => {
   test.beforeEach(async ({ page }) => {
@@ -13,6 +14,7 @@ test.describe.serial("manager: create, adjust, and deactivate a worker", () => {
   test("creates a new worker", async ({ page }) => {
     await page.goto("/workers/new");
     await page.locator("#new-worker-name").fill(displayName);
+    await page.locator("#new-worker-name-en").fill(displayNameEn);
     await page.locator("#new-worker-username").fill(username);
     // A 4-digit PIN — this exact case used to fail with a 500 (Supabase's 6-char minimum).
     await page.locator("#new-worker-pin").fill("4321");
@@ -22,7 +24,8 @@ test.describe.serial("manager: create, adjust, and deactivate a worker", () => {
     await expect(page.getByText(username, { exact: true })).toBeVisible();
 
     await page.getByRole("link", { name: th("goToWorkersList") }).click();
-    await expect(page.getByText(displayName)).toBeVisible();
+    // The English name shows in brackets after the name (farm request, Dec 2026).
+    await expect(page.locator("table").getByText(`${displayName} (${displayNameEn})`)).toBeVisible();
   });
 
   test("the new worker can sign in with their 4-digit PIN", async ({ page }) => {

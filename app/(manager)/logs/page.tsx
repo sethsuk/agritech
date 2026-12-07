@@ -14,6 +14,7 @@ import { validationBadgeClass } from "@/lib/ui/badges";
 import { ErrorState, RefreshBar } from "@/components/QueryState";
 import { PeriodBar, ZonePills } from "@/components/manager/FilterGroups";
 import type { DictKey } from "@/lib/i18n/dictionary";
+import { personName } from "@/lib/personName";
 
 const RANGE_LABEL: Record<RangeKey, DictKey> = {
   today: "rangeToday", week: "rangeWeek", month: "rangeMonth", year: "rangeYear", all: "rangeAll",
@@ -92,7 +93,7 @@ function Logs() {
           </Select>
           <Select id="f-worker" label={tr("filterWorker")} value={filters.worker} onChange={(v) => setFilter("worker", v)}>
             <option value="">{tr("allOption")}</option>
-            {(workers.data ?? []).map((w) => <option key={w.worker_id} value={w.worker_id}>{w.users?.display_name ?? "—"}</option>)}
+            {(workers.data ?? []).map((w) => <option key={w.worker_id} value={w.worker_id}>{personName(w.users)}</option>)}
           </Select>
           <Select id="f-status" label={tr("filterStatus")} value={filters.status} onChange={(v) => setFilter("status", v)}>
             <option value="">{tr("allOption")}</option>

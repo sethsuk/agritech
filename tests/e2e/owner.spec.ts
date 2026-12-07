@@ -33,9 +33,9 @@ test.describe.serial("owner: create, view, and remove a manager", () => {
 
   test("creates a new manager", async ({ page }) => {
     await page.goto("/managers/new");
-    await page.locator('input[type="text"]').first().fill(displayName);
-    await page.locator('input[placeholder="manager2"]').fill(username);
-    await page.locator('input[type="text"]').nth(2).fill(password);
+    await page.locator("#mgr-name").fill(displayName);
+    await page.locator("#mgr-username").fill(username);
+    await page.locator("#mgr-password").fill(password);
     await page.locator('button[type="submit"]').click();
 
     await expect(page.getByText("สร้างบัญชีแล้ว")).toBeVisible();
