@@ -9,7 +9,8 @@ const ROUTES = [
   "/", "/login", "/scan", "/today", "/dashboard", "/alerts", "/trees", "/trees/new", "/trees/AL5-5", "/logs", "/workers", "/workers/new",
   "/workers/warmup", "/managers", "/managers/new", "/my-logs", "/my-logs/warmup",
   "/tree/AL5-5", "/tree/AL5-5/task/soil_acidity_check_v1",
-  "/tree/AL5-5/task/problem_report_v1", "/problems", `/problems/${NO_CASE}`,
+  "/tree/AL5-5/task/problem_report_v1", "/problems", `/problems/${NO_CASE}`, "/plans", "/api/manager/plans",
+  "/tree/AL5-5/task/care_task_v1",
   "/api/health", "/api/task-definitions", "/api/trees/AL5-5", "/api/manager/overview",
   "/api/manager/problems", `/api/manager/problems/${NO_CASE}`,
 ];

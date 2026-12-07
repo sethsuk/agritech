@@ -16,7 +16,7 @@ export async function GET(_request: Request, ctx: { params: Promise<{ treeId: st
   if (!gate.ok) return gate.response;
   const { admin } = gate;
 
-  const [tree, summary, sets, recentLogs, openAlerts, cases] = await Promise.all([
+  const [tree, summary, sets, recentLogs, openAlerts, cases, plans, planTodos] = await Promise.all([
     admin.from("trees").select("*").eq("tree_id", treeId).maybeSingle(),
     admin.from("tree_summary").select("*").eq("tree_id", treeId).maybeSingle(),
     admin.from("set_state").select("*").eq("tree_id", treeId).order("bloom_date", { ascending: false }),
@@ -35,6 +35,9 @@ export async function GET(_request: Request, ctx: { params: Promise<{ treeId: st
       .select("case_id, problem_type_id, name_th, name_my, name_en, icon, status, severity, opened_at, closed_at, overdue_count, next_due")
       .eq("tree_id", treeId).neq("status", "voided")
       .order("opened_at", { ascending: false }).limit(20),
+    // Open care plans (030) and their steps.
+    admin.from("care_plan_state").select("*").eq("tree_id", treeId).eq("status", "open"),
+    admin.from("care_todos").select("*").eq("tree_id", treeId).order("sort_order"),
   ]);
 
   if (!tree.data) return NextResponse.json({ error: "tree_not_found" }, { status: 404 });
@@ -46,6 +49,8 @@ export async function GET(_request: Request, ctx: { params: Promise<{ treeId: st
     recentLogs: recentLogs.data ?? [],
     openAlerts: openAlerts.data ?? [],
     cases: cases.data ?? [],
+    plans: plans.data ?? [],
+    planTodos: planTodos.data ?? [],
   });
 }
 

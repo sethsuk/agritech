@@ -17,6 +17,7 @@ const TABS: Tab[] = [
   // Phones reach Problems from the dashboard's problem tiles: a 6th/7th bottom tab is too
   // narrow to tap at 375 px.
   { href: "/problems",  labelKey: "navProblems", icon: "🩺", desktopOnly: true },
+  { href: "/plans",     labelKey: "plansTitle",  icon: "🌱", desktopOnly: true },
 ];
 const OWNER_TAB: Tab = { href: "/managers", labelKey: "navManagers", icon: "🗂️" };
 

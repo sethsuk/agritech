@@ -106,8 +106,10 @@ async function concurrencyTest() {
     await a.query(`DELETE FROM alerts WHERE tree_id = $1`, [tree]);
     await a.query(`UPDATE task_logs SET set_id = NULL WHERE tree_id = $1`, [tree]);
     await a.query(`DELETE FROM sets WHERE tree_id = $1`, [tree]);
+    await a.query(`UPDATE care_plans SET start_log_id = NULL WHERE tree_id = $1`, [tree]); // a last pick may start one (030)
     await a.query(`DELETE FROM task_logs WHERE tree_id = $1 AND correction_of_log_id IS NOT NULL`, [tree]);
     await a.query(`DELETE FROM task_logs WHERE tree_id = $1`, [tree]);
+    await a.query(`DELETE FROM care_plans WHERE tree_id = $1`, [tree]);
     await a.query(`DELETE FROM trees WHERE tree_id = $1`, [tree]);
     await a.query(`SELECT rollup_rebuild()`); // direct deletes bypass rollup maintenance
     await a.end(); await b.end();

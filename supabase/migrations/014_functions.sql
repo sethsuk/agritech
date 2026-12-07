@@ -196,6 +196,9 @@ DECLARE
   v_case_id    UUID;
   v_case       RECORD; -- a problem_cases row (RECORD: 014 runs before 024 creates the table)
   v_step       TEXT := NULLIF(p->>'step_id', '');
+  v_plan_id    UUID; -- care plans (030): the plan and step a care_* log belongs to
+  v_plan_step  TEXT := NULLIF(p->>'plan_step_id', '');
+  v_err        JSONB;
 BEGIN
   -- Lock the tree row: serializes every set-touching write for one tree (submit, correct,
   -- void all take this lock first), so the checks below can't race. A submission token is
@@ -301,20 +304,37 @@ BEGIN
     ) THEN
       RETURN jsonb_build_object('error', 'invalid_step');
     END IF;
+
+  -- Care plans (030): a step log must target this tree's open plan, a step of it that opens
+  -- this form, not one already done, and a supervisor for staff-only steps.
+  ELSIF v_type LIKE 'care\_%' THEN
+    BEGIN
+      v_plan_id := NULLIF(p->>'plan_id', '')::uuid;
+    EXCEPTION WHEN others THEN
+      v_plan_id := NULL;
+    END;
+    v_err := public.check_care_log(v_tree, v_worker, v_plan_id, v_plan_step, p->>'task_def_id');
+    IF v_err IS NOT NULL THEN
+      RETURN v_err;
+    END IF;
   END IF;
 
   IF v_type NOT IN ('problem_treat', 'problem_check') THEN
     v_step := NULL;
   END IF;
+  IF v_type NOT LIKE 'care\_%' THEN
+    v_plan_id := NULL;
+    v_plan_step := NULL;
+  END IF;
 
   INSERT INTO public.task_logs (
-    tree_id, task_def_id, task_type, worker_id, set_id, case_id, step_id, submission_id,
+    tree_id, task_def_id, task_type, worker_id, set_id, case_id, step_id, plan_id, plan_step_id, submission_id,
     submitted_at, form_opened_at, qr_scanned_at, qr_value,
     gps_lat, gps_long, gps_delta_meters, gps_accuracy_m,
     form_data, photo_required, photo_requirement_reason, photo_audit_selection_seed, photo_url,
     validation_status, validation_flags, notes_text
   ) VALUES (
-    v_tree, p->>'task_def_id', v_type, v_worker, v_set_id, v_case_id, v_step, v_submission,
+    v_tree, p->>'task_def_id', v_type, v_worker, v_set_id, v_case_id, v_step, v_plan_id, v_plan_step, v_submission,
     v_at, (p->>'form_opened_at')::timestamptz,
     (p->>'qr_scanned_at')::timestamptz, p->>'qr_value',
     (p->>'gps_lat')::numeric, (p->>'gps_long')::numeric, (p->>'gps_delta_meters')::numeric,
@@ -347,6 +367,9 @@ BEGIN
     PERFORM public.sync_problem_alerts(v_log_id, v_type, v_form, v_tree, v_worker);
     PERFORM public.sync_case(v_case_id);
   END IF;
+  IF v_plan_id IS NOT NULL THEN
+    PERFORM public.sync_plan(v_plan_id);
+  END IF;
 
   -- Presence alerts. A scanned QR that belongs to another tree is urgent (tier 1). A GPS
   -- fix outside the farm fence is "needs review" (tier 2). (gps_off_tree — the old
@@ -371,13 +394,18 @@ BEGIN
   IF v_type IN ('harvest', 'fruit_check') THEN
     PERFORM public.sync_set(v_set_id);
   END IF;
+  -- The season's last pick on this tree (no open set left) starts its post-harvest plan (030).
+  IF v_type = 'harvest' THEN
+    PERFORM public.maybe_start_post_harvest(v_tree, v_log_id, v_at);
+  END IF;
 
   RETURN jsonb_build_object(
     'log_id', v_log_id,
     'validation_status', v_status,
     'validation_flags', to_jsonb(v_flags),
     'set_id', v_set_id,
-    'case_id', v_case_id
+    'case_id', v_case_id,
+    'plan_id', v_plan_id
   );
 END
 $$;
@@ -533,6 +561,8 @@ BEGIN
   ELSIF v_root.task_type LIKE 'problem\_%' THEN
     PERFORM public.sync_problem_alerts(v_root.log_id, v_root.task_type, p_form, v_root.tree_id, v_root.worker_id);
     PERFORM public.sync_case(v_root.case_id);
+  ELSIF v_root.plan_id IS NOT NULL THEN
+    PERFORM public.sync_plan(v_root.plan_id); -- e.g. the day-120 decision changed
   END IF;
 
   IF v_set IS NOT NULL THEN
@@ -608,6 +638,9 @@ BEGIN
   END IF;
   IF v_root.case_id IS NOT NULL THEN
     PERFORM public.sync_case(v_root.case_id);
+  END IF;
+  IF v_root.plan_id IS NOT NULL THEN
+    PERFORM public.sync_plan(v_root.plan_id);
   END IF;
 
   RETURN jsonb_build_object('log_id', v_new, 'root_id', v_root.log_id);

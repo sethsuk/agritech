@@ -32,6 +32,9 @@ const RPC_ERROR_STATUS: Record<string, number> = {
   problem_already_open: 409,
   case_not_open: 409,
   invalid_step: 422,
+  plan_not_open: 409,
+  step_staff_only: 403,
+  step_already_done: 409,
 };
 
 /**
@@ -124,7 +127,10 @@ export async function POST(request: Request) {
       worker_id: userId,
       submission_id: token.submissionId ?? null,
       case_id: token.caseId ?? null,
-      step_id: token.stepId ?? null,
+      // A care-plan step's id goes in plan_step_id (030); step_id is a problem plan step.
+      step_id: token.planId ? null : token.stepId ?? null,
+      plan_id: token.planId ?? null,
+      plan_step_id: token.planId ? token.stepId ?? null : null,
       submitted_at: submittedAt.toISOString(),
       form_opened_at: token.formOpenedAt,
       qr_scanned_at: token.qrScannedAt,

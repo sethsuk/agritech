@@ -174,8 +174,11 @@ mixing list (T-044) — both dropped; doses deferred to "the next phase". Non-tr
   - Notes: `zone_routine_logs.routine` (024) is the place — add a value and its UI.
 - [ ] **T-058** Product stock & expiry (master `Inventory`): deduct on application `area:sql` `size:L`
   - Blocked by: owner opting in (out of scope for now)
-- [ ] **T-059** Stage plans: new trees (from planting), flower/fruit (from bloom sets), post-harvest `area:sql` `size:L`
+- [ ] **T-059** Stage plans: new trees (from planting), flower/fruit (from bloom sets) `area:sql` `size:L`
   - Blocked by: owner (on hold)
+  - Notes: post-harvest is done (030 care plans) — a new plan type is a seed edit (`05_care_plans.sql`) plus, if it starts automatically, a trigger like `maybe_start_post_harvest`.
+- [x] **T-093** Farm: confirm the post-harvest plan's A–D group meanings, and whether PH-08 (insect checks) should repeat `area:farm`
+  - Notes: answered Dec 2026 — A healthy · B early mild disease · C moderate, several diseases · D severe, watch closely; PH-08 re-checks 7 days after each spray until clear.
 
 ---
 

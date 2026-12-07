@@ -7,11 +7,7 @@
 import { useQuery, keepPreviousData } from "@tanstack/react-query";
 import { api } from "./api";
 import type { Side } from "@/lib/treeId";
-import type {
-  AlertCategory, AlertStatus, AlertTier, CaseTodo, DbAlert, DbProblemCaseAction, DbProblemType, DbTaskDefinition, DbTree,
-  ProblemCaseListRow, ProblemCaseLog, ProblemCaseState, SetState, WorkerProblemTimeliness, ZoneTodo,
-  TreeSummary, ValidationStatus, WorkerLanguage, WorkerTrustTier, EffectiveTaskLog,
-} from "@/types/database";
+import type { TodayPlanTree, AlertCategory, AlertStatus, AlertTier, CarePlanState, CareTodo, CaseTodo, DbAlert, DbProblemCaseAction, DbProblemType, DbTaskDefinition, DbTree, EffectiveTaskLog, ProblemCaseListRow, ProblemCaseLog, ProblemCaseState, SetState, TreeSummary, ValidationStatus, WorkerLanguage, WorkerProblemTimeliness, WorkerTrustTier, ZoneTodo } from "@/types/database";
 import type { WorkerReliability } from "@/lib/derived/reliability";
 
 export const qk = {
@@ -32,6 +28,7 @@ export const qk = {
   farmConfig: ["farmConfig"] as const,
   today: ["today"] as const,
   problems: ["problems"] as const,
+  plans: ["plans"] as const,
   problem: (id: string) => ["problem", id] as const,
 };
 
@@ -50,6 +47,10 @@ export interface WorkerTree {
   sets: SetState[];
   cases: ProblemCaseState[];
   todos: CaseTodo[];
+  /** Open care plans (030) and every step of them; `staff` may log staff-only steps. */
+  plans: CarePlanState[];
+  planTodos: CareTodo[];
+  staff: boolean;
 }
 
 /** Worker view of a tree: the tree plus its OPEN sets with live remaining counts. */
@@ -77,6 +78,8 @@ export interface Today {
   staff: boolean;
   watering: (ZoneTodo & { assignedToMe: boolean; ownZone: boolean; canUndo: boolean })[];
   todos: TodayTodo[];
+  planTrees: TodayPlanTree[];
+  planTreesTotal: number;
 }
 
 export function useToday() {
@@ -185,6 +188,9 @@ export interface TreeDetail {
   openAlerts: Pick<DbAlert, "alert_id" | "tier" | "category" | "subtype" | "created_at">[];
   cases: Pick<ProblemCaseListRow, "case_id" | "problem_type_id" | "name_th" | "name_my" | "name_en" | "icon" | "status"
     | "severity" | "opened_at" | "closed_at" | "overdue_count" | "next_due">[];
+  /** The tree's open care plans (030) and their steps. */
+  plans: CarePlanState[];
+  planTodos: CareTodo[];
 }
 
 export function useTreeDetail(treeId: string) {
@@ -233,6 +239,16 @@ export function useWorkerDetail(workerId: string) {
 }
 
 // --- Problems (manager) ---
+
+/** GET /api/manager/plans — every open care plan (030). */
+export function usePlans() {
+  return useQuery({
+    queryKey: qk.plans,
+    queryFn: () => api<{ plans: CarePlanState[] }>("/api/manager/plans").then((r) => r.plans),
+    staleTime: 60_000,
+    refetchOnWindowFocus: true,
+  });
+}
 
 export function useProblems() {
   return useQuery({
