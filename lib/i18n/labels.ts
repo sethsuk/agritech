@@ -115,7 +115,7 @@ export function formValueLabel(field: TaskField, value: unknown, lang: Lang): st
   if (value === undefined || value === null || value === "") return "—";
   if (field.type === "toggle") return t(value ? dict.yesLabel : dict.noLabel, lang);
   if (field.type === "photo") return "📷";
-  if ((field.type === "multi_choice" || field.type === "product_picker") && Array.isArray(value)) {
+  if ((field.type === "multi_choice" || field.type === "product_picker" || field.type === "problem_picker") && Array.isArray(value)) {
     return value.map((v) => {
       const opt = field.options?.find((o) => o.value === v);
       return opt ? `${opt.icon} ${t(opt.label, lang)}` : String(v);

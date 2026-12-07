@@ -7,6 +7,7 @@ import { isOwnPhotoUrl, photoFieldsAreOwn } from "@/lib/server/photos";
 import { actionableTodos, nextUpcomingTodo } from "@/lib/derived/todos";
 import { dict } from "@/lib/i18n/dictionary";
 import { formValueLabel } from "@/lib/i18n/labels";
+import { photoUrls } from "@/lib/photoValue";
 import type { CaseTodo, TaskField } from "@/types/database";
 
 const L = { th: "x", my: "x", en: "x" };
@@ -55,6 +56,27 @@ describe("problem form fields", () => {
     expect(formValueLabel(fields[1], "R46", "en")).toBe("🧴 #46");
   });
 
+  it("problem_picker: several problems in one report; unknown or repeated ones refused", () => {
+    expect(checkFields({ ...valid, problem_type: ["root_rot", "unknown"] }, fields)).toEqual({ ok: true });
+    expect(checkFields({ ...valid, problem_type: "root_rot" }, fields)).toEqual({ ok: true }); // older drafts
+    expect(checkFields({ ...valid, problem_type: ["root_rot", "made_up"] }, fields)).toMatchObject({ ok: false, rejection: { field: "problem_type", option: "made_up" } });
+    expect(checkFields({ ...valid, problem_type: ["root_rot", "root_rot"] }, fields)).toMatchObject({ ok: false });
+    expect(firstMissingRequiredField({ ...valid, problem_type: [] }, fields)?.field_id).toBe("problem_type");
+  });
+
+  it("photo: a multi-photo field takes 1..max_photos URLs; a single-photo field one string", () => {
+    const multi: TaskField[] = [{ field_id: "photo_spot", type: "photo", label_icon: "", label: L, required: true, max_photos: 4 }];
+    expect(checkFields({ photo_spot: ["a", "b", "c", "d"] }, multi)).toEqual({ ok: true });
+    expect(checkFields({ photo_spot: "a" }, multi)).toEqual({ ok: true }); // older logs
+    expect(checkFields({ photo_spot: ["a", "b", "c", "d", "e"] }, multi)).toMatchObject({ ok: false, rejection: { field: "photo_spot" } });
+    expect(checkFields({ photo_spot: ["a", "a"] }, multi)).toMatchObject({ ok: false });
+    expect(checkFields({ photo_spot: [] }, multi)).toMatchObject({ ok: false, rejection: { code: "field_required" } });
+    expect(checkFields({ ...valid, photo_spot: ["a", "b"] }, fields)).toMatchObject({ ok: false }); // max 1
+    expect(photoUrls(["a", "", 3, "b"])).toEqual(["a", "b"]);
+    expect(photoUrls("a")).toEqual(["a"]);
+    expect(photoUrls(undefined)).toEqual([]);
+  });
+
   it("multi_choice: an empty list is missing; unknown or repeated values are refused", () => {
     expect(isMissing(fields[2], [])).toBe(true);
     expect(firstMissingRequiredField({ ...valid, location: [] }, fields)?.field_id).toBe("location");
@@ -90,6 +112,11 @@ describe("photo ownership", () => {
     expect(photoFieldsAreOwn({ photo_spot: own }, fields, "w1")).toBe(true);
     expect(photoFieldsAreOwn({ photo_spot: own }, fields, "w2")).toBe(false);
     expect(photoFieldsAreOwn({}, fields, "w1")).toBe(true);
+    const other = own.replace("/w1/", "/w2/");
+    expect(photoFieldsAreOwn({ photo_spot: [own, own.replace("1733400000000", "1733400000001")] }, fields, "w1")).toBe(true);
+    expect(photoFieldsAreOwn({ photo_spot: [own, other] }, fields, "w1")).toBe(false);
+    expect(photoFieldsAreOwn({ photo_spot: [own, 7] }, fields, "w1")).toBe(false);
+    expect(photoFieldsAreOwn({ photo_spot: { url: own } }, fields, "w1")).toBe(false);
   });
 });
 

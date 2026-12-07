@@ -18,15 +18,20 @@ const JPEG = Buffer.from(
  * submit-log accepts), so the suite doesn't fill the dev Storage bucket.
  */
 async function fakeUploads(page: Page, worker: string) {
+  let n = 0; // distinct URLs even when two uploads land in the same millisecond
   await page.route("**/api/upload-photo", (route) =>
     route.fulfill({
-      json: { url: `${process.env.NEXT_PUBLIC_SUPABASE_URL}/storage/v1/object/public/task-photos/${worker}/${Date.now()}.jpg` },
+      json: { url: `${process.env.NEXT_PUBLIC_SUPABASE_URL}/storage/v1/object/public/task-photos/${worker}/${Date.now()}${n++}.jpg` },
     }));
 }
 
+/** Add one photo to a photo field (a multi-photo field's empty slot is its last picker). */
 async function addPhoto(page: Page, label: string) {
-  await field(page, label).locator('input[type="file"]').setInputFiles({ name: "p.jpg", mimeType: "image/jpeg", buffer: JPEG });
-  await expect(field(page, label).getByRole("button", { name: th("photoRetake") })).toBeVisible();
+  const card = field(page, label);
+  const retake = card.getByRole("button", { name: th("photoRetake") });
+  const before = await retake.count();
+  await card.locator('input[type="file"]').last().setInputFiles({ name: "p.jpg", mimeType: "image/jpeg", buffer: JPEG });
+  await expect(retake).toHaveCount(before + 1);
 }
 
 test.describe("problems", () => {
@@ -42,7 +47,7 @@ test.describe("problems", () => {
     await openTask(page, treeId, "problem_report_v1");
     const problem = field(page, "ปัญหาที่พบ");
     await problem.getByRole("tab", { name: th("problemGroup_disease"), exact: true }).click();
-    await problem.getByRole("radio", { name: "รากเน่า" }).click();
+    await problem.getByRole("checkbox", { name: "รากเน่า" }).click();
     await field(page, "พบที่ส่วนไหน").getByRole("checkbox", { name: "ราก", exact: true }).click();
     await field(page, "ความรุนแรง").getByRole("radio", { name: /2 ปานกลาง/ }).click();
     await addPhoto(page, "รูปจุดที่เป็น");
@@ -56,7 +61,7 @@ test.describe("problems", () => {
     // The same problem can't be reported twice on this tree.
     await openTask(page, treeId, "problem_report_v1");
     await field(page, "ปัญหาที่พบ").getByRole("tab", { name: th("problemGroup_disease"), exact: true }).click();
-    await expect(field(page, "ปัญหาที่พบ").getByRole("radio", { name: /รากเน่า/ })).toBeDisabled();
+    await expect(field(page, "ปัญหาที่พบ").getByRole("checkbox", { name: /รากเน่า/ })).toBeDisabled();
 
     // The day-0 treatment is on the worker's home list.
     await page.goto("/today");
@@ -100,6 +105,33 @@ test.describe("problems", () => {
     const { count } = await admin.from("alerts").select("alert_id", { count: "exact", head: true })
       .eq("tree_id", treeId).eq("subtype", "problem_ready_to_close").eq("status", "open");
     expect(count).toBe(1);
+  });
+
+  test("one report, two problems and several photos → two cases", async ({ page }) => {
+    const tree = await freshTree();
+    await openTask(page, tree, "problem_report_v1");
+    const problem = field(page, "ปัญหาที่พบ");
+    await problem.getByRole("tab", { name: th("problemGroup_disease"), exact: true }).click();
+    await problem.getByRole("checkbox", { name: "รากเน่า" }).click();
+    // Picks carry across groups.
+    await problem.getByRole("tab", { name: th("problemGroup_pest"), exact: true }).click();
+    await problem.getByRole("checkbox", { name: "เพลี้ยไฟ" }).click();
+    await expect(problem.getByTestId("problems-picked")).toContainText(th("problemsPicked", { n: 2 }));
+    await field(page, "พบที่ส่วนไหน").getByRole("checkbox", { name: "ราก", exact: true }).click();
+    await field(page, "ความรุนแรง").getByRole("radio", { name: /3 รุนแรง/ }).click();
+    await addPhoto(page, "รูปจุดที่เป็น");
+    await addPhoto(page, "รูปจุดที่เป็น");
+    await addPhoto(page, "รูปจุดที่เป็น");
+    await expect(field(page, "รูปจุดที่เป็น")).toContainText(th("photosCount", { n: 3, max: 4 }));
+    await submitTask(page);
+    await expect(page).toHaveURL(new RegExp(`/tree/${tree}\\?saved=1$`));
+
+    await expect(page.getByTestId("problem-case")).toHaveCount(2);
+    const { data: cases } = await admin.from("problem_cases").select("problem_type_id, report_log_id").eq("tree_id", tree);
+    expect(cases?.map((c) => c.problem_type_id).sort()).toEqual(["root_rot", "thrips"]);
+    const { data: logs } = await admin.from("task_logs").select("form_data")
+      .in("log_id", cases!.map((c) => c.report_log_id));
+    for (const l of logs ?? []) expect((l.form_data as { photo_spot: string[] }).photo_spot).toHaveLength(3);
   });
 
   test("today's zone watering is logged once, by whoever does it", async ({ page }) => {

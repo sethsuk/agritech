@@ -139,7 +139,7 @@ VALUES
  'never', TRUE, 15, 20,
  '[
    {"field_id":"problem_type","type":"problem_picker","label_icon":"🩺",
-    "label":{"th":"ปัญหาที่พบ","my":"တွေ့ရှိသော ပြဿနာ","en":"Problem found"},
+    "label":{"th":"ปัญหาที่พบ (เลือกได้หลายข้อ)","my":"တွေ့ရှိသော ပြဿနာ (အများရွေးနိုင်)","en":"Problems found (pick all that apply)"},
     "hint":{"th":"ไม่แน่ใจ เลือก “ไม่แน่ใจ” แล้วหัวหน้าคนงานจะตรวจ","my":"မသေချာလျှင် “မသေချာ” ကို ရွေးပါ၊ ကြီးကြပ်သူ စစ်ဆေးမည်","en":"Not sure? Choose “Not sure” and the supervisor will check"},
     "required":true},
    {"field_id":"location","type":"multi_choice","label_icon":"📍",
@@ -166,7 +166,8 @@ VALUES
       {"value":"4","icon":"🔴","label":{"th":"4 วิกฤต","my":"4 အရေးပေါ်","en":"4 Critical"}}
     ]},
    {"field_id":"photo_spot","type":"photo","label_icon":"📸",
-    "label":{"th":"รูปจุดที่เป็น","my":"ထိခိုက်သည့်နေရာ ဓာတ်ပုံ","en":"Photo of the affected spot"},"required":true},
+    "label":{"th":"รูปจุดที่เป็น (1–4 รูป)","my":"ထိခိုက်သည့်နေရာ ဓာတ်ပုံ (၁–၄ ပုံ)","en":"Photos of the affected spot (1–4)"},
+    "required":true,"max_photos":4},
    {"field_id":"photo_tree","type":"photo","label_icon":"🌳",
     "label":{"th":"รูปทั้งต้น","my":"အပင်တစ်ပင်လုံး ဓာတ်ပုံ","en":"Photo of the whole tree"},"required":false},
    {"field_id":"photo_base","type":"photo","label_icon":"⬇️",
