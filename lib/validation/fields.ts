@@ -26,7 +26,10 @@ export function isMissing(field: TaskField, raw: unknown): boolean {
  * come from the DB (problem_types / products), filled in by lib/server/taskDefs.ts before
  * validation — so an inactive or made-up problem/product is refused here.
  */
-const OPTION_FIELD_TYPES = ["dropdown", "color_picker", "severity_picker", "problem_picker", "product_picker"];
+const OPTION_FIELD_TYPES = ["dropdown", "color_picker", "severity_picker", "problem_picker"];
+
+/** product_picker's "no product" choice — it can't be ticked together with a product. */
+export const PRODUCT_NONE = "none";
 
 /** Longest free-text value accepted. */
 export const TEXT_MAX_LENGTH = 1000;
@@ -81,6 +84,18 @@ export function checkFields(formData: Record<string, unknown>, fields: TaskField
 
     if (field.type === "toggle" && typeof raw !== "boolean") return fail("field_invalid_option");
     if (field.type === "set_picker" && typeof raw !== "string") return fail("field_invalid_option");
+
+    // Several products can be mixed into one treatment. A single string is an older
+    // log's value (corrections re-validate it), so it's still accepted.
+    if (field.type === "product_picker") {
+      const picks = typeof raw === "string" ? [raw] : raw;
+      if (!Array.isArray(picks)) return fail("field_invalid_option");
+      const allowed = (field.options ?? []).map((o) => o.value);
+      const bad = picks.find((v) => typeof v !== "string" || (allowed.length > 0 && !allowed.includes(v)));
+      if (bad !== undefined) return fail("field_invalid_option", String(bad));
+      if (new Set(picks).size !== picks.length) return fail("field_invalid_option");
+      if (picks.length > 1 && picks.includes(PRODUCT_NONE)) return fail("field_invalid_option", PRODUCT_NONE);
+    }
 
     if (field.type === "multi_choice") {
       if (!Array.isArray(raw)) return fail("field_invalid_option");

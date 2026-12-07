@@ -43,6 +43,18 @@ describe("problem form fields", () => {
     expect(checkFields({ ...valid, product: "R99" }, fields)).toMatchObject({ ok: false, rejection: { field: "product" } });
   });
 
+  it("product_picker: several products together; none can't be mixed with a product", () => {
+    expect(checkFields({ ...valid, product: ["R46", "other"] }, fields)).toEqual({ ok: true });
+    expect(checkFields({ ...valid, product: ["none"] }, fields)).toEqual({ ok: true });
+    expect(checkFields({ ...valid, product: "R46" }, fields)).toEqual({ ok: true }); // older logs
+    expect(checkFields({ ...valid, product: ["R46", "R99"] }, fields)).toMatchObject({ ok: false, rejection: { field: "product", option: "R99" } });
+    expect(checkFields({ ...valid, product: ["R46", "R46"] }, fields)).toMatchObject({ ok: false });
+    expect(checkFields({ ...valid, product: ["R46", "none"] }, fields)).toMatchObject({ ok: false, rejection: { option: "none" } });
+    expect(isMissing(fields[1], [])).toBe(true);
+    expect(formValueLabel(fields[1], ["R46", "other"], "en")).toBe("🧴 #46, 📝 Other (write it in the note)");
+    expect(formValueLabel(fields[1], "R46", "en")).toBe("🧴 #46");
+  });
+
   it("multi_choice: an empty list is missing; unknown or repeated values are refused", () => {
     expect(isMissing(fields[2], [])).toBe(true);
     expect(firstMissingRequiredField({ ...valid, location: [] }, fields)?.field_id).toBe("location");
