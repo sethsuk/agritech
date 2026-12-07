@@ -12,9 +12,10 @@ export function planTodoHref(todo: Pick<CareTodo, "tree_id" | "plan_id" | "step_
 }
 
 /** "Overdue 3 days" / "By 30 Dec" / "From 15 Dec" for a plan step's window. */
-export function PlanDueLabel({ todo }: { todo: Pick<CareTodo, "start_date" | "end_date" | "overdue" | "visible" | "done"> }) {
+export function PlanDueLabel({ todo }: { todo: Pick<CareTodo, "start_date" | "end_date" | "overdue" | "visible" | "done" | "awaiting_confirmation"> }) {
   const { lang, tr } = useT();
   if (todo.done) return <span className="text-primary-ink">✓ {tr("todoDone")}</span>;
+  if (todo.awaiting_confirmation) return <span className="font-semibold text-status-ink">⏳ {tr("planAwaitingConfirm")}</span>;
   if (todo.overdue) {
     return <span className="font-semibold text-warning-ink">⏰ {tr("todoOverdue", { n: daysBetween(todo.end_date, todayBkk()) })}</span>;
   }
@@ -29,6 +30,7 @@ export function PlanDueLabel({ todo }: { todo: Pick<CareTodo, "start_date" | "en
  */
 export function PlanTodoLink({ todo, locked = false, title }: { todo: CareTodo; locked?: boolean; title?: string }) {
   const { lang, tr } = useT();
+  locked ||= todo.awaiting_confirmation;
   const body = (
     <>
       <span aria-hidden className="text-2xl">
@@ -42,7 +44,7 @@ export function PlanTodoLink({ todo, locked = false, title }: { todo: CareTodo; 
         <span className="mt-1 flex flex-wrap gap-x-3 text-sm">
           <PlanDueLabel todo={todo} />
           {todo.staff_only && <span className="text-muted">👷 {tr("planStepStaffOnly")}</span>}
-          {todo.repeat_days && todo.repeat_round > 0 && !todo.done && (
+          {todo.repeat_days && todo.repeat_round > 0 && !todo.done && !todo.awaiting_confirmation && (
             <span className="font-semibold text-caution-ink">🔁 {tr("planRepeatRound", { n: todo.repeat_round + 1, days: todo.repeat_days })}</span>
           )}
         </span>
@@ -53,6 +55,8 @@ export function PlanTodoLink({ todo, locked = false, title }: { todo: CareTodo; 
   const cls = `flex min-h-15 w-full items-start gap-3 rounded-lg border px-4 py-3 ${
     todo.overdue ? "border-warning bg-warning-tint" : "border-line bg-surface"
   }`;
+  // A worker's "gone" waiting for the supervisor (who confirms it on the supervisor tree page).
+  if (todo.awaiting_confirmation) return <div className={cls} data-testid="plan-todo-awaiting">{body}</div>;
   if (locked) return <div className={`${cls} opacity-70`} data-testid="plan-todo-locked">{body}</div>;
   return <Link href={planTodoHref(todo)} className={`${cls} active:bg-surface-alt`} data-testid="plan-todo">{body}</Link>;
 }

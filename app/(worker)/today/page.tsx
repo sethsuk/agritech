@@ -149,7 +149,7 @@ function PlanTreeRow({ row }: { row: TodayPlanTree }) {
         <span className="block text-base text-body">{td.step_id} · {t({ th: td.title_th, my: td.title_my, en: td.title_en }, lang)}</span>
         <span className="mt-1 flex flex-wrap gap-x-3 text-sm">
           <PlanDueLabel todo={td} />
-          {td.repeat_days && td.repeat_round > 0 && (
+          {td.repeat_days && td.repeat_round > 0 && !td.awaiting_confirmation && (
             <span className="font-semibold text-caution-ink">🔁 {tr("planRepeatRound", { n: td.repeat_round + 1, days: td.repeat_days })}</span>
           )}
           {row.more > 0 && <span className="text-muted">{tr("todayPlanMore", { n: row.more })}</span>}

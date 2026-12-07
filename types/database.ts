@@ -368,6 +368,8 @@ export interface CarePlanState extends DbCarePlan {
   steps_total: number;
   steps_done: number;
   overdue_count: number;
+  /** Steps waiting for a supervisor to confirm a worker's "gone" (PH-08). */
+  awaiting_count: number;
 }
 
 /** care_todos (030) — one step of an open plan, with its window. */
@@ -398,6 +400,9 @@ export interface CareTodo {
   /** How many logs the step has had — > 0 on a repeating step means this is a re-check. */
   repeat_round: number;
   last_log_at: string | null;
+  /** A worker said "gone" on a repeating step; a supervisor must confirm or reject. */
+  awaiting_confirmation: boolean;
+  last_log_id: string | null;
 }
 
 /** /api/worker/today: a tree's care-plan work (030) — its most urgent open step, and how many more. */
@@ -644,6 +649,10 @@ export interface Database {
         Returns: RpcResult;
       };
       manager_cancel_care_plan: { Args: { p_plan: string; p_actor: string }; Returns: RpcResult };
+      manager_care_step_action: {
+        Args: { p_plan: string; p_step: string; p_actor: string; p_action: string; p_note?: string | null };
+        Returns: RpcResult;
+      };
       manager_case_action: {
         Args: {
           p_case: string; p_actor: string; p_action: string; p_severity?: number | null;

@@ -390,8 +390,11 @@ derived (`care_todos`, `care_plan_state`), logs carry `task_logs.plan_id` / `pla
   `care_task_v1` (products if any, photos 1–4), `care_group_v1` (day-1 health group A–D, the
   farm's meanings), `care_pest_check_v1` (PH-08) and `care_approval_v1` (day-120 checklist +
   decision). PH-08 is a **repeating step** (`repeat_days` 7, farm's answer): each log says
-  "still found — sprayed" (due again 7 days after that log — the re-spray reminder) or "gone"
-  (done); `care_step_state` derives it.
+  "still found — sprayed" (due again 7 days after that log — the re-spray reminder) or "gone".
+  A worker's "gone" waits for a supervisor (`awaiting_confirmation`; owner's ruling, like
+  closing a problem): `manager_care_step_action` `confirm_clear` finishes it, `reject_clear`
+  makes it due again that day (`care_plan_actions`, from the supervisor tree page). A
+  supervisor's own "gone" counts at once. `care_step_state` derives all of it.
   `staff_only` steps (the sheet's crew lead / farm manager = the manager role) refuse a
   worker (`step_staff_only`); workers see them locked.
 - **Close:** a day-120 log with decision `approved` closes the plan (`sync_plan`, the only

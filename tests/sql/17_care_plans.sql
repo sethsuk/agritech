@@ -72,10 +72,21 @@ BEGIN
   UPDATE public.task_logs SET submitted_at = submitted_at - interval '8 days' WHERE log_id = (r->>'log_id')::uuid;
   SELECT * INTO t FROM public.care_todos WHERE plan_id = p.plan_id AND step_id = 'PH-08';
   ASSERT t.visible AND t.overdue, 're-check overdue after 8 days';
+  -- A worker's "gone" waits for a supervisor: not done, not overdue.
   r := pg_temp.care(w, 'care_pest_check_v1', p.plan_id, 'PH-08', '{"found":["none"],"outcome":"clear"}', 16);
   ASSERT r->>'error' IS NULL, 'clear logged: ' || r;
-  ASSERT (SELECT done AND repeat_round = 2 FROM public.care_todos WHERE plan_id = p.plan_id AND step_id = 'PH-08'), 'PH-08 done';
-  ASSERT pg_temp.care(w, 'care_pest_check_v1', p.plan_id, 'PH-08', '{"found":["none"],"outcome":"clear"}', 17)->>'error' = 'step_already_done', 'no log after clear';
+  SELECT * INTO t FROM public.care_todos WHERE plan_id = p.plan_id AND step_id = 'PH-08';
+  ASSERT t.awaiting_confirmation AND NOT t.done AND NOT t.overdue AND t.repeat_round = 2, 'awaiting confirmation';
+  ASSERT (SELECT awaiting_count FROM public.care_plan_state WHERE plan_id = p.plan_id) = 1, 'awaiting counted';
+  -- Reject ("spray again"): due again today. A new "gone", then confirm: done.
+  ASSERT public.manager_care_step_action(p.plan_id, 'PH-08', m, 'reject_clear')->>'error' IS NULL, 'reject';
+  SELECT * INTO t FROM public.care_todos WHERE plan_id = p.plan_id AND step_id = 'PH-08';
+  ASSERT NOT t.awaiting_confirmation AND NOT t.done AND t.visible AND t.end_date = (now() AT TIME ZONE 'Asia/Bangkok')::date, 'due again today';
+  ASSERT public.manager_care_step_action(p.plan_id, 'PH-08', m, 'confirm_clear')->>'error' = 'step_not_awaiting', 'nothing to confirm';
+  r := pg_temp.care(w, 'care_pest_check_v1', p.plan_id, 'PH-08', '{"found":["none"],"outcome":"clear"}', 17);
+  ASSERT public.manager_care_step_action(p.plan_id, 'PH-08', m, 'confirm_clear')->>'error' IS NULL, 'confirm';
+  ASSERT (SELECT done AND NOT awaiting_confirmation FROM public.care_todos WHERE plan_id = p.plan_id AND step_id = 'PH-08'), 'PH-08 done';
+  ASSERT pg_temp.care(w, 'care_pest_check_v1', p.plan_id, 'PH-08', '{"found":["none"],"outcome":"clear"}', 18)->>'error' = 'step_already_done', 'no log after confirmed clear';
   ASSERT pg_temp.correct((r->>'log_id')::uuid, '{"found":["thrips"],"outcome":"spray_again"}')->>'error' IS NULL, 'correct to spray again';
   ASSERT NOT (SELECT done FROM public.care_todos WHERE plan_id = p.plan_id AND step_id = 'PH-08'), 'correction re-opens PH-08';
 
