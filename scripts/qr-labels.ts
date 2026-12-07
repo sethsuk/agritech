@@ -6,8 +6,9 @@
  *   npm run qr:labels -- --sample AL1-1     → qr-labels/sample.pdf (one label, to check before printing all)
  *
  * Reads every data/trees_*.csv. A section is a zone + side ("AL"), or just the zone ("D") for a
- * zone without sides. Each label: QR, tree code, and "พันธุ์ : <variety_th>" (blank after
- * the colon when unknown). A4, 2 × 2 labels per page with dashed cut lines; every tree row
+ * zone without sides. Each label: QR, tree code, and "พันธุ์ : <variety_th>" when the survey
+ * records a variety (no line otherwise: labels are laminated, so nothing can be written in).
+ * A4, 2 × 2 labels per page with dashed cut lines; every tree row
  * starts a new page with a heading, so the pages for one row can be handed to one person.
  * The QR encodes qrCodeForTreeId() — the same value stored in trees.qr_code and matched by
  * /api/trees/[id] — so a label scans as soon as its tree exists in the database.
@@ -46,9 +47,9 @@ const CUT = rgb(0.75, 0.75, 0.75);
 type Fonts = { bold: PDFFont; regular: PDFFont; thai: PDFFont };
 
 // Second line under the tree code: the variety as the field team wrote it (variety_th).
-// Left blank after the colon when the survey has none, to be written in by hand.
-function varietyLine(varietyTh: string): string {
-  return `พันธุ์ : ${varietyTh}`.trimEnd();
+// Omitted when the survey has none — laminated labels can't be written on.
+function varietyLine(varietyTh: string): string | null {
+  return varietyTh.trim() ? `พันธุ์ : ${varietyTh.trim()}` : null;
 }
 
 async function qrPng(value: string): Promise<Buffer> {
@@ -75,7 +76,8 @@ async function drawLabel(
   const img = await doc.embedPng(await qrPng(qrCodeForTreeId(treeId)));
   const textGap = 3 * MM;
   const lineGap = 2 * MM;
-  const blockH = QR_SIZE + textGap + ID_FONT_SIZE + lineGap + VARIETY_FONT_SIZE;
+  const variety = varietyLine(tree.varietyTh);
+  const blockH = QR_SIZE + textGap + ID_FONT_SIZE + (variety ? lineGap + VARIETY_FONT_SIZE : 0);
   const top = y + (CELL_H + blockH) / 2;
   page.drawImage(img, { x: x + (CELL_W - QR_SIZE) / 2, y: top - QR_SIZE, width: QR_SIZE, height: QR_SIZE });
 
@@ -87,9 +89,10 @@ async function drawLabel(
     size: ID_FONT_SIZE, font: fonts.bold, color: INK,
   });
 
+  if (!variety) return;
   // Noto Sans Thai has no ":" (or other Latin), so split into runs: Thai script in the Thai
   // font, everything else in Helvetica Bold.
-  const runs = (varietyLine(tree.varietyTh).match(/[\u0E00-\u0E7F ]+|[^\u0E00-\u0E7F ]+/g) ?? [])
+  const runs = (variety.match(/[\u0E00-\u0E7F ]+|[^\u0E00-\u0E7F ]+/g) ?? [])
     .map((text) => ({ text, font: /[\u0E00-\u0E7F]/.test(text) || text.trim() === "" ? fonts.thai : fonts.bold }));
   const vw = runs.reduce((n, r) => n + r.font.widthOfTextAtSize(r.text, VARIETY_FONT_SIZE), 0);
   let vx = x + (CELL_W - vw) / 2;
