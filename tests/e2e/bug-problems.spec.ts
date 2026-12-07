@@ -62,12 +62,19 @@ test.describe("problems", () => {
     await page.goto("/today");
     await expect(page.getByTestId("today-problem-todo").filter({ hasText: treeId })).toContainText(th("todoTreat"));
 
-    // Log it from the tree page: the form names the step; record "no product" + the photo.
-    // (The scan of this tree from openTask is still in the tab's session.)
+    // Log it from the tree page: the form names the step; record two products mixed
+    // together + the photo. (The scan of this tree from openTask is still in the tab's session.)
     await page.goto(`/tree/${treeId}`);
     await page.getByTestId("problem-case").getByRole("link", { name: new RegExp(`^${th("todoTreat")}:`) }).click();
     await expect(page.getByText("ตรวจราก ความชื้น การระบายน้ำ")).toBeVisible();
-    await field(page, "ผลิตภัณฑ์ที่ใช้").getByRole("radio", { name: "ไม่ใช้ผลิตภัณฑ์" }).click();
+    const products = field(page, "ผลิตภัณฑ์ที่ใช้");
+    // "No product" and a product exclude each other; products combine.
+    await products.getByRole("checkbox", { name: "ไม่ใช้ผลิตภัณฑ์" }).click();
+    await products.getByRole("checkbox", { name: /#46/ }).click();
+    await products.getByRole("checkbox", { name: /#20/ }).click();
+    await expect(products.getByRole("checkbox", { name: "ไม่ใช้ผลิตภัณฑ์" })).not.toBeChecked();
+    await expect(products.getByRole("checkbox", { name: /#46/ })).toBeChecked();
+    await expect(products.getByRole("checkbox", { name: /#20/ })).toBeChecked();
     await addPhoto(page, "รูปผลิตภัณฑ์และอัตราผสม");
     await submitTask(page);
     await expect(page).toHaveURL(new RegExp(`/tree/${treeId}\\?saved=1$`));
@@ -75,6 +82,9 @@ test.describe("problems", () => {
     const { data: c } = await admin.from("problem_case_state").select("case_id, treat_count, status")
       .eq("tree_id", treeId).eq("problem_type_id", "root_rot").single();
     expect(c?.treat_count).toBe(1);
+    const { data: treat } = await admin.from("problem_case_logs").select("form_data")
+      .eq("case_id", c!.case_id).eq("task_type", "problem_treat").single();
+    expect([...(treat?.form_data as { product: string[] }).product].sort()).toEqual(["R20", "R46"]);
 
     // An extra check that says it looks recovered: the case waits for the crew lead.
     await page.getByTestId("problem-case").getByRole("link", { name: new RegExp(th("extraCheck")) }).click();
