@@ -36,7 +36,12 @@ export function farmFence() {
 }
 
 export function checkPresence(params: {
-  qrValue: string;
+  /**
+   * The scanned QR payload, or null when the form was opened without a scan — from the
+   * worker home list's to-do (owner's ruling, Dec 2026: no scan needed, no flag; presence
+   * then rests on the at-the-farm GPS check, like a typed QR payload already does).
+   */
+  qrValue: string | null;
   tree: DbTree;
   gpsLat: number | null;
   gpsLong: number | null;
@@ -49,7 +54,9 @@ export function checkPresence(params: {
   // A worker who typed the tree ID (camera broken, label unreadable) submits the bare ID
   // instead of the QR payload. That's reviewable but not fraud — distinct flag, no
   // tier-1 fraud alert. A *different* QR value is still a mismatch.
-  if (params.qrValue.trim().toUpperCase() === params.tree.tree_id) {
+  if (params.qrValue === null) {
+    // opened without a scan — not flagged (see above)
+  } else if (params.qrValue.trim().toUpperCase() === params.tree.tree_id) {
     flags.push("manual_entry");
   } else if (params.qrValue !== params.tree.qr_code) {
     flags.push("qr_mismatch");

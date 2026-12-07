@@ -65,11 +65,14 @@ test.describe("problems", () => {
 
     // The day-0 treatment is on the worker's home list.
     await page.goto("/today");
-    await expect(page.getByTestId("today-problem-todo").filter({ hasText: treeId })).toContainText(th("todoTreat"));
+    const todo = page.getByTestId("today-problem-todo").filter({ hasText: treeId });
+    await expect(todo).toContainText(th("todoTreat"));
+    // Tapping it opens the tree straight away — no scan needed (owner's ruling, Dec 2026).
+    await todo.click();
+    await expect(page).toHaveURL(new RegExp(`/tree/${treeId}$`));
 
     // Log it from the tree page: the form names the step; record two products mixed
-    // together + the photo. (The scan of this tree from openTask is still in the tab's session.)
-    await page.goto(`/tree/${treeId}`);
+    // together + the photo.
     await page.getByTestId("problem-case").getByRole("link", { name: new RegExp(`^${th("todoTreat")}:`) }).click();
     await expect(page.getByText("ตรวจราก ความชื้น การระบายน้ำ")).toBeVisible();
     const products = field(page, "ผลิตภัณฑ์ที่ใช้");

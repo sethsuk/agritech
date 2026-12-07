@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { UserRole } from "@/types/database";
+import { personName } from "@/lib/personName";
 
 /**
  * Authorization for API routes and server components — the one implementation.
@@ -50,9 +51,9 @@ export const getSession = cache(async (): Promise<Session | null> => {
   const admin = createAdminClient();
   const { data: profile } = await admin
     .from("users")
-    .select("role, display_name, workers(active)")
+    .select("role, display_name, display_name_en, workers(active)")
     .eq("id", user.id)
-    .maybeSingle<{ role: UserRole; display_name: string; workers: { active: boolean } | null }>();
+    .maybeSingle<{ role: UserRole; display_name: string; display_name_en: string | null; workers: { active: boolean } | null }>();
   if (!profile) return null;
 
   // A deactivation bans the auth user, but an already-issued session outlives the ban
@@ -64,7 +65,7 @@ export const getSession = cache(async (): Promise<Session | null> => {
   return {
     userId: user.id,
     role: profile.role,
-    displayName: profile.display_name,
+    displayName: personName(profile),
     active: workerActive && !banned,
   };
 });

@@ -32,6 +32,10 @@ describe("validate — presence and timing (skipped in e2e by SKIP_VALIDATION)",
     expect(validate(base({ qrValue: "al1-1" })).flags).toEqual(["manual_entry"]);
     expect(validate(base({ qrValue: "QR_AL2-2_v1" })).flags).toContain("qr_mismatch");
   });
+  it("doesn't flag a form opened without a scan (from a to-do on /today)", () => {
+    expect(validate(base({ qrValue: null }))).toMatchObject({ status: "passed", flags: [] });
+    expect(validate(base({ qrValue: null, gpsLat: null, gpsLong: null })).flags).toEqual(["gps_missing"]);
+  });
   it("flags missing GPS, and a fix outside the farm fence", () => {
     expect(validate(base({ gpsLat: null, gpsLong: null })).flags).toContain("gps_missing");
     // ~2.2 km north: outside the 1 km fence.

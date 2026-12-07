@@ -21,6 +21,7 @@ export default function NewWorkerPage() {
   const { lang, tr } = useT();
   const queryClient = useQueryClient();
   const [displayName, setDisplayName] = useState("");
+  const [displayNameEn, setDisplayNameEn] = useState("");
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [language, setLanguage] = useState<"my" | "th" | "en">("my");
@@ -48,7 +49,7 @@ export default function NewWorkerPage() {
     try {
       const data = await api<{ worker: CreatedWorker }>("/api/manager/workers", {
         method: "POST",
-        json: { displayName: displayName.trim(), username: usernameTrimmed, password, language },
+        json: { displayName: displayName.trim(), displayNameEn: displayNameEn.trim() || undefined, username: usernameTrimmed, password, language },
       });
       queryClient.invalidateQueries({ queryKey: qk.workers });
       toast.success(tr("workerCreatedToast"));
@@ -147,6 +148,18 @@ export default function NewWorkerPage() {
             value={displayName}
             onChange={(e) => setDisplayName(e.target.value)}
             required
+            className="h-12 w-full rounded-lg border border-line px-4 text-base focus:border-primary focus:outline-none"
+          />
+        </FormField>
+
+        <FormField htmlFor="new-worker-name-en" label={tr("nameEnLabel")} hint={tr("nameEnHint")}>
+          <input
+            id="new-worker-name-en"
+            type="text"
+            lang="en"
+            autoCapitalize="words"
+            value={displayNameEn}
+            onChange={(e) => setDisplayNameEn(e.target.value)}
             className="h-12 w-full rounded-lg border border-line px-4 text-base focus:border-primary focus:outline-none"
           />
         </FormField>

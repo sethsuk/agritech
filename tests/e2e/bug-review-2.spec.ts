@@ -24,7 +24,9 @@ test("H1 — Back to an earlier tree doesn't send the other tree's QR value", as
   const request = page.waitForRequest((r) => r.url().endsWith("/api/submit-log") && r.method() === "POST");
   await submitTask(page);
   const body = (await request).postDataJSON();
-  expect(body.qrValue).toBe(treeA); // a reviewable manual entry — never tree B's value (a fraud alert)
+  // Tree A has no scan any more: "opened without a scan" (null, not flagged — owner's ruling,
+  // Dec 2026) — and never tree B's value, which would be a fraud alert.
+  expect(body.qrValue).toBeNull();
   expect(typeof body.gpsAccuracy).toBe("number"); // the fix's ± radius goes with it (H4)
 });
 

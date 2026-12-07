@@ -142,7 +142,7 @@ export function useOverview() {
 
 export type AlertRow = DbAlert & {
   trees: { tree_id: string; zone: string; side: string } | null;
-  workers: { worker_id: string; users: { display_name: string } | null } | null;
+  workers: { worker_id: string; users: { display_name: string; display_name_en: string | null } | null } | null;
   /** The triggering log's problem case, if any — problem alerts open the case page. */
   task_logs: { case_id: string | null } | null;
 };
@@ -209,7 +209,7 @@ export interface WorkerRow {
   active: boolean;
   trust_tier: WorkerTrustTier;
   created_at: string;
-  users: { display_name: string; role: "worker" | "manager" | "owner" } | null;
+  users: { display_name: string; display_name_en: string | null; role: "worker" | "manager" | "owner" } | null;
   reliability: WorkerReliability;
 }
 
@@ -224,7 +224,7 @@ export interface WorkerDetail {
   worker: {
     worker_id: string; language: WorkerLanguage; active: boolean; trust_tier: WorkerTrustTier;
     trust_tier_set_by: string; trust_tier_changed_at: string;
-    users: { id: string; display_name: string; role: string } | null;
+    users: { id: string; display_name: string; display_name_en: string | null; role: string } | null;
   };
   recentLogs: Pick<EffectiveTaskLog, "log_id" | "task_def_id" | "task_type" | "tree_id" | "submitted_at" | "validation_status" | "validation_flags">[];
   reliability: WorkerReliability;
@@ -263,9 +263,9 @@ export interface ProblemDetail {
   case: ProblemCaseState;
   logs: Pick<ProblemCaseLog, "log_id" | "task_def_id" | "task_type" | "step_id" | "worker_id" | "worker_name"
     | "submitted_at" | "form_data" | "validation_status" | "validation_flags" | "latest_correction_id">[];
-  actions: (Omit<DbProblemCaseAction, "case_id" | "actor"> & { users: { display_name: string } | null })[];
+  actions: (Omit<DbProblemCaseAction, "case_id" | "actor"> & { users: { display_name: string; display_name_en: string | null } | null })[];
   todos: CaseTodo[];
-  assignments: { todo_key: string; worker_id: string; workers: { users: { display_name: string } | null } | null }[];
+  assignments: { todo_key: string; worker_id: string; workers: { users: { display_name: string; display_name_en: string | null } | null } | null }[];
   problemTypes: Pick<DbProblemType, "problem_type_id" | "problem_group" | "name_th" | "name_my" | "name_en" | "icon">[];
 }
 

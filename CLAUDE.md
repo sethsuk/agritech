@@ -88,7 +88,10 @@ lockout/CAPTCHA). The deterministic photo-audit draw (`lib/photoAudit.ts`) can b
 `start-log` to learn which trees need a photo today — the price of it not being re-rollable.
 The QR payload is guessable (`QR_<treeId>_v1`, `qrCodeForTreeId`) and the labels are already
 printed and laminated: typing it into the scan page's manual field counts as a real scan, so
-presence rests on GPS once trees are located. A worker can also reuse one of their own
+presence rests on GPS once trees are located. And since Dec 2026 a worker can tap a
+to-do on `/today` to open that tree **without scanning at all** — such a log has
+`qr_value = ''` and no presence flag (owner's ruling), so it rests on the at-the-farm GPS
+check alone. A worker can also reuse one of their own
 uploaded photos for a later audit (`submit-log` only checks the photo is in their folder).
 The farm is a closed system, so the owner accepts both.
 
@@ -447,6 +450,10 @@ Three languages (`th` default, `my` Burmese, `en`). `lib/i18n/t.ts` resolves an 
   `workers.language` (set by their manager) unless they already picked one; `<html lang>` follows.
 - **Task names and field labels** come from the DB (`I18nString` inside `fields`, or the
   `display_name_*` columns via `taskDisplayName()`).
+- **People's names:** `users.display_name` is as typed (often Thai script for Burmese
+  workers); `users.display_name_en` (added in `013`) is the English spelling. Show names
+  through `personName()` (`lib/personName.ts`) — "name (English)" in every language; the
+  views' `worker_name` / `done_by_name` are built the same way in SQL.
 - **Durian varieties** (`lib/i18n/varieties.ts`): `trees.variety` stores the romanized name
   (`Monthong`, …) whatever the UI language is. Translations are display-only, through
   `varietyName()`. Never store a translated variety. A tree whose variety nobody has recorded

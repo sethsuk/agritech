@@ -21,8 +21,8 @@ import { ErrorState } from "@/components/QueryState";
 /**
  * Worker home. Scanning stays the main action (every tree task starts with a scan); below
  * it, today's work: what a manager assigned to me, today's zone watering, and problem trees
- * with a treatment or check due. Problem to-dos lead to the scanner — the visit is proven by
- * scanning that tree, whose page then opens the right form.
+ * with a treatment or check due. Tapping a to-do opens that tree's page directly — no scan
+ * needed (owner's ruling, Dec 2026; presence then rests on the at-the-farm GPS check).
  */
 export default function TodayPage() {
   const { tr } = useT();
@@ -101,12 +101,12 @@ function Section({ title, children }: { title: string; children: React.ReactNode
   );
 }
 
-/** A problem tree with work due: which tree, what to do, when. Tapping opens the scanner. */
+/** A problem tree with work due: which tree, what to do, when. Tapping opens the tree. */
 function ProblemTodoRow({ todo }: { todo: TodayTodo }) {
   const { lang, tr } = useT();
   return (
     <Link
-      href="/scan"
+      href={`/tree/${todo.tree_id}`}
       data-testid="today-problem-todo"
       className={`flex min-h-15 items-start gap-3 rounded-lg border px-4 py-3 active:bg-surface-alt ${
         todo.overdue ? "border-warning bg-warning-tint" : "border-line bg-surface"
@@ -125,19 +125,19 @@ function ProblemTodoRow({ todo }: { todo: TodayTodo }) {
           {todo.problem.severity && <span className="text-warning-ink">{tr("severityLevel", { n: todo.problem.severity })}</span>}
           {todo.assignedToMe && <span className="font-semibold text-status-ink">👤 {tr("todoAssignedToYou")}</span>}
         </span>
-        <span className="mt-1 block text-sm text-muted">📷 {tr("scanToLogTodo", { tree: todo.tree_id })}</span>
+        <span className="mt-1 block text-sm text-muted">👉 {tr("openTreeTodo", { tree: todo.tree_id })}</span>
       </span>
     </Link>
   );
 }
 
-/** A tree on a care plan with a step open: the most urgent step, how many more. Opens the scanner. */
+/** A tree on a care plan with a step open: the most urgent step, how many more. Opens the tree. */
 function PlanTreeRow({ row }: { row: TodayPlanTree }) {
   const { lang, tr } = useT();
   const td = row.top;
   return (
     <Link
-      href="/scan"
+      href={`/tree/${row.tree_id}`}
       data-testid="today-plan-todo"
       className={`flex min-h-15 items-start gap-3 rounded-lg border px-4 py-3 active:bg-surface-alt ${
         row.overdue ? "border-warning bg-warning-tint" : "border-line bg-surface"
@@ -154,7 +154,7 @@ function PlanTreeRow({ row }: { row: TodayPlanTree }) {
           )}
           {row.more > 0 && <span className="text-muted">{tr("todayPlanMore", { n: row.more })}</span>}
         </span>
-        <span className="mt-1 block text-sm text-muted">📷 {tr("scanToLogTodo", { tree: row.tree_id })}</span>
+        <span className="mt-1 block text-sm text-muted">👉 {tr("openTreeTodo", { tree: row.tree_id })}</span>
       </span>
     </Link>
   );

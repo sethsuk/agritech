@@ -199,7 +199,10 @@ function TaskForm() {
         json: {
           logToken: startLog.logToken,
           // Only a scan of THIS tree counts; otherwise the bare ID → a reviewable manual entry.
-          qrValue: scanFor(treeId)?.qrValue ?? treeId,
+          // No scan (opened from a to-do on /today, or the tree page directly): null — not
+          // flagged (owner's ruling, Dec 2026). A typed tree ID on the scan page is still
+          // "manual entry", since it comes through the scan context.
+          qrValue: scanFor(treeId)?.qrValue ?? null,
           gpsLat: fix.status === "ok" ? fix.lat : null,
           gpsLong: fix.status === "ok" ? fix.long : null,
           gpsAccuracy: fix.status === "ok" ? fix.accuracy : null,

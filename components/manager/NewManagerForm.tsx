@@ -16,6 +16,7 @@ export function NewManagerForm() {
   const { lang, tr } = useT();
   const queryClient = useQueryClient();
   const [displayName, setDisplayName] = useState("");
+  const [displayNameEn, setDisplayNameEn] = useState("");
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [submitted, setSubmitted] = useState(false);
@@ -38,7 +39,7 @@ export function NewManagerForm() {
     try {
       const data = await api<{ manager: CreatedManager }>("/api/owner/managers", {
         method: "POST",
-        json: { displayName: displayName.trim(), username: u, password },
+        json: { displayName: displayName.trim(), displayNameEn: displayNameEn.trim() || undefined, username: u, password },
       });
       queryClient.invalidateQueries({ queryKey: qk.managers });
       toast.success(tr("managerCreatedToast"));
@@ -51,7 +52,7 @@ export function NewManagerForm() {
   }
 
   function resetForm() {
-    setDisplayName(""); setUsername(""); setPassword("");
+    setDisplayName(""); setDisplayNameEn(""); setUsername(""); setPassword("");
     setSubmitted(false); setCreated(null); setCopied(false);
   }
 
@@ -110,6 +111,10 @@ export function NewManagerForm() {
         <RequiredLegend />
         <FormField htmlFor="mgr-name" label={tr("colName")} required error={submitted && !displayName.trim() ? tr("err_bad_request") : undefined}>
           <input id="mgr-name" type="text" value={displayName} onChange={(e) => setDisplayName(e.target.value)} required
+            className="h-12 w-full rounded-lg border border-line px-4 text-base focus:border-primary focus:outline-none" />
+        </FormField>
+        <FormField htmlFor="mgr-name-en" label={tr("nameEnLabel")} hint={tr("nameEnHint")}>
+          <input id="mgr-name-en" type="text" lang="en" autoCapitalize="words" value={displayNameEn} onChange={(e) => setDisplayNameEn(e.target.value)}
             className="h-12 w-full rounded-lg border border-line px-4 text-base focus:border-primary focus:outline-none" />
         </FormField>
         <FormField

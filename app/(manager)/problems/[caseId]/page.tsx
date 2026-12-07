@@ -21,6 +21,7 @@ import { PhotoCapture } from "@/components/worker/PhotoCapture";
 import { DueLabel } from "@/components/worker/CaseTodoLink";
 import { CaseStatusBadge } from "@/components/manager/CaseStatusBadge";
 import type { DbTaskDefinition } from "@/types/database";
+import { personName } from "@/lib/personName";
 
 type Action = "set_severity" | "set_problem_type" | "extend" | "close" | "reopen";
 
@@ -255,7 +256,7 @@ function Todos({ d, live, onChanged }: { d: ProblemDetail; live: boolean; onChan
                   >
                     <option value="">{tr("assignAnyone")}</option>
                     {(workers.data ?? []).filter((w) => w.active && w.users?.role !== "owner").map((w) => (
-                      <option key={w.worker_id} value={w.worker_id}>{w.users?.display_name ?? "—"}</option>
+                      <option key={w.worker_id} value={w.worker_id}>{personName(w.users)}</option>
                     ))}
                   </select>
                 )}
@@ -289,7 +290,7 @@ function PhotoCompare({ d, defs }: { d: ProblemDetail; defs: DbTaskDefinition[] 
       }
     }
     for (const a of d.actions) {
-      if (a.action === "close" && a.photo_url) out.push({ url: a.photo_url, at: a.at, who: a.users?.display_name ?? null, label: tr("closeCaseTitle"), severity: null });
+      if (a.action === "close" && a.photo_url) out.push({ url: a.photo_url, at: a.at, who: a.users ? personName(a.users) : null, label: tr("closeCaseTitle"), severity: null });
     }
     return out.sort((a, b) => a.at.localeCompare(b.at));
   }, [d, defs, lang, tr]);
@@ -364,7 +365,7 @@ function Timeline({ d, defs }: { d: ProblemDetail; defs: DbTaskDefinition[] | un
           </li>
         ) : (
           <li key={it.a.action_id} className="rounded-lg border border-dashed border-line bg-surface-alt p-3 text-sm">
-            <span className="font-semibold text-ink">👤 {it.a.users?.display_name ?? "—"}: {tr(`caseAction_${it.a.action}`)}</span>
+            <span className="font-semibold text-ink">👤 {personName(it.a.users)}: {tr(`caseAction_${it.a.action}`)}</span>
             {it.a.severity !== null && <span className="text-body"> → {tr("severityLevel", { n: it.a.severity })}</span>}
             {it.a.problem_type_id && <span className="text-body"> → {typeName(it.a.problem_type_id)}</span>}
             {it.a.note && <span className="text-body"> · “{it.a.note}”</span>}

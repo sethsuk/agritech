@@ -15,6 +15,7 @@ import { zoneKey } from "@/lib/treeId";
 import { ALERT_CATEGORY_ICON, ALERT_TIER, chipClass } from "@/lib/ui/badges";
 import { ErrorState, RefreshBar } from "@/components/QueryState";
 import type { DictKey } from "@/lib/i18n/dictionary";
+import { personName } from "@/lib/personName";
 
 const TABS: { value: AlertStatusTab; key: DictKey }[] = [
   { value: "open", key: "statusOpen" },
@@ -185,7 +186,7 @@ function AlertCard({ alert, onAct }: { alert: AlertRow; onAct: (s: AlertRow["sta
             </p>
           )}
           {alert.workers?.users && (
-            <p className="text-xs text-muted">{tr("navWorkers")}: {alert.workers.users.display_name}</p>
+            <p className="text-xs text-muted">{tr("navWorkers")}: {personName(alert.workers.users)}</p>
           )}
           <p className="mt-1 text-xs text-muted">{formatDateTime(alert.created_at, lang)}</p>
           {alert.resolution_notes && <p className="mt-1 text-xs italic text-body">“{alert.resolution_notes}”</p>}

@@ -340,7 +340,8 @@ SELECT
   z.zone, z.side, 'watering'::text AS routine, today.day, z.trees,
   r.routine_log_id IS NOT NULL AS done,
   r.worker_id AS done_by,
-  u.display_name AS done_by_name,
+  CASE WHEN NULLIF(btrim(u.display_name_en), '') IS NULL OR btrim(u.display_name_en) = u.display_name
+       THEN u.display_name ELSE u.display_name || ' (' || btrim(u.display_name_en) || ')' END AS done_by_name,
   r.duration_minutes,
   r.created_at AS done_at,
   COALESCE((

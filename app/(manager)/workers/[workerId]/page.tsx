@@ -19,7 +19,7 @@ import { InfoTip } from "@/components/InfoTip";
 import { ErrorState } from "@/components/QueryState";
 import type { WorkerLanguage, WorkerTrustTier } from "@/types/database";
 
-type Patch = Partial<{ displayName: string; language: WorkerLanguage; active: boolean; trustTier: WorkerTrustTier; pin: string }>;
+type Patch = Partial<{ displayName: string; displayNameEn: string; language: WorkerLanguage; active: boolean; trustTier: WorkerTrustTier; pin: string }>;
 
 export default function ManagerWorkerDetailPage() {
   const { workerId } = useParams<{ workerId: string }>();
@@ -29,6 +29,7 @@ export default function ManagerWorkerDetailPage() {
   const taskDefs = useTaskDefs();
 
   const [displayName, setDisplayName] = useState("");
+  const [displayNameEn, setDisplayNameEn] = useState("");
   const [language, setLanguage] = useState<WorkerLanguage>("my");
   const [pin, setPin] = useState("");
   const [confirmToggle, setConfirmToggle] = useState(false);
@@ -36,6 +37,7 @@ export default function ManagerWorkerDetailPage() {
   useEffect(() => {
     if (detail.data) {
       setDisplayName(detail.data.worker.users?.display_name ?? "");
+      setDisplayNameEn(detail.data.worker.users?.display_name_en ?? "");
       setLanguage(detail.data.worker.language);
     }
   }, [detail.data]);
@@ -67,9 +69,10 @@ export default function ManagerWorkerDetailPage() {
 
   const { worker, recentLogs, reliability, timeliness } = detail.data;
   const name = worker.users?.display_name ?? "—";
+  const nameEn = worker.users?.display_name_en ?? "";
   const tier = TRUST_TIER[worker.trust_tier];
   const pinValid = /^\d{4,6}$/.test(pin);
-  const dirty = displayName.trim() !== name || language !== worker.language;
+  const dirty = displayName.trim() !== name || displayNameEn.trim() !== nameEn || language !== worker.language;
 
   return (
     <div className="mx-auto max-w-2xl px-4 py-6">
@@ -85,6 +88,7 @@ export default function ManagerWorkerDetailPage() {
       <div className="mb-4 rounded-lg border border-line bg-surface p-5">
         <div className="flex items-start justify-between gap-2">
           <h1 className="text-2xl font-bold text-ink">{name}</h1>
+          {nameEn && nameEn !== name && <p className="text-base text-muted" lang="en">{nameEn}</p>}
           {tier && <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${tier.className}`}>{tr(tier.key)}</span>}
         </div>
 
@@ -167,7 +171,7 @@ export default function ManagerWorkerDetailPage() {
 
       {/* Edit form */}
       <form
-        onSubmit={(e) => { e.preventDefault(); if (displayName.trim()) run({ displayName: displayName.trim(), language }, "savedToast"); }}
+        onSubmit={(e) => { e.preventDefault(); if (displayName.trim()) run({ displayName: displayName.trim(), displayNameEn: displayNameEn.trim(), language }, "savedToast"); }}
         className="mb-4 space-y-4 rounded-lg border border-line bg-surface p-5"
       >
         <h2 className="text-sm font-semibold text-body">{tr("editInfoTitle")}</h2>
@@ -178,6 +182,17 @@ export default function ManagerWorkerDetailPage() {
             value={displayName}
             onChange={(e) => setDisplayName(e.target.value)}
             required
+            className="h-12 w-full rounded-lg border border-line px-4 text-base focus:border-primary focus:outline-none"
+          />
+        </FormField>
+        <FormField htmlFor="worker-name-en" label={tr("nameEnLabel")} hint={tr("nameEnHint")}>
+          <input
+            id="worker-name-en"
+            type="text"
+            lang="en"
+            autoCapitalize="words"
+            value={displayNameEn}
+            onChange={(e) => setDisplayNameEn(e.target.value)}
             className="h-12 w-full rounded-lg border border-line px-4 text-base focus:border-primary focus:outline-none"
           />
         </FormField>
