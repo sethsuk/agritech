@@ -189,7 +189,7 @@ VALUES
     "required":true},
    {"field_id":"amount","type":"numeric_counter","label_icon":"⚖️",
     "label":{"th":"ปริมาณที่ใช้","my":"အသုံးပြုသည့် ပမာဏ","en":"Amount used"},
-    "hint":{"th":"ถ้าผสมหลายตัว เขียนปริมาณของแต่ละตัวในหมายเหตุ","my":"အများအပြား ရောသုံးလျှင် တစ်ခုချင်းစီ၏ ပမာဏကို မှတ်ချက်တွင် ရေးပါ","en":"If you mixed several products, write each one's amount in the note"},
+    "hint":{"th":"ถ้าผสมหลายตัว เขียนปริมาณของแต่ละตัวในหมายเหตุ","my":"အများအပြား ရောသုံးလျှင် တစ်ခုချင်းစီ၏ ပမာဏကို မှတ်ချက်တွင် ရေးပါ","en":"If you mixed several products, write the amount of each in the note"},
     "required":false,"min":0,"max":10000,"step":0.5},
    {"field_id":"unit","type":"dropdown","label_icon":"📏",
     "label":{"th":"หน่วย","my":"ယူနစ်","en":"Unit"},
