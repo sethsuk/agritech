@@ -59,6 +59,25 @@ BEGIN
   ASSERT pg_temp.care(m, 'care_group_v1', p.plan_id, 'PH-01', '{"health_group":"C"}', 14)->>'error' IS NULL, 'supervisor logs PH-01';
   SELECT * INTO st FROM public.care_plan_state cps WHERE cps.plan_id = p.plan_id;
   ASSERT st.health_group = 'C' AND st.steps_done = 2 AND st.day_n = 20, 'state: group C, 2 done, day 20';
+  ASSERT pg_temp.care(w, 'care_task_v1', p.plan_id, 'PH-08', task, 14)->>'error' = 'invalid_step', 'PH-08 needs the pest-check form';
+
+  -- PH-08 repeats (farm, Dec 2026): "still found, sprayed" → due again 7 days after that log;
+  -- an early re-check is allowed; "clear" finishes it; a correction back re-opens it.
+  r := pg_temp.care(w, 'care_pest_check_v1', p.plan_id, 'PH-08', '{"found":["thrips"],"outcome":"spray_again"}', 15);
+  ASSERT r->>'error' IS NULL, 'pest check logged: ' || r;
+  SELECT * INTO t FROM public.care_todos WHERE plan_id = p.plan_id AND step_id = 'PH-08';
+  ASSERT NOT t.done AND NOT t.visible AND t.repeat_round = 1
+     AND t.start_date = ((now() + interval '15 seconds') AT TIME ZONE 'Asia/Bangkok')::date + 7, 're-check due in 7 days';
+  -- Pretend 8 days passed: the re-check is overdue (due day 7).
+  UPDATE public.task_logs SET submitted_at = submitted_at - interval '8 days' WHERE log_id = (r->>'log_id')::uuid;
+  SELECT * INTO t FROM public.care_todos WHERE plan_id = p.plan_id AND step_id = 'PH-08';
+  ASSERT t.visible AND t.overdue, 're-check overdue after 8 days';
+  r := pg_temp.care(w, 'care_pest_check_v1', p.plan_id, 'PH-08', '{"found":["none"],"outcome":"clear"}', 16);
+  ASSERT r->>'error' IS NULL, 'clear logged: ' || r;
+  ASSERT (SELECT done AND repeat_round = 2 FROM public.care_todos WHERE plan_id = p.plan_id AND step_id = 'PH-08'), 'PH-08 done';
+  ASSERT pg_temp.care(w, 'care_pest_check_v1', p.plan_id, 'PH-08', '{"found":["none"],"outcome":"clear"}', 17)->>'error' = 'step_already_done', 'no log after clear';
+  ASSERT pg_temp.correct((r->>'log_id')::uuid, '{"found":["thrips"],"outcome":"spray_again"}')->>'error' IS NULL, 'correct to spray again';
+  ASSERT NOT (SELECT done FROM public.care_todos WHERE plan_id = p.plan_id AND step_id = 'PH-08'), 'correction re-opens PH-08';
 
   -- Day 120: "not yet" keeps the plan open and the step to do; "approved" closes it.
   ASSERT pg_temp.care(m, 'care_approval_v1', p.plan_id, 'PH-15', '{"decision":"not_ready"}', 20)->>'error' IS NULL, 'not ready';

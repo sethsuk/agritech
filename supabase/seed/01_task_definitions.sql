@@ -279,7 +279,7 @@ VALUES
 ),
 
 -- care_group: day 1 — the tree's health group A–D, which steers the rest of the plan
--- (group C/D trees get a separate treatment plan). Group meanings are a DRAFT for the farm.
+-- (group C/D trees get a separate treatment plan). Group meanings: the farm's (Dec 2026).
 ('care_group_v1', 'care_group',
  'ตรวจสภาพต้นและแบ่งกลุ่ม', 'အပင်အခြေအနေ စစ်ဆေး၍ အုပ်စုခွဲခြင်း', 'Check the tree and set its group', '🏷️',
  'never', TRUE, 10, 15,
@@ -289,14 +289,63 @@ VALUES
     "hint":{"th":"ตามความสมบูรณ์และอาการโรค — กลุ่ม C/D แยกแผนรักษา (แจ้งปัญหาด้วย)","my":"ကျန်းမာမှုနှင့် ရောဂါလက္ခဏာအလိုက် — C/D အုပ်စုကို သီးခြား ကုသမည် (ပြဿနာကိုလည်း သတင်းပို့ပါ)","en":"By vigour and disease — group C/D trees get a separate treatment plan (report the problem too)"},
     "required":true,
     "options":[
-      {"value":"A","icon":"🟢","label":{"th":"A สมบูรณ์ดี","my":"A ကျန်းမာကောင်းမွန်","en":"A Healthy, vigorous"}},
-      {"value":"B","icon":"🟡","label":{"th":"B โทรมเล็กน้อย","my":"B အနည်းငယ် အားနည်း","en":"B Slightly weak"}},
-      {"value":"C","icon":"🟠","label":{"th":"C โทรม/มีอาการโรค","my":"C အားနည်း/ရောဂါလက္ခဏာရှိ","en":"C Weak or diseased"}},
-      {"value":"D","icon":"🔴","label":{"th":"D ทรุดหนัก","my":"D အလွန် ယိုယွင်း","en":"D Severely declining"}}
+      {"value":"A","icon":"🟢","label":{"th":"A สมบูรณ์ดี","my":"A ကျန်းမာကောင်းမွန်","en":"A Healthy"}},
+      {"value":"B","icon":"🟡","label":{"th":"B เริ่มมีโรคเล็กน้อย","my":"B ရောဂါ အနည်းငယ် စတင်ရှိ","en":"B Early, mild disease"}},
+      {"value":"C","icon":"🟠","label":{"th":"C มีโรคปานกลาง หลายอย่าง","my":"C ရောဂါ အလယ်အလတ်၊ အမျိုးမျိုး","en":"C Moderate disease, several kinds"}},
+      {"value":"D","icon":"🔴","label":{"th":"D อาการหนัก ต้องเฝ้าระวัง","my":"D လက္ခဏာ ပြင်းထန် — စောင့်ကြည့်ရမည်","en":"D Severe — watch closely"}}
     ]},
    {"field_id":"photo_tree","type":"photo","label_icon":"📸",
     "label":{"th":"รูปต้น (1–4 รูป)","my":"အပင် ဓာတ်ပုံ (၁–၄ ပုံ)","en":"Photos of the tree (1–4)"},
     "required":true,"max_photos":4},
+   {"field_id":"note","type":"text","label_icon":"📝",
+    "label":{"th":"หมายเหตุ","my":"မှတ်ချက်","en":"Note"},"required":false}
+ ]'
+),
+
+-- care_pest_check: a REPEATING step (PH-08, farm's answer Dec 2026) — check for insects and
+-- leaf disease; if still found, spray and the app asks for a re-check 7 days later
+-- (care_plan_steps.repeat_days); once gone, a photo closes the step.
+('care_pest_check_v1', 'care_pest_check',
+ 'ตรวจแมลงและโรคใบ', 'အင်းဆက်နှင့် အရွက်ရောဂါ စစ်ဆေးခြင်း', 'Insect and leaf-disease check', '🐛',
+ 'never', TRUE, 10, 15,
+ '[
+   {"field_id":"found","type":"multi_choice","label_icon":"🔍",
+    "label":{"th":"พบอะไรบ้าง (เลือกได้หลายข้อ)","my":"ဘာတွေ တွေ့သလဲ (အများရွေးနိုင်)","en":"What did you find (pick all that apply)"},
+    "required":true,
+    "options":[
+      {"value":"psyllid","icon":"🪰","label":{"th":"เพลี้ยไก่แจ้","my":"ဆစ်လစ်ပိုး","en":"Psyllids"}},
+      {"value":"thrips","icon":"🦟","label":{"th":"เพลี้ยไฟ","my":"ပေါက်ဖတ်ပိုး","en":"Thrips"}},
+      {"value":"red_mite","icon":"🕷️","label":{"th":"ไรแดง","my":"ပိုးနီ","en":"Red mites"}},
+      {"value":"leaf_disease","icon":"🍂","label":{"th":"โรคใบ","my":"အရွက်ရောဂါ","en":"Leaf disease"}},
+      {"value":"other","icon":"📝","label":{"th":"อื่น ๆ (เขียนในหมายเหตุ)","my":"အခြား (မှတ်ချက်တွင် ရေးပါ)","en":"Other (write it in the note)"}},
+      {"value":"none","icon":"✅","label":{"th":"ไม่พบ","my":"မတွေ့ပါ","en":"Nothing found"}}
+    ]},
+   {"field_id":"product","type":"product_picker","label_icon":"🧴",
+    "label":{"th":"สารที่พ่น (ถ้าพ่น)","my":"ဖျန်းသည့် ဆေး (ဖျန်းလျှင်)","en":"Product sprayed (if sprayed)"},
+    "hint":{"th":"ใช้สารตามฉลากและเมื่อจำเป็น ไม่พ่นตอนดอกบาน","my":"လိုအပ်မှသာ တံဆိပ်အတိုင်း သုံးပါ၊ ပန်းပွင့်ချိန် မဖျန်းပါနှင့်","en":"Use products per label and only when needed; never spray open flowers"},
+    "required":false},
+   {"field_id":"amount","type":"numeric_counter","label_icon":"⚖️",
+    "label":{"th":"ปริมาณที่ใช้","my":"အသုံးပြုသည့် ပမာဏ","en":"Amount used"},
+    "required":false,"min":0,"max":10000,"step":0.5},
+   {"field_id":"unit","type":"dropdown","label_icon":"📏",
+    "label":{"th":"หน่วย","my":"ယူနစ်","en":"Unit"},
+    "required":false,
+    "options":[
+      {"value":"g","icon":"⚖️","label":{"th":"กรัม","my":"ဂရမ်","en":"grams"}},
+      {"value":"kg","icon":"🧱","label":{"th":"กิโลกรัม","my":"ကီလိုဂရမ်","en":"kg"}},
+      {"value":"cc","icon":"🧪","label":{"th":"ซีซี","my":"စီစီ","en":"cc / ml"}},
+      {"value":"L","icon":"🪣","label":{"th":"ลิตร","my":"လီတာ","en":"litres"}}
+    ]},
+   {"field_id":"photo_check","type":"photo","label_icon":"📸",
+    "label":{"th":"รูปใบ/ยอดที่ตรวจ (1–4 รูป)","my":"စစ်ဆေးသည့် အရွက်/အညွန့် ဓာတ်ပုံ (၁–၄ ပုံ)","en":"Photos of the leaves/shoots checked (1–4)"},
+    "required":true,"max_photos":4},
+   {"field_id":"outcome","type":"severity_picker","label_icon":"🏁",
+    "label":{"th":"ผลการตรวจ","my":"စစ်ဆေးမှု ရလဒ်","en":"Result"},
+    "required":true,
+    "options":[
+      {"value":"spray_again","icon":"🔁","label":{"th":"ยังพบ — พ่นแล้ว ตรวจซ้ำอีก 7 วัน","my":"တွေ့နေဆဲ — ဖျန်းပြီး၊ ၇ ရက်အကြာ ပြန်စစ်","en":"Still found — sprayed, re-check in 7 days"}},
+      {"value":"clear","icon":"✅","label":{"th":"หายแล้ว — ปิดงานนี้","my":"ပျောက်ပြီ — ဤလုပ်ငန်း ပိတ်","en":"Gone — close this step"}}
+    ]},
    {"field_id":"note","type":"text","label_icon":"📝",
     "label":{"th":"หมายเหตุ","my":"မှတ်ချက်","en":"Note"},"required":false}
  ]'
@@ -363,4 +412,4 @@ UPDATE public.task_definitions SET active = FALSE WHERE task_def_id IN ('pest_in
 -- inactive by an earlier experiment would otherwise stay hidden).
 UPDATE public.task_definitions SET active = TRUE
 WHERE task_def_id IN ('problem_report_v1', 'problem_treat_v1', 'problem_check_v1',
-                      'care_task_v1', 'care_group_v1', 'care_approval_v1');
+                      'care_task_v1', 'care_group_v1', 'care_pest_check_v1', 'care_approval_v1');

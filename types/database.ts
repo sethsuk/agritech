@@ -393,6 +393,11 @@ export interface CareTodo {
   done: boolean;
   visible: boolean;
   overdue: boolean;
+  /** A repeating step (PH-08): re-check this many days after a "still found" log; else null. */
+  repeat_days: number | null;
+  /** How many logs the step has had — > 0 on a repeating step means this is a re-check. */
+  repeat_round: number;
+  last_log_at: string | null;
 }
 
 /** /api/worker/today: a tree's care-plan work (030) — its most urgent open step, and how many more. */

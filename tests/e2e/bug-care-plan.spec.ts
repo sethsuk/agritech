@@ -3,7 +3,8 @@ import { admin, field, freshTree, loginAs, submitTask, th, workerId } from "./he
 
 /**
  * Post-harvest care plan (030) on a phone: a plan 20 days in shows its open steps on the
- * tree page; a worker logs a regular step (and sees supervisor steps locked); a supervisor
+ * tree page; a worker logs a regular step (and sees supervisor steps locked) and a "still
+ * found, sprayed" insect check that comes back in 7 days; a supervisor
  * sets the day-1 health group; the supervisor's tree page can cancel and restart the plan.
  * (The automatic start from a last pick is covered by tests/sql/17_care_plans.sql.)
  */
@@ -74,6 +75,18 @@ test.describe("post-harvest care plan", () => {
     await expect(plan.getByTestId("plan-todo").filter({ hasText: "PH-02" })).toHaveCount(0);
     await expect(plan).toContainText(th("planProgress", { done: 1, total: 15 }));
 
+    // PH-08 repeats: "still found, sprayed" → it leaves the list and comes back in 7 days.
+    await plan.getByTestId("plan-todo").filter({ hasText: "PH-08" }).click();
+    await field(page, "พบอะไรบ้าง").getByRole("checkbox", { name: "เพลี้ยไฟ" }).click();
+    await addPhoto(page, "รูปใบ/ยอดที่ตรวจ");
+    await field(page, "ผลการตรวจ").getByRole("radio", { name: /ยังพบ/ }).click();
+    await submitTask(page);
+    await expect(page).toHaveURL(new RegExp(`/tree/${treeId}\\?saved=1$`));
+    await expect(plan.getByTestId("plan-todo").filter({ hasText: "PH-08" })).toHaveCount(0);
+    const { data: ph08 } = await admin.from("care_todos").select("repeat_round, done, start_date")
+      .eq("tree_id", treeId).eq("step_id", "PH-08").single();
+    expect(ph08).toMatchObject({ repeat_round: 1, done: false, start_date: bkkDate(-7) });
+
     // It's on the worker's home list too, by tree (PH-03 is now the most urgent).
     await page.goto("/today");
     await expect(page.getByTestId("today-plan-todo").filter({ hasText: treeId })).toContainText("PH-03");
@@ -86,7 +99,7 @@ test.describe("post-harvest care plan", () => {
 
     const plan = page.getByTestId("care-plan");
     await plan.getByTestId("plan-todo").filter({ hasText: "PH-01" }).click();
-    await field(page, "กลุ่มต้น").getByRole("radio", { name: /C โทรม/ }).click();
+    await field(page, "กลุ่มต้น").getByRole("radio", { name: /C มีโรคปานกลาง/ }).click();
     await addPhoto(page, "รูปต้น");
     await submitTask(page);
     await expect(page).toHaveURL(new RegExp(`/tree/${treeId}\\?saved=1$`));

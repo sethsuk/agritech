@@ -177,8 +177,8 @@ mixing list (T-044) — both dropped; doses deferred to "the next phase". Non-tr
 - [ ] **T-059** Stage plans: new trees (from planting), flower/fruit (from bloom sets) `area:sql` `size:L`
   - Blocked by: owner (on hold)
   - Notes: post-harvest is done (030 care plans) — a new plan type is a seed edit (`05_care_plans.sql`) plus, if it starts automatically, a trigger like `maybe_start_post_harvest`.
-- [ ] **T-093** Farm: confirm the post-harvest plan's A–D group meanings, and whether PH-08 (insect checks every 3–5 days) should repeat `area:farm`
-  - Notes: groups are a draft (A healthy · B slightly weak · C weak/diseased · D severely declining); PH-08 is one step for its whole day 15–45 window.
+- [x] **T-093** Farm: confirm the post-harvest plan's A–D group meanings, and whether PH-08 (insect checks) should repeat `area:farm`
+  - Notes: answered Dec 2026 — A healthy · B early mild disease · C moderate, several diseases · D severe, watch closely; PH-08 re-checks 7 days after each spray until clear.
 
 ---
 

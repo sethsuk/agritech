@@ -387,8 +387,11 @@ derived (`care_todos`, `care_plan_state`), logs carry `task_logs.plan_id` / `pla
   type per tree; a new start supersedes the old one.
 - **Steps** have a window `[start_day, end_day]`: shown from the start, overdue after the end,
   done by one log of that step (`step_already_done` otherwise). Each step names its form:
-  `care_task_v1` (products if any, photos 1–4), `care_group_v1` (day-1 health group A–D —
-  meanings are a draft for the farm), `care_approval_v1` (day-120 checklist + decision).
+  `care_task_v1` (products if any, photos 1–4), `care_group_v1` (day-1 health group A–D, the
+  farm's meanings), `care_pest_check_v1` (PH-08) and `care_approval_v1` (day-120 checklist +
+  decision). PH-08 is a **repeating step** (`repeat_days` 7, farm's answer): each log says
+  "still found — sprayed" (due again 7 days after that log — the re-spray reminder) or "gone"
+  (done); `care_step_state` derives it.
   `staff_only` steps (the sheet's crew lead / farm manager = the manager role) refuse a
   worker (`step_staff_only`); workers see them locked.
 - **Close:** a day-120 log with decision `approved` closes the plan (`sync_plan`, the only

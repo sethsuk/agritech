@@ -9,7 +9,9 @@
 --          Day 0 = that harvest's Bangkok date; or a supervisor starts it (manager_start_care_plan)
 --          for a tree or a whole zone, choosing Day 0. A new start supersedes an open plan.
 --   Steps  a window [start_day, end_day] after Day 0: shown from its start day, overdue after
---          its end day, done by a log of that step. staff_only steps (the sheet gives them to
+--          its end day, done by a log of that step. A repeating step (repeat_days, PH-08) comes
+--          back repeat_days after each 'spray_again' log until one says 'clear'.
+--          staff_only steps (the sheet gives them to
 --          the crew lead / farm manager — both the manager role here) refuse a worker's log.
 --   Forms  each step names the task definition it opens: care_task_v1 (generic: products,
 --          amount, photos, note), care_group_v1 (day-1 health group A–D) or
@@ -41,6 +43,9 @@ CREATE TABLE IF NOT EXISTS public.care_plan_steps (
   sort_order INTEGER NOT NULL DEFAULT 0,
   active BOOLEAN NOT NULL DEFAULT TRUE
 );
+-- A repeating step (PH-08): after a log whose outcome is 'spray_again' it is due again this
+-- many days later, until a log says 'clear'. See care_step_state.
+ALTER TABLE public.care_plan_steps ADD COLUMN IF NOT EXISTS repeat_days INTEGER CHECK (repeat_days > 0);
 CREATE INDEX IF NOT EXISTS idx_care_plan_steps_type ON public.care_plan_steps(plan_type_id, start_day);
 
 CREATE TABLE IF NOT EXISTS public.care_plans (
@@ -94,6 +99,57 @@ FROM public.task_logs r
 JOIN public.effective_task_logs e ON e.log_id = r.log_id
 WHERE r.plan_id IS NOT NULL AND r.correction_of_log_id IS NULL;
 
+-- care_step_state — every step of every plan, with its window and state.
+--   A plain step: window = Day 0 + [start_day, end_day]; done by one log of it.
+--   The day-120 check: done only by a log whose decision is 'approved' ("not yet" = redo).
+--   A REPEATING step (repeat_days set — PH-08, insect check, farm's answer Dec 2026): each log
+--   records an outcome. 'clear' finishes it; 'spray_again' (still found, sprayed) makes it
+--   due again repeat_days after that log — the reminder of which trees need re-spraying.
+--   repeat_round = how many logs it has had (0 = never done).
+CREATE OR REPLACE VIEW public.care_step_state WITH (security_invoker = true) AS
+SELECT
+  p.plan_id, p.tree_id, p.plan_type_id, p.status AS plan_status,
+  s.step_id, s.task_def_id, s.start_day, s.end_day, s.repeat_days,
+  s.title_th, s.title_my, s.title_en, s.detail_th, s.detail_my, s.detail_en,
+  s.note_th, s.note_my, s.note_en, s.staff_only, s.sort_order,
+  w.start_date, w.end_date,
+  done.log_id AS done_log_id,
+  done.log_id IS NOT NULL AS done,
+  (w.start_date <= (NOW() AT TIME ZONE 'Asia/Bangkok')::date) AS visible,
+  (done.log_id IS NULL AND w.end_date < (NOW() AT TIME ZONE 'Asia/Bangkok')::date) AS overdue,
+  COALESCE(n.rounds, 0) AS repeat_round,
+  last.submitted_at AS last_log_at
+FROM public.care_plans p
+JOIN public.care_plan_steps s ON s.plan_type_id = p.plan_type_id AND s.active
+LEFT JOIN LATERAL (
+  SELECT l.submitted_at, l.form_data->>'outcome' AS outcome FROM public.care_plan_logs l
+  WHERE l.plan_id = p.plan_id AND l.plan_step_id = s.step_id
+  ORDER BY l.submitted_at DESC LIMIT 1
+) last ON TRUE
+LEFT JOIN LATERAL (
+  SELECT COUNT(*)::int AS rounds FROM public.care_plan_logs l
+  WHERE l.plan_id = p.plan_id AND l.plan_step_id = s.step_id
+) n ON TRUE
+CROSS JOIN LATERAL (
+  SELECT
+    CASE WHEN s.repeat_days IS NOT NULL AND last.outcome = 'spray_again'
+         THEN (last.submitted_at AT TIME ZONE 'Asia/Bangkok')::date + s.repeat_days
+         ELSE p.day0 + s.start_day END AS start_date,
+    CASE WHEN s.repeat_days IS NOT NULL AND last.outcome = 'spray_again'
+         THEN (last.submitted_at AT TIME ZONE 'Asia/Bangkok')::date + s.repeat_days
+         ELSE p.day0 + s.end_day END AS end_date
+) w
+LEFT JOIN LATERAL (
+  SELECT l.log_id FROM public.care_plan_logs l
+  WHERE l.plan_id = p.plan_id AND l.plan_step_id = s.step_id
+    AND CASE
+          WHEN l.task_type = 'care_approval' THEN l.form_data->>'decision' = 'approved'
+          WHEN s.repeat_days IS NOT NULL THEN last.outcome = 'clear' AND l.submitted_at = last.submitted_at
+          ELSE TRUE
+        END
+  ORDER BY l.submitted_at LIMIT 1
+) done ON TRUE;
+
 -- care_plan_state — a plan plus what is derived from its logs:
 --   day_n         days since Day 0 (Bangkok), health_group the latest day-1 group (A–D),
 --   steps_done / steps_total, overdue_count, last decision of the day-120 check.
@@ -124,53 +180,42 @@ LEFT JOIN LATERAL (
 ) dec ON TRUE
 LEFT JOIN LATERAL (
   SELECT COUNT(*)::int AS steps_total,
-         COUNT(*) FILTER (WHERE EXISTS (
-           SELECT 1 FROM public.care_plan_logs l WHERE l.plan_id = p.plan_id AND l.plan_step_id = s.step_id
-             AND (l.task_type <> 'care_approval' OR l.form_data->>'decision' = 'approved')))::int AS steps_done,
-         COUNT(*) FILTER (WHERE p.day0 + s.end_day < (NOW() AT TIME ZONE 'Asia/Bangkok')::date AND NOT EXISTS (
-           SELECT 1 FROM public.care_plan_logs l WHERE l.plan_id = p.plan_id AND l.plan_step_id = s.step_id
-             AND (l.task_type <> 'care_approval' OR l.form_data->>'decision' = 'approved')))::int AS overdue_count
-  FROM public.care_plan_steps s WHERE s.plan_type_id = p.plan_type_id AND s.active
+         COUNT(*) FILTER (WHERE ss.done)::int AS steps_done,
+         COUNT(*) FILTER (WHERE ss.overdue)::int AS overdue_count
+  FROM public.care_step_state ss WHERE ss.plan_id = p.plan_id
 ) n ON TRUE;
 
--- care_todos — one row per step of every OPEN plan.
---   start_date / end_date  Day 0 + the step's window
---   done                   a log of that step on this plan (for the day-120 check: one whose
---                          decision is 'approved' — "not yet" leaves it to do again)
---   visible                the window has started (start_date ≤ today)
---   overdue                not done and the window has ended
+-- care_todos — one row per step of every OPEN plan (care_step_state + the tree's zone).
+--   start_date / end_date  the step's window (for a repeating step after 'spray_again': the
+--                          re-check day); visible once it has started; overdue after it ends.
 CREATE OR REPLACE VIEW public.care_todos WITH (security_invoker = true) AS
 SELECT
-  'plan:' || p.plan_id || ':' || s.step_id AS todo_key,
-  p.plan_id,
-  p.tree_id,
+  'plan:' || ss.plan_id || ':' || ss.step_id AS todo_key,
+  ss.plan_id,
+  ss.tree_id,
   t.zone,
   t.side,
-  p.plan_type_id,
-  s.step_id,
-  s.task_def_id,
-  s.start_day, s.end_day,
-  s.title_th, s.title_my, s.title_en,
-  s.detail_th, s.detail_my, s.detail_en,
-  s.note_th, s.note_my, s.note_en,
-  s.staff_only,
-  s.sort_order,
-  p.day0 + s.start_day AS start_date,
-  p.day0 + s.end_day AS end_date,
-  done.log_id AS done_log_id,
-  done.log_id IS NOT NULL AS done,
-  (p.day0 + s.start_day <= (NOW() AT TIME ZONE 'Asia/Bangkok')::date) AS visible,
-  (done.log_id IS NULL AND p.day0 + s.end_day < (NOW() AT TIME ZONE 'Asia/Bangkok')::date) AS overdue
-FROM public.care_plans p
-JOIN public.trees t ON t.tree_id = p.tree_id
-JOIN public.care_plan_steps s ON s.plan_type_id = p.plan_type_id AND s.active
-LEFT JOIN LATERAL (
-  SELECT l.log_id FROM public.care_plan_logs l
-  WHERE l.plan_id = p.plan_id AND l.plan_step_id = s.step_id
-    AND (l.task_type <> 'care_approval' OR l.form_data->>'decision' = 'approved')
-  ORDER BY l.submitted_at LIMIT 1
-) done ON TRUE
-WHERE p.status = 'open';
+  ss.plan_type_id,
+  ss.step_id,
+  ss.task_def_id,
+  ss.start_day, ss.end_day,
+  ss.title_th, ss.title_my, ss.title_en,
+  ss.detail_th, ss.detail_my, ss.detail_en,
+  ss.note_th, ss.note_my, ss.note_en,
+  ss.staff_only,
+  ss.sort_order,
+  ss.start_date,
+  ss.end_date,
+  ss.done_log_id,
+  ss.done,
+  ss.visible,
+  ss.overdue,
+  ss.repeat_days,
+  ss.repeat_round,
+  ss.last_log_at
+FROM public.care_step_state ss
+JOIN public.trees t ON t.tree_id = ss.tree_id
+WHERE ss.plan_status = 'open';
 
 -- ---------------------------------------------------------------------------------
 -- Functions
@@ -234,10 +279,9 @@ BEGIN
   ) THEN
     RETURN jsonb_build_object('error', 'step_staff_only');
   END IF;
-  -- A done step isn't logged twice (the day-120 check may be repeated until approved).
-  IF v_step.task_def_id <> 'care_approval_v1' AND EXISTS (
-    SELECT 1 FROM public.care_plan_logs WHERE plan_id = p_plan AND plan_step_id = p_step
-  ) THEN
+  -- A done step isn't logged twice. The day-120 check repeats until approved, and a
+  -- repeating step (PH-08) until a log says 'clear' — care_step_state decides "done".
+  IF EXISTS (SELECT 1 FROM public.care_step_state WHERE plan_id = p_plan AND step_id = p_step AND done) THEN
     RETURN jsonb_build_object('error', 'step_already_done');
   END IF;
   RETURN NULL;

@@ -22,7 +22,7 @@ const BodySchema = z.object({
 /** Task types logged against a problem case (024). */
 const CASE_TASK_TYPES = ["problem_treat", "problem_check"];
 /** Task types logged against a care-plan step (030). */
-const PLAN_TASK_TYPES = ["care_task", "care_group", "care_approval"];
+const PLAN_TASK_TYPES = ["care_task", "care_group", "care_pest_check", "care_approval"];
 
 const TOKEN_TTL_MINUTES = 60;
 /** How long after first opening a form its token can still be renewed. */

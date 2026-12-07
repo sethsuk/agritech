@@ -31,7 +31,9 @@ export function PlanTodoLink({ todo, locked = false, title }: { todo: CareTodo; 
   const { lang, tr } = useT();
   const body = (
     <>
-      <span aria-hidden className="text-2xl">{todo.task_def_id === "care_approval_v1" ? "✅" : todo.task_def_id === "care_group_v1" ? "🏷️" : "🗓️"}</span>
+      <span aria-hidden className="text-2xl">
+        {todo.task_def_id === "care_approval_v1" ? "✅" : todo.task_def_id === "care_group_v1" ? "🏷️" : todo.repeat_days ? "🐛" : "🗓️"}
+      </span>
       <span className="min-w-0 flex-1">
         {title && <span className="block text-base font-bold text-ink">{title}</span>}
         <span className="block text-base font-semibold text-ink">
@@ -40,6 +42,9 @@ export function PlanTodoLink({ todo, locked = false, title }: { todo: CareTodo; 
         <span className="mt-1 flex flex-wrap gap-x-3 text-sm">
           <PlanDueLabel todo={todo} />
           {todo.staff_only && <span className="text-muted">👷 {tr("planStepStaffOnly")}</span>}
+          {todo.repeat_days && todo.repeat_round > 0 && !todo.done && (
+            <span className="font-semibold text-caution-ink">🔁 {tr("planRepeatRound", { n: todo.repeat_round + 1, days: todo.repeat_days })}</span>
+          )}
         </span>
       </span>
       {!locked && <span aria-hidden className="text-2xl text-muted">›</span>}

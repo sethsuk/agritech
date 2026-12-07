@@ -501,6 +501,7 @@ export const dict = {
   planStepFrom: { th: "เริ่มได้ {date}", my: "{date} မှ စတင်နိုင်", en: "From {date}" },
   planStepBy: { th: "ทำภายใน {date}", my: "{date} မတိုင်မီ လုပ်ပါ", en: "By {date}" },
   planStepStaffOnly: { th: "หัวหน้าคนงาน", my: "ကြီးကြပ်သူ", en: "Supervisor" },
+  planRepeatRound: { th: "ตรวจ/พ่นซ้ำ ครั้งที่ {n} (หลังพ่น {days} วัน)", my: "ပြန်စစ်/ပြန်ဖျန်း အကြိမ် {n} (ဖျန်းပြီး {days} ရက်)", en: "Re-check #{n} ({days} days after spraying)" },
   planStepNote: { th: "ข้อควรระวัง", my: "သတိပြုရန်", en: "Note" },
   todayPlanTitle: { th: "งานตามแผนดูแลต้น", my: "အပင်ပြုစုရေး အစီအစဉ် လုပ်ငန်းများ", en: "Care plan steps" },
   todayPlanMore: { th: "+ อีก {n} งานที่ต้นนี้", my: "+ ဤအပင်တွင် နောက်ထပ် {n} ခု", en: "+ {n} more on this tree" },

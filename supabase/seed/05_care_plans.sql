@@ -20,8 +20,10 @@ ON CONFLICT (plan_type_id) DO UPDATE SET
 
 INSERT INTO public.care_plan_steps (step_id, plan_type_id, start_day, end_day, task_def_id,
   title_th, title_my, title_en, detail_th, detail_my, detail_en, note_th, note_my, note_en,
-  staff_only, sort_order, active)
-SELECT id, 'post_harvest', s, e, def, t_th, t_my, t_en, d_th, d_my, d_en, n_th, n_my, n_en, staff, ord, TRUE FROM (VALUES
+  staff_only, sort_order, repeat_days, active)
+SELECT id, 'post_harvest', s, e, def, t_th, t_my, t_en, d_th, d_my, d_en, n_th, n_my, n_en, staff, ord,
+  -- PH-08 repeats: still found → sprayed → re-check 7 days later, until clear (farm, Dec 2026).
+  CASE WHEN id = 'PH-08' THEN 7 END, TRUE FROM (VALUES
   ('PH-01', 1, 1, 'care_group_v1',
    'ตรวจสภาพต้นและแบ่งกลุ่ม', 'အပင်အခြေအနေ စစ်ဆေး၍ အုပ်စုခွဲခြင်း', 'Check the tree and set its group',
    'สแกน QR ประจำต้น ถ่ายภาพ และจัดกลุ่ม A/B/C/D ตามความสมบูรณ์และอาการโรค',
@@ -69,11 +71,11 @@ SELECT id, 'post_harvest', s, e, def, t_th, t_my, t_en, d_th, d_my, d_en, n_th, 
    'Give balanced nutrients per the assessment; watch the shoots and young leaves',
    'ไม่จำเป็นต้องใช้สารเสริมทุกชนิดพร้อมกัน', 'ဖြည့်စွက်ဆေး အားလုံးကို တစ်ပြိုင်နက် သုံးရန် မလိုပါ', 'No need to use every supplement at once',
    FALSE, 7),
-  ('PH-08', 15, 45, 'care_task_v1',
+  ('PH-08', 15, 45, 'care_pest_check_v1',
    'ตรวจแมลงและโรคใบ', 'အင်းဆက်နှင့် အရွက်ရောဂါ စစ်ဆေးခြင်း', 'Check for insects and leaf disease',
-   'ตรวจเพลี้ยไก่แจ้ เพลี้ยไฟ ไรแดง และโรคใบทุก 3–5 วันในช่วงใบอ่อน',
-   'အရွက်နု ထွက်ချိန်တွင် ၃–၅ ရက်တိုင်း ဆစ်လစ်ပိုး၊ ပေါက်ဖတ်ပိုး၊ ပိုးနီနှင့် အရွက်ရောဂါကို စစ်ဆေးပါ',
-   'Check for psyllids, thrips, red mites and leaf disease every 3–5 days while leaves are young',
+   'ตรวจเพลี้ยไก่แจ้ เพลี้ยไฟ ไรแดง และโรคใบในช่วงใบอ่อน ถ้ายังพบให้พ่นยา แล้วตรวจซ้ำหลังพ่น 7 วัน จนหาย',
+   'အရွက်နု ထွက်ချိန်တွင် ဆစ်လစ်ပိုး၊ ပေါက်ဖတ်ပိုး၊ ပိုးနီနှင့် အရွက်ရောဂါကို စစ်ဆေးပါ၊ တွေ့နေဆဲဆိုလျှင် ဆေးဖျန်းပြီး ၇ ရက်အကြာ ပျောက်သည်အထိ ပြန်စစ်ပါ',
+   'Check for psyllids, thrips, red mites and leaf disease while leaves are young; if still found, spray and re-check 7 days later, until gone',
    'ใช้สารตามฉลากและเมื่อจำเป็น — พบแมลง/โรคให้แจ้งปัญหา', 'လိုအပ်မှသာ တံဆိပ်အတိုင်း ဆေးသုံးပါ — ပိုး/ရောဂါ တွေ့လျှင် ပြဿနာ သတင်းပို့ပါ', 'Use products per label and only when needed — report pests or disease as a problem',
    FALSE, 8),
   ('PH-09', 30, 30, 'care_task_v1',
@@ -127,4 +129,4 @@ ON CONFLICT (step_id) DO UPDATE SET
   title_th = EXCLUDED.title_th, title_my = EXCLUDED.title_my, title_en = EXCLUDED.title_en,
   detail_th = EXCLUDED.detail_th, detail_my = EXCLUDED.detail_my, detail_en = EXCLUDED.detail_en,
   note_th = EXCLUDED.note_th, note_my = EXCLUDED.note_my, note_en = EXCLUDED.note_en,
-  staff_only = EXCLUDED.staff_only, sort_order = EXCLUDED.sort_order, active = TRUE;
+  staff_only = EXCLUDED.staff_only, sort_order = EXCLUDED.sort_order, repeat_days = EXCLUDED.repeat_days, active = TRUE;

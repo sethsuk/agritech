@@ -32,7 +32,7 @@ const swatch: Record<string, string> = {
 const NEEDS_OPEN_SET = new Set(["harvest", "fruit_check"]);
 /** Problem tasks live in the "Problems on this tree" section, care-plan steps in the plan
  *  card — neither in the plain task list. */
-const PROBLEM_TASKS = new Set(["problem_report", "problem_treat", "problem_check", "care_task", "care_group", "care_approval"]);
+const PROBLEM_TASKS = new Set(["problem_report", "problem_treat", "problem_check", "care_task", "care_group", "care_pest_check", "care_approval"]);
 
 export default function TreeDetailPage() {
   return (
