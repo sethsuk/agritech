@@ -15,8 +15,8 @@ import { parseZoneKey, zoneKey } from "@/lib/treeId";
 import { formatDate } from "@/lib/time";
 import type { CarePlanState } from "@/types/database";
 
-type Show = "all" | "overdue" | "approval";
-const SHOWS: Show[] = ["all", "overdue", "approval"];
+type Show = "all" | "awaiting" | "overdue" | "approval";
+const SHOWS: Show[] = ["all", "awaiting", "overdue", "approval"];
 
 export default function PlansPage() {
   return (
@@ -51,11 +51,12 @@ function Plans() {
   const all = useMemo(() => plans.data ?? [], [plans.data]);
   const zones = useMemo(() => [...new Set(all.map((p) => zoneKey(p.zone, p.side)))].sort(), [all]);
   const allZones = useMemo(() => [...new Set((trees.data ?? []).map((tr) => zoneKey(tr.zone, tr.side)))].sort(), [trees.data]);
-  const match = (p: CarePlanState, s: Show) => s === "all" || (s === "overdue" ? p.overdue_count > 0 : dueForApproval(p));
+  const match = (p: CarePlanState, s: Show) =>
+    s === "all" || (s === "awaiting" ? p.awaiting_count > 0 : s === "overdue" ? p.overdue_count > 0 : dueForApproval(p));
   const filtered = useMemo(() => all
     .filter((p) => match(p, show))
     .filter((p) => !zone || zoneKey(p.zone, p.side) === zone)
-    .sort((a, b) => Number(dueForApproval(b)) - Number(dueForApproval(a)) || b.overdue_count - a.overdue_count
+    .sort((a, b) => b.awaiting_count - a.awaiting_count || Number(dueForApproval(b)) - Number(dueForApproval(a)) || b.overdue_count - a.overdue_count
       || a.day0.localeCompare(b.day0) || a.tree_id.localeCompare(b.tree_id)),
   [all, show, zone]);
 
@@ -71,6 +72,7 @@ function Plans() {
           {SHOWS.map((s) => (
             <button key={s} type="button" role="tab" aria-selected={show === s} onClick={() => setParam("show", s === "all" ? null : s)} className={chipClass(show === s)}>
               {s === "all" ? tr("plansCount", { n: plans.data ? all.length : 0 })
+                : s === "awaiting" ? `${tr("plansShowAwaiting")} (${all.filter((p) => match(p, s)).length})`
                 : s === "overdue" ? `${tr("plansShowOverdue")} (${all.filter((p) => match(p, s)).length})`
                 : `${tr("plansDueApproval")} (${all.filter((p) => match(p, s)).length})`}
             </button>
@@ -102,6 +104,7 @@ function Plans() {
               <div className="flex flex-shrink-0 flex-col items-end gap-1 text-xs">
                 <span className="font-semibold text-body">{p.health_group ? tr("planGroup", { g: p.health_group }) : tr("planNoGroupYet")}</span>
                 <span className="text-muted">{p.steps_done}/{p.steps_total}</span>
+                {p.awaiting_count > 0 && <span className="font-semibold text-status-ink">⏳ {tr("plansShowAwaiting")}</span>}
                 {p.overdue_count > 0 && <span className="font-semibold text-warning-ink">{tr("planOverdueCount", { n: p.overdue_count })}</span>}
                 {dueForApproval(p) && <span className="font-semibold text-caution-ink">{tr("plansDueApproval")}</span>}
               </div>

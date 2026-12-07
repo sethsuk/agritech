@@ -32,7 +32,8 @@ export async function GET() {
   const today = todayBkk();
 
   let planQuery = admin.from("care_todos").select("*").eq("visible", true).eq("done", false);
-  if (role === "worker") planQuery = planQuery.eq("staff_only", false);
+  // A worker doesn't see supervisor steps, nor a "gone" waiting for the supervisor to confirm.
+  if (role === "worker") planQuery = planQuery.eq("staff_only", false).eq("awaiting_confirmation", false);
   const [{ data: watering }, { data: due }, { data: assigned }, { data: worker }, { data: planDue }] = await Promise.all([
     admin.from("zone_todos").select("*").order("zone").order("side").returns<ZoneTodo[]>(),
     admin.from("case_todos").select("*").eq("done", false).lte("due_date", today)

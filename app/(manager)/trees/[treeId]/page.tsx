@@ -351,6 +351,18 @@ function PlanPanel({ plan, todos, treeId }: { plan: CarePlanState; todos: CareTo
     },
     onError: (err) => toast.error(errorMessage(errorBody(err), lang)),
   });
+  // Confirm or reject a worker's "gone" on a repeating step (PH-08).
+  const review = useMutation({
+    mutationFn: (v: { stepId: string; action: "confirm_clear" | "reject_clear" }) =>
+      api(`/api/manager/plans/${plan.plan_id}`, { method: "PATCH", json: v }),
+    onSuccess: (_d, v) => {
+      toast.success(tr(v.action === "confirm_clear" ? "planConfirmedToast" : "planRejectedToast"));
+      queryClient.invalidateQueries({ queryKey: qk.tree(treeId) });
+      queryClient.invalidateQueries({ queryKey: qk.plans });
+    },
+    onError: (err) => toast.error(errorMessage(errorBody(err), lang)),
+  });
+  const awaiting = todos.filter((td) => td.awaiting_confirmation);
   return (
     <div data-testid="tree-plan">
       <p className="font-semibold text-ink">{plan.icon} {t({ th: plan.name_th, my: plan.name_my, en: plan.name_en }, lang)}</p>
@@ -364,10 +376,32 @@ function PlanPanel({ plan, todos, treeId }: { plan: CarePlanState; todos: CareTo
         {plan.overdue_count > 0 && <span className="font-semibold text-warning-ink"> · {tr("planOverdueCount", { n: plan.overdue_count })}</span>}
       </p>
       {plan.last_decision === "not_ready" && <p className="mt-1 text-sm text-caution-ink">⏳ {tr("planNotReadyNote")}</p>}
+      {awaiting.map((td) => (
+        <div key={td.todo_key} className="mt-3 rounded-lg border-2 border-status bg-status-tint p-3" data-testid="plan-awaiting">
+          <p className="text-sm font-semibold text-status-ink">
+            ⏳ {td.step_id} · {t({ th: td.title_th, my: td.title_my, en: td.title_en }, lang)} — {tr("planAwaitingConfirm")}
+          </p>
+          {td.last_log_id && (
+            <Link href={`/logs/${td.last_log_id}`} className="mt-1 inline-block text-sm font-semibold text-primary-ink underline">
+              📷 {tr("planViewPhotos")}
+            </Link>
+          )}
+          <div className="mt-2 flex gap-2">
+            <button type="button" disabled={review.isPending} onClick={() => review.mutate({ stepId: td.step_id, action: "confirm_clear" })}
+              className="h-11 flex-1 rounded-lg bg-primary text-sm font-semibold text-white active:bg-primary-press disabled:opacity-50">
+              ✅ {tr("planConfirmClear")}
+            </button>
+            <button type="button" disabled={review.isPending} onClick={() => review.mutate({ stepId: td.step_id, action: "reject_clear" })}
+              className="h-11 flex-1 rounded-lg border border-line bg-surface text-sm font-semibold text-warning-ink active:bg-surface-alt disabled:opacity-50">
+              🔁 {tr("planRejectClear")}
+            </button>
+          </div>
+        </div>
+      ))}
       <ul className="mt-3 space-y-1 text-sm">
         {[...todos].sort((a, b) => a.sort_order - b.sort_order).map((td) => (
           <li key={td.todo_key} className={`flex justify-between gap-2 ${td.done ? "text-muted" : td.overdue ? "text-warning-ink" : "text-body"}`}>
-            <span>{td.done ? "✓" : td.overdue ? "⏰" : td.visible ? "●" : "○"} {td.step_id} · {t({ th: td.title_th, my: td.title_my, en: td.title_en }, lang)}{td.staff_only ? " 👷" : ""}</span>
+            <span>{td.done ? "✓" : td.awaiting_confirmation ? "⏳" : td.overdue ? "⏰" : td.visible ? "●" : "○"} {td.step_id} · {t({ th: td.title_th, my: td.title_my, en: td.title_en }, lang)}{td.staff_only ? " 👷" : ""}</span>
             <span className="flex-shrink-0 text-xs text-muted">{formatDate(td.start_date, lang)}{td.end_date !== td.start_date ? ` – ${formatDate(td.end_date, lang)}` : ""}</span>
           </li>
         ))}

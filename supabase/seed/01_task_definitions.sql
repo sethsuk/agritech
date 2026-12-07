@@ -304,7 +304,7 @@ VALUES
 
 -- care_pest_check: a REPEATING step (PH-08, farm's answer Dec 2026) — check for insects and
 -- leaf disease; if still found, spray and the app asks for a re-check 7 days later
--- (care_plan_steps.repeat_days); once gone, a photo closes the step.
+-- (care_plan_steps.repeat_days); once gone (with photos), a supervisor confirms it.
 ('care_pest_check_v1', 'care_pest_check',
  'ตรวจแมลงและโรคใบ', 'အင်းဆက်နှင့် အရွက်ရောဂါ စစ်ဆေးခြင်း', 'Insect and leaf-disease check', '🐛',
  'never', TRUE, 10, 15,
@@ -344,7 +344,7 @@ VALUES
     "required":true,
     "options":[
       {"value":"spray_again","icon":"🔁","label":{"th":"ยังพบ — พ่นแล้ว ตรวจซ้ำอีก 7 วัน","my":"တွေ့နေဆဲ — ဖျန်းပြီး၊ ၇ ရက်အကြာ ပြန်စစ်","en":"Still found — sprayed, re-check in 7 days"}},
-      {"value":"clear","icon":"✅","label":{"th":"หายแล้ว — ปิดงานนี้","my":"ပျောက်ပြီ — ဤလုပ်ငန်း ပိတ်","en":"Gone — close this step"}}
+      {"value":"clear","icon":"✅","label":{"th":"หายแล้ว — ส่งให้หัวหน้าคนงานยืนยัน","my":"ပျောက်ပြီ — ကြီးကြပ်သူထံ အတည်ပြုရန် ပို့","en":"Gone — send to the supervisor to confirm"}}
     ]},
    {"field_id":"note","type":"text","label_icon":"📝",
     "label":{"th":"หมายเหตุ","my":"မှတ်ချက်","en":"Note"},"required":false}

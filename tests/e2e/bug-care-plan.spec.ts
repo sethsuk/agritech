@@ -135,4 +135,31 @@ test.describe("post-harvest care plan", () => {
       .eq("tree_id", treeId).eq("outcome", "cancelled");
     expect(count).toBe(1);
   });
+  test("a supervisor confirms a worker's \"gone\" on the insect check", async ({ page }) => {
+    // Arrange on a fresh tree: plan on day 20, worker1 logs PH-08 "gone" (straight through the RPC).
+    const tree = await freshTree();
+    const { data: started } = await admin.rpc("manager_start_care_plan", {
+      p_actor: await workerId("manager"), p_type: "post_harvest", p_day0: bkkDate(20), p_tree: tree,
+    });
+    expect(started).toMatchObject({ started: 1 });
+    const { data: plan } = await admin.from("care_plans").select("plan_id").eq("tree_id", tree).eq("status", "open").single();
+    const now = new Date().toISOString();
+    const { data: logged } = await admin.rpc("submit_task_log", { p: {
+      tree_id: tree, task_def_id: "care_pest_check_v1", task_type: "care_pest_check", worker_id: await workerId("worker1"),
+      plan_id: plan!.plan_id, plan_step_id: "PH-08", submitted_at: now, form_opened_at: now, qr_scanned_at: now,
+      qr_value: `QR_${tree}_v1`, validation_status: "passed", validation_flags: [],
+      form_data: { found: ["none"], outcome: "clear", photo_check: ["https://example.invalid/p.jpg"] },
+    } });
+    expect(logged).not.toHaveProperty("error");
+
+    await loginAs(page, "manager");
+    await go(page, `/trees/${tree}`);
+    const waiting = page.getByTestId("plan-awaiting");
+    await expect(waiting).toContainText("PH-08");
+    await waiting.getByRole("button", { name: new RegExp(th("planConfirmClear")) }).click();
+    await expect(page.getByText(th("planConfirmedToast"))).toBeVisible();
+    await expect(waiting).toHaveCount(0);
+    const { data: step } = await admin.from("care_todos").select("done, awaiting_confirmation").eq("tree_id", tree).eq("step_id", "PH-08").single();
+    expect(step).toMatchObject({ done: true, awaiting_confirmation: false });
+  });
 });

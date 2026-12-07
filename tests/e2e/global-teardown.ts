@@ -31,6 +31,8 @@ export default async function globalTeardown() {
     await pg.query(`UPDATE public.problem_cases SET report_log_id = NULL WHERE ${cases}`);
     // Care plans (030): a plan points at its starting harvest, its logs at the plan.
     await pg.query(`UPDATE public.care_plans SET start_log_id = NULL WHERE tree_id LIKE 'Z%' OR start_log_id IN (SELECT log_id FROM public.task_logs WHERE ${scope})`);
+    await pg.query(`DELETE FROM public.care_plan_actions WHERE plan_id IN (SELECT plan_id FROM public.care_plans WHERE tree_id LIKE 'Z%')
+                    OR log_id IN (SELECT log_id FROM public.task_logs WHERE ${scope})`);
     await pg.query(`DELETE FROM public.task_logs WHERE correction_of_log_id IS NOT NULL AND ${scope}`);
     await pg.query(`DELETE FROM public.task_logs WHERE ${scope} OR case_id IN (SELECT case_id FROM public.problem_cases WHERE ${cases})`);
     await pg.query(`DELETE FROM public.problem_case_actions WHERE case_id IN (SELECT case_id FROM public.problem_cases WHERE ${cases})`);

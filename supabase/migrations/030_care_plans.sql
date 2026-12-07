@@ -88,6 +88,28 @@ BEGIN
   END IF;
 END $$;
 
+-- A supervisor's confirmation of a worker's "gone" on a repeating step (PH-08; farm/owner,
+-- Dec 2026: the supervisor confirms, like closing a problem). confirm_clear finishes the
+-- step; reject_clear ("spray again") makes it due again today. log_id = the "gone" log.
+CREATE TABLE IF NOT EXISTS public.care_plan_actions (
+  action_id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  plan_id UUID NOT NULL REFERENCES public.care_plans(plan_id),
+  step_id TEXT NOT NULL REFERENCES public.care_plan_steps(step_id),
+  action TEXT NOT NULL CHECK (action IN ('confirm_clear', 'reject_clear')),
+  log_id UUID NOT NULL REFERENCES public.task_logs(log_id),
+  actor UUID NOT NULL REFERENCES public.users(id),
+  at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp(),
+  note TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_care_plan_actions_log ON public.care_plan_actions(log_id, at);
+ALTER TABLE public.care_plan_actions ENABLE ROW LEVEL SECURITY;
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE policyname = 'care_plan_actions_read') THEN
+    CREATE POLICY care_plan_actions_read ON public.care_plan_actions FOR SELECT TO authenticated USING (TRUE);
+  END IF;
+END $$;
+
 -- ---------------------------------------------------------------------------------
 -- Views
 -- ---------------------------------------------------------------------------------
@@ -103,8 +125,10 @@ WHERE r.plan_id IS NOT NULL AND r.correction_of_log_id IS NULL;
 --   A plain step: window = Day 0 + [start_day, end_day]; done by one log of it.
 --   The day-120 check: done only by a log whose decision is 'approved' ("not yet" = redo).
 --   A REPEATING step (repeat_days set — PH-08, insect check, farm's answer Dec 2026): each log
---   records an outcome. 'clear' finishes it; 'spray_again' (still found, sprayed) makes it
---   due again repeat_days after that log — the reminder of which trees need re-spraying.
+--   records an outcome. 'spray_again' (still found, sprayed) makes it due again repeat_days
+--   after that log — the reminder of which trees need re-spraying. 'clear' (gone) by a
+--   worker waits for a supervisor (awaiting_confirmation): confirm_clear finishes it,
+--   reject_clear makes it due again that day. A supervisor's own 'clear' finishes it.
 --   repeat_round = how many logs it has had (0 = never done).
 CREATE OR REPLACE VIEW public.care_step_state WITH (security_invoker = true) AS
 SELECT
@@ -116,35 +140,53 @@ SELECT
   done.log_id AS done_log_id,
   done.log_id IS NOT NULL AS done,
   (w.start_date <= (NOW() AT TIME ZONE 'Asia/Bangkok')::date) AS visible,
-  (done.log_id IS NULL AND w.end_date < (NOW() AT TIME ZONE 'Asia/Bangkok')::date) AS overdue,
+  (done.log_id IS NULL AND NOT rs.awaiting AND w.end_date < (NOW() AT TIME ZONE 'Asia/Bangkok')::date) AS overdue,
   COALESCE(n.rounds, 0) AS repeat_round,
-  last.submitted_at AS last_log_at
+  last.submitted_at AS last_log_at,
+  rs.awaiting AS awaiting_confirmation,
+  last.log_id AS last_log_id
 FROM public.care_plans p
 JOIN public.care_plan_steps s ON s.plan_type_id = p.plan_type_id AND s.active
 LEFT JOIN LATERAL (
-  SELECT l.submitted_at, l.form_data->>'outcome' AS outcome FROM public.care_plan_logs l
+  SELECT l.log_id, l.submitted_at, l.form_data->>'outcome' AS outcome,
+         EXISTS (SELECT 1 FROM public.users u WHERE u.id = l.worker_id AND u.role IN ('manager', 'owner')) AS by_staff
+  FROM public.care_plan_logs l
   WHERE l.plan_id = p.plan_id AND l.plan_step_id = s.step_id
   ORDER BY l.submitted_at DESC LIMIT 1
 ) last ON TRUE
+LEFT JOIN LATERAL (
+  SELECT a.action, a.at FROM public.care_plan_actions a
+  WHERE a.log_id = last.log_id ORDER BY a.at DESC LIMIT 1
+) rev ON TRUE
 LEFT JOIN LATERAL (
   SELECT COUNT(*)::int AS rounds FROM public.care_plan_logs l
   WHERE l.plan_id = p.plan_id AND l.plan_step_id = s.step_id
 ) n ON TRUE
 CROSS JOIN LATERAL (
   SELECT
-    CASE WHEN s.repeat_days IS NOT NULL AND last.outcome = 'spray_again'
-         THEN (last.submitted_at AT TIME ZONE 'Asia/Bangkok')::date + s.repeat_days
-         ELSE p.day0 + s.start_day END AS start_date,
-    CASE WHEN s.repeat_days IS NOT NULL AND last.outcome = 'spray_again'
-         THEN (last.submitted_at AT TIME ZONE 'Asia/Bangkok')::date + s.repeat_days
-         ELSE p.day0 + s.end_day END AS end_date
+    (s.repeat_days IS NOT NULL AND last.outcome = 'clear'
+      AND (last.by_staff OR rev.action = 'confirm_clear')) AS clear_ok,
+    (s.repeat_days IS NOT NULL AND last.outcome = 'clear'
+      AND NOT last.by_staff AND rev.action IS NULL) AS awaiting,
+    CASE
+      WHEN s.repeat_days IS NOT NULL AND last.outcome = 'spray_again'
+        THEN (last.submitted_at AT TIME ZONE 'Asia/Bangkok')::date + s.repeat_days
+      WHEN s.repeat_days IS NOT NULL AND last.outcome = 'clear' AND rev.action = 'reject_clear'
+        THEN (rev.at AT TIME ZONE 'Asia/Bangkok')::date
+      WHEN s.repeat_days IS NOT NULL AND last.outcome = 'clear'
+        THEN (last.submitted_at AT TIME ZONE 'Asia/Bangkok')::date
+    END AS due
+) rs
+CROSS JOIN LATERAL (
+  SELECT COALESCE(rs.due, p.day0 + s.start_day) AS start_date,
+         COALESCE(rs.due, p.day0 + s.end_day) AS end_date
 ) w
 LEFT JOIN LATERAL (
   SELECT l.log_id FROM public.care_plan_logs l
   WHERE l.plan_id = p.plan_id AND l.plan_step_id = s.step_id
     AND CASE
           WHEN l.task_type = 'care_approval' THEN l.form_data->>'decision' = 'approved'
-          WHEN s.repeat_days IS NOT NULL THEN last.outcome = 'clear' AND l.submitted_at = last.submitted_at
+          WHEN s.repeat_days IS NOT NULL THEN rs.clear_ok AND l.log_id = last.log_id
           ELSE TRUE
         END
   ORDER BY l.submitted_at LIMIT 1
@@ -164,7 +206,8 @@ SELECT
   dec.submitted_at AS last_decision_at,
   COALESCE(n.steps_total, 0) AS steps_total,
   COALESCE(n.steps_done, 0) AS steps_done,
-  COALESCE(n.overdue_count, 0) AS overdue_count
+  COALESCE(n.overdue_count, 0) AS overdue_count,
+  COALESCE(n.awaiting_count, 0) AS awaiting_count
 FROM public.care_plans p
 JOIN public.trees t ON t.tree_id = p.tree_id
 JOIN public.care_plan_types pt ON pt.plan_type_id = p.plan_type_id
@@ -181,7 +224,8 @@ LEFT JOIN LATERAL (
 LEFT JOIN LATERAL (
   SELECT COUNT(*)::int AS steps_total,
          COUNT(*) FILTER (WHERE ss.done)::int AS steps_done,
-         COUNT(*) FILTER (WHERE ss.overdue)::int AS overdue_count
+         COUNT(*) FILTER (WHERE ss.overdue)::int AS overdue_count,
+         COUNT(*) FILTER (WHERE ss.awaiting_confirmation)::int AS awaiting_count
   FROM public.care_step_state ss WHERE ss.plan_id = p.plan_id
 ) n ON TRUE;
 
@@ -212,7 +256,9 @@ SELECT
   ss.overdue,
   ss.repeat_days,
   ss.repeat_round,
-  ss.last_log_at
+  ss.last_log_at,
+  ss.awaiting_confirmation,
+  ss.last_log_id
 FROM public.care_step_state ss
 JOIN public.trees t ON t.tree_id = ss.tree_id
 WHERE ss.plan_status = 'open';
@@ -386,6 +432,35 @@ BEGIN
 END
 $$;
 
+-- A supervisor confirms (confirm_clear) or rejects (reject_clear → spray again, due today) a
+-- worker's "gone" on a repeating step. Only while it is awaiting confirmation. Tree lock first.
+CREATE OR REPLACE FUNCTION public.manager_care_step_action(
+  p_plan UUID, p_step TEXT, p_actor UUID, p_action TEXT, p_note TEXT DEFAULT NULL
+) RETURNS JSONB LANGUAGE plpgsql SET search_path = public, pg_temp AS $$
+DECLARE
+  v_tree TEXT;
+  v_log UUID;
+BEGIN
+  IF p_action NOT IN ('confirm_clear', 'reject_clear') THEN
+    RETURN jsonb_build_object('error', 'bad_request');
+  END IF;
+  SELECT tree_id INTO v_tree FROM public.care_plans WHERE plan_id = p_plan AND status = 'open';
+  IF NOT FOUND THEN
+    RETURN jsonb_build_object('error', 'plan_not_open');
+  END IF;
+  PERFORM 1 FROM public.trees WHERE tree_id = v_tree FOR UPDATE;
+  SELECT last_log_id INTO v_log FROM public.care_step_state
+  WHERE plan_id = p_plan AND step_id = p_step AND awaiting_confirmation;
+  IF v_log IS NULL THEN
+    RETURN jsonb_build_object('error', 'step_not_awaiting');
+  END IF;
+  INSERT INTO public.care_plan_actions (plan_id, step_id, action, log_id, actor, note)
+  VALUES (p_plan, p_step, p_action, v_log, p_actor, p_note);
+  RETURN jsonb_build_object('plan_id', p_plan, 'step_id', p_step);
+END
+$$;
+
+REVOKE EXECUTE ON FUNCTION public.manager_care_step_action(UUID, TEXT, UUID, TEXT, TEXT) FROM PUBLIC, anon, authenticated;
 REVOKE EXECUTE ON FUNCTION public.start_care_plan(TEXT, TEXT, DATE, TEXT, UUID, UUID) FROM PUBLIC, anon, authenticated;
 REVOKE EXECUTE ON FUNCTION public.maybe_start_post_harvest(TEXT, UUID, TIMESTAMPTZ) FROM PUBLIC, anon, authenticated;
 REVOKE EXECUTE ON FUNCTION public.check_care_log(TEXT, UUID, UUID, TEXT, TEXT) FROM PUBLIC, anon, authenticated;
