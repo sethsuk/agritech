@@ -8,7 +8,7 @@ import { t } from "@/lib/i18n/t";
 import { useT } from "@/lib/i18n/LanguageContext";
 import { errorMessage } from "@/lib/i18n/labels";
 import { api, errorBody } from "@/lib/client/api";
-import { qk, useToday, type Today, type TodayTodo } from "@/lib/client/queries";
+import { qk, useToday, useZoneSprays, type Today, type TodayTodo, type ZoneSprayRow } from "@/lib/client/queries";
 import { zoneKey } from "@/lib/treeId";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { formatDateTime } from "@/lib/time";
@@ -66,6 +66,14 @@ export default function TodayPage() {
             <Section title={tr("todayWateringTitle")}>
               {data.watering.filter((w) => !(w.assignedToMe && !w.done)).map((w) => <WateringRow key={w.todo_key} row={w} />)}
               {data.watering.length === 0 && <p className="text-base text-muted">—</p>}
+            </Section>
+
+            <Section title={tr("zoneSprayTitle")}>
+              <Link href="/zone-spray" data-testid="zone-spray-link"
+                className="flex h-15 items-center justify-center gap-2 rounded-lg border-2 border-primary bg-surface text-base font-semibold text-primary-ink active:bg-primary-tint">
+                {tr("zoneSprayButton")}
+              </Link>
+              <RecentZoneSprays />
             </Section>
 
             <Section title={tr("todayProblemsTitle")}>
@@ -273,6 +281,58 @@ function WateringRow({ row }: { row: Today["watering"][number] }) {
           </div>
         </div>
       )}
+    </div>
+  );
+}
+
+/** The last 3 days' zone sprays (031): where, what for, who — with undo for whoever may. */
+function RecentZoneSprays() {
+  const { lang, tr } = useT();
+  const sprays = useZoneSprays();
+  const recent = (sprays.data ?? []).filter((s) => Date.now() - Date.parse(s.sprayed_at) < 3 * 86_400_000).slice(0, 5);
+  if (recent.length === 0) return null;
+  return (
+    <div className="space-y-2" data-testid="recent-zone-sprays">
+      <p className="text-sm font-semibold text-muted">{tr("zoneSprayRecent")}</p>
+      {recent.map((s) => <ZoneSprayItem key={s.spray_id} spray={s} lang={lang} />)}
+    </div>
+  );
+}
+
+function ZoneSprayItem({ spray: s, lang }: { spray: ZoneSprayRow; lang: Parameters<typeof formatDateTime>[1] }) {
+  const { tr } = useT();
+  const queryClient = useQueryClient();
+  const [confirm, setConfirm] = useState(false);
+  const [busy, setBusy] = useState(false);
+  async function undo() {
+    setConfirm(false);
+    setBusy(true);
+    try {
+      await api(`/api/zone-sprays/${s.spray_id}`, { method: "DELETE" });
+      toast.success(tr("zoneSprayUndone"));
+      queryClient.invalidateQueries({ queryKey: qk.zoneSprays });
+      queryClient.invalidateQueries({ queryKey: qk.today });
+    } catch (err) {
+      toast.error(errorMessage(errorBody(err), lang));
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <div className={`rounded-lg border border-line bg-surface px-4 py-3 ${s.voided_at ? "opacity-60" : ""}`} data-testid="zone-spray-item">
+      <p className="text-base font-semibold text-ink">
+        🚿 {tr("zoneSprayRowsLabel", { zone: zoneKey(s.zone, s.side), from: s.row_from, to: s.row_to })}
+        {s.voided_at && <span className="ml-2 text-sm text-muted">({tr("zoneSprayVoided")})</span>}
+      </p>
+      <p className="text-sm text-muted">{formatDateTime(s.sprayed_at, lang)} · {s.worker_name}{s.note ? ` · ${s.note}` : ""}</p>
+      {s.canUndo && (
+        <button type="button" disabled={busy} onClick={() => setConfirm(true)}
+          className="mt-2 min-h-11 rounded-lg border border-line px-3 text-sm font-semibold text-warning-ink">
+          ↩ {tr("zoneSprayUndo")}
+        </button>
+      )}
+      <ConfirmDialog open={confirm} title={tr("zoneSprayUndo")} message={tr("zoneSprayUndoConfirm")} confirmLabel={tr("zoneSprayUndo")}
+        destructive onConfirm={undo} onCancel={() => setConfirm(false)} />
     </div>
   );
 }

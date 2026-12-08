@@ -7,7 +7,7 @@
 import { useQuery, keepPreviousData } from "@tanstack/react-query";
 import { api } from "./api";
 import type { Side } from "@/lib/treeId";
-import type { TodayPlanTree, AlertCategory, AlertStatus, AlertTier, CarePlanState, CareTodo, CaseTodo, DbAlert, DbProblemCaseAction, DbProblemType, DbTaskDefinition, DbTree, EffectiveTaskLog, ProblemCaseListRow, ProblemCaseLog, ProblemCaseState, SetState, TreeSummary, ValidationStatus, WorkerLanguage, WorkerProblemTimeliness, WorkerTrustTier, ZoneTodo } from "@/types/database";
+import type { DbZoneSpray, TodayPlanTree, AlertCategory, AlertStatus, AlertTier, CarePlanState, CareTodo, CaseTodo, DbAlert, DbProblemCaseAction, DbProblemType, DbTaskDefinition, DbTree, EffectiveTaskLog, ProblemCaseListRow, ProblemCaseLog, ProblemCaseState, SetState, TreeSummary, ValidationStatus, WorkerLanguage, WorkerProblemTimeliness, WorkerTrustTier, ZoneTodo } from "@/types/database";
 import type { WorkerReliability } from "@/lib/derived/reliability";
 
 export const qk = {
@@ -29,6 +29,7 @@ export const qk = {
   today: ["today"] as const,
   problems: ["problems"] as const,
   plans: ["plans"] as const,
+  zoneSprays: ["zoneSprays"] as const,
   problem: (id: string) => ["problem", id] as const,
 };
 
@@ -191,6 +192,8 @@ export interface TreeDetail {
   /** The tree's open care plans (030) and their steps. */
   plans: CarePlanState[];
   planTodos: CareTodo[];
+  /** Zone sprays (031) that covered this tree, newest first (≤ 10). */
+  zoneSprays: Pick<DbZoneSpray, "spray_id" | "row_from" | "row_to" | "problem_type_id" | "products" | "note" | "sprayed_at">[];
 }
 
 export function useTreeDetail(treeId: string) {
@@ -239,6 +242,16 @@ export function useWorkerDetail(workerId: string) {
 }
 
 // --- Problems (manager) ---
+
+/** GET /api/zone-sprays — the last 14 days' zone sprays (031), newest first. */
+export type ZoneSprayRow = DbZoneSpray & { worker_name: string; canUndo: boolean };
+export function useZoneSprays() {
+  return useQuery({
+    queryKey: qk.zoneSprays,
+    queryFn: () => api<{ sprays: ZoneSprayRow[] }>("/api/zone-sprays").then((r) => r.sprays),
+    staleTime: 30_000,
+  });
+}
 
 /** GET /api/manager/plans — every open care plan (030). */
 export function usePlans() {

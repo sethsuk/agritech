@@ -71,7 +71,13 @@ export default function ManagerTreeDetailPage() {
     return <div className="mx-auto max-w-2xl px-4 py-6"><ErrorState error={detail.error} onRetry={() => detail.refetch()} /></div>;
   }
 
-  const { sets, recentLogs, openAlerts, cases, plans, planTodos } = detail.data;
+  const { sets, recentLogs, openAlerts, cases, plans, planTodos, zoneSprays } = detail.data;
+  // A problem type's name, from the report form's (DB-filled) problem picker options.
+  const problemName = (id: string) => {
+    const o = taskDefs.data?.find((d) => d.task_def_id === "problem_report_v1")
+      ?.fields.find((f) => f.type === "problem_picker")?.options?.find((x) => x.value === id);
+    return o ? `${o.icon} ${t(o.label, lang)}` : id;
+  };
   const varietyValue = varietyOf(variety);
   const dirty =
     varietyValue !== tree.variety || (planted.iso !== null && planted.iso !== tree.planted_date) || gps !== null;
@@ -148,6 +154,23 @@ export default function ManagerTreeDetailPage() {
         ) : plans.map((p) => (
           <PlanPanel key={p.plan_id} plan={p} todos={planTodos.filter((td) => td.plan_id === p.plan_id)} treeId={tree.tree_id} />
         ))}
+      </div>
+
+      {/* Zone sprays (031) whose rows covered this tree. */}
+      <div className="mb-4 rounded-lg border border-line bg-surface p-5" data-testid="tree-zone-sprays">
+        <h2 className="mb-3 text-sm font-semibold text-body">🚿 {tr("zoneSprayOnTree")}</h2>
+        {zoneSprays.length === 0 ? (
+          <p className="text-sm text-muted">{tr("zoneSprayNoneOnTree")}</p>
+        ) : (
+          <ul className="space-y-1 text-sm">
+            {zoneSprays.map((z) => (
+              <li key={z.spray_id} className="text-body">
+                {formatDateTime(z.sprayed_at, lang)} · {tr("zoneSprayRowsLabel", { zone: zoneKey(tree.zone, tree.side), from: z.row_from, to: z.row_to })}
+                {z.problem_type_id ? ` · ${problemName(z.problem_type_id)}` : ""}{z.note ? ` · ${z.note}` : ""}
+              </li>
+            ))}
+          </ul>
+        )}
       </div>
 
       {/* Problem cases (024) — live first, then recent closed; each opens its case page. */}

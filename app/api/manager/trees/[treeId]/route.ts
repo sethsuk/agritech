@@ -42,6 +42,13 @@ export async function GET(_request: Request, ctx: { params: Promise<{ treeId: st
 
   if (!tree.data) return NextResponse.json({ error: "tree_not_found" }, { status: 404 });
 
+  // Zone sprays (031) whose row range covered this tree.
+  const { data: zoneSprays } = await admin.from("zone_sprays")
+    .select("spray_id, row_from, row_to, problem_type_id, products, note, sprayed_at")
+    .eq("zone", tree.data.zone).eq("side", tree.data.side).is("voided_at", null)
+    .lte("row_from", tree.data.row_num).gte("row_to", tree.data.row_num)
+    .order("sprayed_at", { ascending: false }).limit(10);
+
   return NextResponse.json({
     tree: tree.data,
     summary: summary.data,
@@ -51,6 +58,7 @@ export async function GET(_request: Request, ctx: { params: Promise<{ treeId: st
     cases: cases.data ?? [],
     plans: plans.data ?? [],
     planTodos: planTodos.data ?? [],
+    zoneSprays: zoneSprays ?? [],
   });
 }
 

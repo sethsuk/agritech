@@ -140,7 +140,7 @@ VALUES
  '[
    {"field_id":"problem_type","type":"problem_picker","label_icon":"🩺",
     "label":{"th":"ปัญหาที่พบ (เลือกได้หลายข้อ)","my":"တွေ့ရှိသော ပြဿနာ (အများရွေးနိုင်)","en":"Problems found (pick all that apply)"},
-    "hint":{"th":"ไม่แน่ใจ เลือก “ไม่แน่ใจ” แล้วหัวหน้าคนงานจะตรวจ","my":"မသေချာလျှင် “မသေချာ” ကို ရွေးပါ၊ ကြီးကြပ်သူ စစ်ဆေးမည်","en":"Not sure? Choose “Not sure” and the supervisor will check"},
+    "hint":{"th":"โรคคล้ายกันแยกไม่ออก เลือก “ไม่แน่ใจ” ถ่ายรูปจุดที่สงสัย บันทึกแล้วกด “ส่งรูปเข้าไลน์กลุ่ม” ให้กลุ่มทิพย์วิมานช่วยดู","my":"ဆင်တူရောဂါများကို ခွဲမရလျှင် “မသေချာ” ကို ရွေးပါ၊ သံသယရှိသောနေရာကို ဓာတ်ပုံရိုက်ပါ၊ မှတ်ပြီးနောက် “LINE အုပ်စုသို့ ဓာတ်ပုံ ပို့” ကို နှိပ်ပြီး တိဗ်ဝိမာန် အုပ်စုကို ကူကြည့်ခိုင်းပါ","en":"Cannot tell similar diseases apart? Choose “Not sure”, photograph the doubtful spot, and after saving tap “Send the photos to the LINE group” for the Thipwiman group to look"},
     "required":true},
    {"field_id":"location","type":"multi_choice","label_icon":"📍",
     "label":{"th":"พบที่ส่วนไหน (เลือกได้หลายข้อ)","my":"ဘယ်နေရာမှာ တွေ့သလဲ (အများရွေးနိုင်)","en":"Where on the tree (pick all that apply)"},

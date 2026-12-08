@@ -17,6 +17,7 @@ import { actionableTodos, nextUpcomingTodo } from "@/lib/derived/todos";
 import { t } from "@/lib/i18n/t";
 import { formatDate } from "@/lib/time";
 import { PlanTodoLink } from "@/components/worker/PlanTodoLink";
+import { ShareToLine } from "@/components/worker/ShareToLine";
 import type { CarePlanState, CareTodo, CaseTodo, DbTaskDefinition, ProblemCaseState } from "@/types/database";
 
 // Ribbon colour is a discrete round swatch on a neutral chip, never a coloured pill,
@@ -98,6 +99,7 @@ function TreeDetail() {
               {tr("scanNextTree")}
             </button>
             <p className="mt-2 text-sm text-primary-ink">{tr("orAnotherTaskHere")}</p>
+            <ShareToLine treeId={tree.tree_id} />
           </div>
         )}
 
