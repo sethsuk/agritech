@@ -34,6 +34,29 @@ CREATE INDEX IF NOT EXISTS idx_zone_sprays_zone ON public.zone_sprays(zone, side
 
 ALTER TABLE public.task_logs ADD COLUMN IF NOT EXISTS zone_spray_id UUID REFERENCES public.zone_sprays(spray_id);
 
+-- Spray kinds (farm request, Dec 2026): one button per zone like watering, then "what was
+-- sprayed" from the farm's 8 kinds. NULL on sprays logged before kinds existed. A whole-zone
+-- spray stores the zone side's first..last row and whole_zone = TRUE.
+ALTER TABLE public.zone_sprays ADD COLUMN IF NOT EXISTS spray_kind TEXT;
+ALTER TABLE public.zone_sprays ADD COLUMN IF NOT EXISTS whole_zone BOOLEAN NOT NULL DEFAULT FALSE;
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'zone_sprays_kind_check') THEN
+    ALTER TABLE public.zone_sprays ADD CONSTRAINT zone_sprays_kind_check CHECK (spray_kind IN
+      ('hormone', 'insecticide', 'worm', 'fungicide', 'root_rot', 'flower_bud', 'fruit_enlarge', 'leafhopper'));
+  END IF;
+END $$;
+
+-- The problems a spray kind treats (owner's ruling: only the clear matches). Every other kind
+-- only records the spray.
+CREATE OR REPLACE FUNCTION public.zone_spray_kind_problems(p_kind TEXT)
+RETURNS TEXT[] LANGUAGE sql IMMUTABLE SET search_path = public, pg_temp AS $$
+  SELECT CASE p_kind
+    WHEN 'root_rot' THEN ARRAY['root_rot', 'base_rot']
+    WHEN 'leafhopper' THEN ARRAY['leafhopper']
+    ELSE ARRAY[]::text[] END
+$$;
+
 ALTER TABLE public.zone_sprays ENABLE ROW LEVEL SECURITY;
 DO $$
 BEGIN
@@ -42,11 +65,12 @@ BEGIN
   END IF;
 END $$;
 
--- Log a zone spray: p = {zone, side, row_from, row_to, problem_type_id?, products[], amount?,
--- unit?, photo_urls[], note?, worker_id, sprayed_at, submission_id}. Inserts the spray, then for
--- every active tree in the range with an open case of problem_type_id, logs the case's earliest
--- due, not-done treatment step through submit_task_log (which locks the tree, checks the case,
--- maintains rollups and syncs the case). One transaction.
+-- Log a zone spray: p = {zone, side, row_from?, row_to?, spray_kind?, problem_type_id?,
+-- products[], amount?, unit?, photo_urls[], note?, worker_id, sprayed_at, submission_id}.
+-- No rows = the whole zone side. Inserts the spray, then for every active tree in the range with
+-- an open case of a problem it treats (the kind's problems, or problem_type_id from before
+-- kinds), logs the case's earliest due, not-done treatment step through submit_task_log (which
+-- locks the tree, checks the case, maintains rollups and syncs the case). One transaction.
 -- Returns {spray_id, trees, treated} or {error}.
 CREATE OR REPLACE FUNCTION public.log_zone_spray(p JSONB)
 RETURNS JSONB LANGUAGE plpgsql SET search_path = public, pg_temp AS $$
@@ -56,6 +80,11 @@ DECLARE
   v_treated INTEGER := 0;
   v_existing UUID;
   v_type TEXT := NULLIF(p->>'problem_type_id', '');
+  v_kind TEXT := NULLIF(p->>'spray_kind', '');
+  v_types TEXT[];
+  v_from INTEGER := NULLIF(p->>'row_from', '')::int;
+  v_to INTEGER := NULLIF(p->>'row_to', '')::int;
+  v_whole BOOLEAN := FALSE;
   v_at TIMESTAMPTZ := (p->>'sprayed_at')::timestamptz;
   v_note TEXT;
   t RECORD;
@@ -68,33 +97,45 @@ BEGIN
   IF v_type IS NOT NULL AND NOT EXISTS (SELECT 1 FROM public.problem_types WHERE problem_type_id = v_type AND active) THEN
     RETURN jsonb_build_object('error', 'invalid_problem_type');
   END IF;
+  IF v_kind IS NOT NULL AND v_kind NOT IN ('hormone', 'insecticide', 'worm', 'fungicide', 'root_rot', 'flower_bud', 'fruit_enlarge', 'leafhopper') THEN
+    RETURN jsonb_build_object('error', 'invalid_spray_kind');
+  END IF;
+  v_types := CASE WHEN v_type IS NOT NULL THEN ARRAY[v_type] ELSE public.zone_spray_kind_problems(v_kind) END;
+  IF v_from IS NULL OR v_to IS NULL THEN
+    -- The whole zone side: its first..last row of active trees.
+    v_whole := TRUE;
+    SELECT MIN(row_num), MAX(row_num) INTO v_from, v_to FROM public.trees
+    WHERE status = 'active' AND zone = p->>'zone' AND side = p->>'side';
+  END IF;
   SELECT COUNT(*) INTO v_trees FROM public.trees
   WHERE status = 'active' AND zone = p->>'zone' AND side = p->>'side'
-    AND row_num BETWEEN (p->>'row_from')::int AND (p->>'row_to')::int;
+    AND row_num BETWEEN v_from AND v_to;
   IF v_trees = 0 THEN
     RETURN jsonb_build_object('error', 'no_trees_in_range');
   END IF;
 
-  INSERT INTO public.zone_sprays (zone, side, row_from, row_to, problem_type_id, products, amount, unit,
-    photo_urls, note, worker_id, sprayed_at, submission_id)
-  VALUES (p->>'zone', p->>'side', (p->>'row_from')::int, (p->>'row_to')::int, v_type,
+  INSERT INTO public.zone_sprays (zone, side, row_from, row_to, whole_zone, spray_kind, problem_type_id, products,
+    amount, unit, photo_urls, note, worker_id, sprayed_at, submission_id)
+  VALUES (p->>'zone', p->>'side', v_from, v_to, v_whole, v_kind, v_type,
     COALESCE(ARRAY(SELECT jsonb_array_elements_text(p->'products')), '{}'),
     NULLIF(p->>'amount', '')::numeric, NULLIF(p->>'unit', ''),
     ARRAY(SELECT jsonb_array_elements_text(p->'photo_urls')), NULLIF(p->>'note', ''),
     (p->>'worker_id')::uuid, v_at, NULLIF(p->>'submission_id', '')::uuid)
   RETURNING spray_id INTO v_spray;
 
-  IF v_type IS NOT NULL THEN
-    v_note := 'พ่นยาทั้งโซน ' || (p->>'zone') || (p->>'side') || ' แถว ' || (p->>'row_from') || '–' || (p->>'row_to')
+  IF cardinality(v_types) > 0 THEN
+    v_note := 'พ่นยาทั้งโซน ' || (p->>'zone') || (p->>'side')
+              || CASE WHEN v_whole THEN '' ELSE ' แถว ' || v_from || '–' || v_to END
+              || CASE v_kind WHEN 'root_rot' THEN ' · พ่นรากเน่า' WHEN 'leafhopper' THEN ' · พ่นยาฆ่าเพลี้ยจักจั่น' ELSE '' END
               || COALESCE(' · ' || NULLIF(p->>'note', ''), '');
     FOR t IN
       SELECT DISTINCT ON (c.case_id) c.case_id, c.tree_id, td.step_id
       FROM public.problem_cases c
       JOIN public.trees tr ON tr.tree_id = c.tree_id
       JOIN public.case_todos td ON td.case_id = c.case_id
-      WHERE c.status = 'open' AND c.problem_type_id = v_type AND tr.status = 'active'
+      WHERE c.status = 'open' AND c.problem_type_id = ANY(v_types) AND tr.status = 'active'
         AND tr.zone = p->>'zone' AND tr.side = p->>'side'
-        AND tr.row_num BETWEEN (p->>'row_from')::int AND (p->>'row_to')::int
+        AND tr.row_num BETWEEN v_from AND v_to
         AND td.kind = 'treat' AND NOT td.done AND td.step_id IS NOT NULL
         AND td.due_date <= (v_at AT TIME ZONE 'Asia/Bangkok')::date
       ORDER BY c.case_id, td.due_date, td.step_id
@@ -153,4 +194,5 @@ END
 $$;
 
 REVOKE EXECUTE ON FUNCTION public.log_zone_spray(JSONB) FROM PUBLIC, anon, authenticated;
+REVOKE EXECUTE ON FUNCTION public.zone_spray_kind_problems(TEXT) FROM PUBLIC, anon, authenticated;
 REVOKE EXECUTE ON FUNCTION public.void_zone_spray(UUID, UUID, BOOLEAN, TEXT) FROM PUBLIC, anon, authenticated;

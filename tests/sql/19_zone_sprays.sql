@@ -42,3 +42,38 @@ BEGIN
   ASSERT NOT (SELECT done FROM public.case_todos WHERE case_id = c AND step_id = 'leaf_spot_d0'), 'treatment due again';
   ASSERT public.void_zone_spray((r->>'spray_id')::uuid, pg_temp.worker(), TRUE, 'again')->>'error' = 'already_voided', 'no double void';
 END $$;
+
+-- Spray kinds (farm request): no rows = the whole zone side; "root rot" treats root/base rot
+-- cases, other kinds (fungicide, hormone…) only record the spray; an unknown kind is refused.
+CREATE FUNCTION pg_temp.kind_spray(kind text, sub uuid) RETURNS jsonb LANGUAGE sql AS $$
+  SELECT public.log_zone_spray(jsonb_build_object(
+    'zone', 'Z', 'side', 'L', 'spray_kind', kind, 'products', '[]'::jsonb,
+    'photo_urls', '["https://x/mix.jpg"]'::jsonb, 'worker_id', pg_temp.worker(),
+    'sprayed_at', now() + interval '30 seconds', 'submission_id', sub))
+$$;
+
+DO $$
+DECLARE
+  rep jsonb; c uuid; r jsonb;
+BEGIN
+  rep := public.submit_task_log(jsonb_build_object(
+    'tree_id', 'ZQ1-1', 'task_def_id', 'problem_report_v1', 'task_type', 'problem_report',
+    'worker_id', pg_temp.worker(), 'submitted_at', now(), 'form_opened_at', now(), 'qr_scanned_at', now(),
+    'qr_value', 'QR_ZQ1-1_v1', 'validation_status', 'passed', 'validation_flags', '[]'::jsonb,
+    'form_data', '{"problem_type":"root_rot","location":["root"],"severity":"2","photo_spot":"x"}'::jsonb));
+  c := (rep->>'case_id')::uuid;
+  ASSERT c IS NOT NULL, 'root rot case: ' || rep;
+
+  r := pg_temp.kind_spray('fungicide', gen_random_uuid());
+  ASSERT r->>'error' IS NULL AND (r->>'treated')::int = 0, 'fungicide treats no case: ' || r;
+  ASSERT (SELECT whole_zone AND spray_kind = 'fungicide' AND row_from = (SELECT MIN(row_num) FROM public.trees WHERE zone = 'Z' AND side = 'L' AND status = 'active')
+          FROM public.zone_sprays WHERE spray_id = (r->>'spray_id')::uuid), 'whole zone stored with its rows';
+  ASSERT NOT (SELECT done FROM public.case_todos WHERE case_id = c AND step_id = 'root_rot_w1'), 'still due';
+
+  r := pg_temp.kind_spray('root_rot', gen_random_uuid());
+  ASSERT r->>'error' IS NULL AND (r->>'treated')::int >= 1, 'root rot spray treats: ' || r;
+  ASSERT (SELECT done FROM public.case_todos WHERE case_id = c AND step_id = 'root_rot_w1'), 'root rot week 1 done by the spray';
+
+  ASSERT pg_temp.kind_spray('perfume', gen_random_uuid())->>'error' = 'invalid_spray_kind', 'unknown kind refused';
+  ASSERT public.zone_spray_kind_problems('leafhopper') = ARRAY['leafhopper'], 'leafhopper kind';
+END $$;

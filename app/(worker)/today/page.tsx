@@ -16,6 +16,8 @@ import { WorkerHeader } from "@/components/worker/WorkerHeader";
 import { DueLabel } from "@/components/worker/CaseTodoLink";
 import { PlanDueLabel } from "@/components/worker/PlanTodoLink";
 import type { TodayPlanTree } from "@/types/database";
+import { SPRAY_KINDS, sprayKindIcon } from "@/lib/zoneSprayKinds";
+import { todayBkk, bkkDate } from "@/lib/time";
 import { ErrorState } from "@/components/QueryState";
 
 /**
@@ -69,10 +71,7 @@ export default function TodayPage() {
             </Section>
 
             <Section title={tr("zoneSprayTitle")}>
-              <Link href="/zone-spray" data-testid="zone-spray-link"
-                className="flex h-15 items-center justify-center gap-2 rounded-lg border-2 border-primary bg-surface text-base font-semibold text-primary-ink active:bg-primary-tint">
-                {tr("zoneSprayButton")}
-              </Link>
+              {data.watering.map((w) => <ZoneSprayZoneRow key={w.todo_key} zone={w.zone} side={w.side} trees={w.trees} />)}
               <RecentZoneSprays />
             </Section>
 
@@ -285,6 +284,51 @@ function WateringRow({ row }: { row: Today["watering"][number] }) {
   );
 }
 
+/**
+ * One zone's spray row (farm request: "like watering"): "Spray" opens the farm's 8 spray
+ * kinds; a kind opens the short form for this zone. Today's sprays here are listed under it.
+ */
+function ZoneSprayZoneRow({ zone, side, trees }: { zone: string; side: string; trees: number }) {
+  const { tr } = useT();
+  const sprays = useZoneSprays();
+  const [open, setOpen] = useState(false);
+  const label = zoneKey(zone, side);
+  const today = todayBkk();
+  const todays = (sprays.data ?? []).filter((s) => !s.voided_at && s.zone === zone && s.side === side
+    && bkkDate(s.sprayed_at) === today);
+  return (
+    <div data-testid={`zone-spray-${label}`} className="rounded-lg border border-line bg-surface p-4">
+      <div className="flex items-center justify-between gap-3">
+        <div className="min-w-0">
+          <p className="text-lg font-bold text-ink">🚿 {tr("zoneLabel")} {label}</p>
+          <p className="text-sm text-muted">
+            {todays.length > 0
+              ? `✓ ${tr("zoneSprayTodayLine", { kinds: todays.map((s) => `${sprayKindIcon(s.spray_kind)} ${s.spray_kind ? tr(`sprayKind_${s.spray_kind}` as "sprayKind_hormone") : ""}`).join(", ") })}`
+              : tr("treeCount", { n: trees })}
+          </p>
+        </div>
+        <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}
+          className={`min-h-15 flex-shrink-0 rounded-lg px-5 text-base font-semibold ${open ? "border border-line bg-surface-alt text-body" : "bg-primary text-white active:bg-primary-press"}`}>
+          {open ? tr("cancel") : tr("zoneSprayLogButton")}
+        </button>
+      </div>
+      {open && (
+        <div className="mt-3 border-t border-line pt-3">
+          <p className="mb-2 text-base font-semibold text-body">{tr("sprayKindPick")}</p>
+          <div className="grid grid-cols-2 gap-2">
+            {SPRAY_KINDS.map((k) => (
+              <Link key={k.kind} href={`/zone-spray?zone=${encodeURIComponent(label)}&kind=${k.kind}`}
+                className="flex min-h-14 items-center gap-2 rounded-lg border border-line bg-surface-alt px-3 text-base font-semibold text-body active:bg-primary-tint">
+                <span aria-hidden>{k.icon}</span>{tr(`sprayKind_${k.kind}`)}
+              </Link>
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 /** The last 3 days' zone sprays (031): where, what for, who — with undo for whoever may. */
 function RecentZoneSprays() {
   const { lang, tr } = useT();
@@ -321,7 +365,10 @@ function ZoneSprayItem({ spray: s, lang }: { spray: ZoneSprayRow; lang: Paramete
   return (
     <div className={`rounded-lg border border-line bg-surface px-4 py-3 ${s.voided_at ? "opacity-60" : ""}`} data-testid="zone-spray-item">
       <p className="text-base font-semibold text-ink">
-        🚿 {tr("zoneSprayRowsLabel", { zone: zoneKey(s.zone, s.side), from: s.row_from, to: s.row_to })}
+        {sprayKindIcon(s.spray_kind)} {s.whole_zone
+          ? tr("zoneSprayWhole", { zone: zoneKey(s.zone, s.side) })
+          : tr("zoneSprayRowsLabel", { zone: zoneKey(s.zone, s.side), from: s.row_from, to: s.row_to })}
+        {s.spray_kind && ` · ${tr(`sprayKind_${s.spray_kind}` as "sprayKind_hormone")}`}
         {s.voided_at && <span className="ml-2 text-sm text-muted">({tr("zoneSprayVoided")})</span>}
       </p>
       <p className="text-sm text-muted">{formatDateTime(s.sprayed_at, lang)} · {s.worker_name}{s.note ? ` · ${s.note}` : ""}</p>

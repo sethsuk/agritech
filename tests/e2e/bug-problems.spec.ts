@@ -155,32 +155,37 @@ test.describe("problems", () => {
     await page.getByRole("dialog").getByRole("button", { name: th("undoWateringButton"), exact: true }).click();
     await expect(zone.getByRole("button", { name: th("logWateringButton") })).toBeVisible();
   });
-  test("a zone spray for leaf spot treats the open case on a sprayed row; undo brings it back", async ({ page }) => {
-    // A leaf-spot case on a fresh tree (its day-0 treatment is due).
+  test("a zone's Spray button → root rot spray treats the open case in the zone; undo brings it back", async ({ page }) => {
+    // A root-rot case on a fresh tree (its week-1 treatment is due).
     const tree = await freshTree();
-    const row = Number(tree.match(/^ZL(\d+)-/)![1]);
     const now = new Date().toISOString();
     const { data: rep } = await admin.rpc("submit_task_log", { p: {
       tree_id: tree, task_def_id: "problem_report_v1", task_type: "problem_report", worker_id: await workerId("worker1"),
       submitted_at: now, form_opened_at: now, qr_scanned_at: now, qr_value: `QR_${tree}_v1`,
       validation_status: "passed", validation_flags: [],
-      form_data: { problem_type: "leaf_spot", location: ["leaf"], severity: "1", photo_spot: "https://example.invalid/p.jpg" },
+      form_data: { problem_type: "root_rot", location: ["root"], severity: "1", photo_spot: "https://example.invalid/p.jpg" },
     } });
     const caseId = (rep as { case_id: string }).case_id;
-    const treatDone = async () => (await admin.from("case_todos").select("done").eq("case_id", caseId).eq("step_id", "leaf_spot_d0").single()).data?.done;
+    const treatDone = async () => (await admin.from("case_todos").select("done").eq("case_id", caseId).eq("step_id", "root_rot_w1").single()).data?.done;
     expect(await treatDone()).toBe(false);
 
+    // Like watering: the zone's row → "Spray" → pick the kind → the short form (whole zone).
     await go(page, "/today");
-    await page.getByTestId("zone-spray-link").click();
+    const zone = page.getByTestId("zone-spray-ZL");
+    await zone.getByRole("button", { name: th("zoneSprayLogButton"), exact: true }).click();
+    await zone.getByRole("link", { name: th("sprayKind_root_rot") }).click();
+    await expect(page).toHaveURL(/\/zone-spray\?zone=ZL&kind=root_rot$/);
     const form = page.getByTestId("zone-spray-form");
-    await form.getByRole("button", { name: "ZL", exact: true }).click();
-    await form.locator("#zs-from").fill(String(row));
-    await form.locator("#zs-to").fill(String(row));
-    await form.locator("#zs-reason").selectOption("leaf_spot");
+    await expect(form.getByRole("button", { name: "ZL", exact: true })).toHaveAttribute("aria-pressed", "true");
+    await expect(form.getByRole("button", { name: new RegExp(th("sprayKind_root_rot")) })).toHaveAttribute("aria-pressed", "true");
+    await expect(form.getByText(th("sprayKindTreatsHint"))).toBeVisible();
+    const save = form.getByRole("button", { name: th("submitButton") });
+    await expect(save).toBeDisabled(); // the photo of the mix is still required
     await addPhoto(page, th("zoneSprayPhotos"));
-    await form.getByRole("button", { name: th("submitButton") }).click();
+    await save.click();
     await expect(page).toHaveURL(/\/today$/);
     await expect.poll(treatDone).toBe(true);
+    await expect(zone).toContainText(th("sprayKind_root_rot"));
     const item = page.getByTestId("zone-spray-item").filter({ hasText: `ZL` }).first();
     await expect(item).toBeVisible();
 
