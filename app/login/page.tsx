@@ -39,10 +39,20 @@ function Login() {
   // a numeric PIN later (see CLAUDE.md "Planned: PINs for everyone"); then drop this toggle.
   const [letters, setLetters] = useState(false);
   const inactive = params.get("reason") === "inactive";
+  const [signedInAs, setSignedInAs] = useState<string | null>(null);
 
   // A deactivated worker bounced here by the layout still has a session — end it.
   useEffect(() => {
-    if (inactive) { forgetUser(); createClient().auth.signOut(); }
+    if (inactive) { forgetUser(); createClient().auth.signOut(); return; }
+    // Already signed in (e.g. the app was reopened from a saved /login link): offer a one-tap
+    // "continue" instead of making them type the PIN again (farm report, Dec 2026). Not an
+    // automatic jump — farm phones are shared, and the next person must still be able to sign in.
+    const supabase = createClient();
+    supabase.auth.getUser().then(async ({ data }) => {
+      if (!data.user) return;
+      const { data: me } = await supabase.from("users").select("display_name").eq("id", data.user.id).maybeSingle();
+      setSignedInAs(me?.display_name ?? data.user.email?.replace(/@farm\.local$/, "") ?? "");
+    });
   }, [inactive]);
 
   async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
@@ -110,6 +120,17 @@ function Login() {
           <p role="alert" className="mb-4 rounded-lg border border-warning bg-warning-tint p-3 text-sm font-semibold text-warning-ink">
             {tr("err_account_inactive")}
           </p>
+        )}
+
+        {signedInAs !== null && !inactive && (
+          <div className="mb-4 rounded-lg border-2 border-primary bg-primary-tint p-4" data-testid="already-signed-in">
+            <p className="text-base font-semibold text-primary-ink">{tr("alreadySignedInAs", { name: signedInAs })}</p>
+            <button type="button" onClick={() => router.replace("/")}
+              className="mt-3 h-15 w-full rounded-lg bg-primary text-lg font-semibold text-white active:bg-primary-press">
+              {tr("continueAsSignedIn")}
+            </button>
+            <p className="mt-2 text-sm text-primary-ink">{tr("orSignInAsSomeoneElse")}</p>
+          </div>
         )}
 
         <form onSubmit={handleSubmit} className="space-y-4 rounded-lg border border-line bg-surface p-6">

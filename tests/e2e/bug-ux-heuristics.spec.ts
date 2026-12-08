@@ -45,6 +45,34 @@ test.describe("worker usability", () => {
     await expect(page).toHaveURL(/\/scan/);
   });
 
+  test("Back on a filled form offers to save it (farm report), and saving leads to the next tree", async ({ page }) => {
+    await openTask(page, treeId, QUICK_TASK);
+    await fillQuickTask(page);
+    await page.getByRole("button", { name: th("back") }).click();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog.getByRole("button", { name: th("exitFormDiscard") })).toBeVisible();
+    await dialog.getByRole("button", { name: th("exitFormSave") }).click();
+    await expect(page).toHaveURL(new RegExp(`/tree/${treeId}\\?saved=1$`));
+    await page.getByRole("button", { name: th("scanNextTree") }).click();
+    await expect(page).toHaveURL(/\/scan/);
+  });
+
+  test("opening the login page while signed in offers one tap to continue", async ({ page }) => {
+    await page.goto("/login");
+    const banner = page.getByTestId("already-signed-in");
+    await expect(banner).toBeVisible();
+    await banner.getByRole("button", { name: th("continueAsSignedIn") }).click();
+    await expect(page).toHaveURL(/\/today$/);
+  });
+
+  test("a home-screen shortcut opens the home page, not the login page (manifest start_url)", async ({ page, request }) => {
+    const href = await page.locator('link[rel="manifest"]').getAttribute("href");
+    expect(href).toBeTruthy();
+    const res = await request.get(href!); // loads without a session, too
+    expect(res.ok()).toBe(true);
+    expect((await res.json()).start_url).toBe("/");
+  });
+
   test("a submitted form isn't reopened by Back", async ({ page }) => {
     await openTask(page, treeId, QUICK_TASK);
     await fillQuickTask(page);
