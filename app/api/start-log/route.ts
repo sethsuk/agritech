@@ -74,6 +74,12 @@ export async function POST(request: Request) {
       .maybeSingle<{ staff_only: boolean }>();
     if (!step) return NextResponse.json({ error: "invalid_step" }, { status: 422 });
     if (step.staff_only && role === "worker") return NextResponse.json({ error: "step_staff_only" }, { status: 403 });
+    // Refuse a done or not-yet-started step now, before the worker fills in the form and
+    // takes photos (submit re-checks both).
+    const { data: state } = await admin.from("care_todos").select("done, visible")
+      .eq("plan_id", planId).eq("step_id", stepId).maybeSingle<{ done: boolean; visible: boolean }>();
+    if (state?.done) return NextResponse.json({ error: "step_already_done" }, { status: 409 });
+    if (state && !state.visible) return NextResponse.json({ error: "step_not_started" }, { status: 409 });
   } else if (planId) {
     return NextResponse.json({ error: "bad_request" }, { status: 400 });
   } else if (CASE_TASK_TYPES.includes(taskDef.task_type)) {

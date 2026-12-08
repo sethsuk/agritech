@@ -36,6 +36,7 @@ const RPC_ERROR_STATUS: Record<string, number> = {
   plan_not_open: 409,
   step_staff_only: 403,
   step_already_done: 409,
+  step_not_started: 409,
 };
 
 /**

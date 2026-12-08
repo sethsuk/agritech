@@ -53,7 +53,7 @@ export async function GET(request: Request) {
   }
 
   let q = admin.from("effective_task_logs")
-    .select("log_id, tree_id, zone, side, task_def_id, task_type, worker_id, worker_name, submitted_at, validation_status, validation_flags, form_data, latest_correction_id"); // no exact count: see log_total below
+    .select("log_id, tree_id, zone, side, task_def_id, task_type, worker_id, worker_name, submitted_at, validation_status, validation_flags, form_data, latest_correction_id, qr_value"); // no exact count: see log_total below
   if (f.since) q = q.gte("submitted_at", f.since.toISOString());
   if (f.zone) q = q.eq("zone", f.zone.zone).eq("side", f.zone.side);
   if (f.task) q = q.eq("task_type", f.task);

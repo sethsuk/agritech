@@ -50,7 +50,16 @@ function Plans() {
 
   const all = useMemo(() => plans.data ?? [], [plans.data]);
   const zones = useMemo(() => [...new Set(all.map((p) => zoneKey(p.zone, p.side)))].sort(), [all]);
-  const allZones = useMemo(() => [...new Set((trees.data ?? []).map((tr) => zoneKey(tr.zone, tr.side)))].sort(), [trees.data]);
+  // Active trees per zone side, for the start-a-zone picker and its confirmation.
+  const allZones = useMemo(() => {
+    const counts: Record<string, number> = {};
+    for (const tree of trees.data ?? []) {
+      if (tree.status !== "active") continue;
+      const k = zoneKey(tree.zone, tree.side);
+      counts[k] = (counts[k] ?? 0) + 1;
+    }
+    return counts;
+  }, [trees.data]);
   const match = (p: CarePlanState, s: Show) =>
     s === "all" || (s === "awaiting" ? p.awaiting_count > 0 : s === "overdue" ? p.overdue_count > 0 : dueForApproval(p));
   const filtered = useMemo(() => all

@@ -289,7 +289,7 @@ export interface LogFilters {
 }
 
 export interface LogsPage {
-  logs: Pick<EffectiveTaskLog, "log_id" | "tree_id" | "zone" | "side" | "task_def_id" | "task_type" | "worker_id" | "worker_name" | "submitted_at" | "validation_status" | "validation_flags" | "form_data" | "latest_correction_id">[];
+  logs: Pick<EffectiveTaskLog, "log_id" | "tree_id" | "zone" | "side" | "task_def_id" | "task_type" | "worker_id" | "worker_name" | "submitted_at" | "validation_status" | "validation_flags" | "form_data" | "latest_correction_id" | "qr_value">[];
   total: number;
   page: number;
   pageSize: number;
@@ -325,6 +325,8 @@ export interface LogDetail {
     log_id: string; tree_id: string; task_def_id: string; task_type: string; worker_id: string; submitted_at: string;
     gps_delta_meters: number | string | null; photo_url: string | null; validation_flags: string[];
     form_data: Record<string, unknown>; worker_name: string | null;
+    /** "" = logged without a QR scan (opened from a to-do; not flagged — owner's ruling). */
+    qr_value: string;
     /** The set a harvest / fruit check was logged against (null for other tasks). */
     set: { color: string; bloom_date: string } | null;
   };

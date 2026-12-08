@@ -90,7 +90,9 @@ BEGIN
   ASSERT pg_temp.correct((r->>'log_id')::uuid, '{"found":["thrips"],"outcome":"spray_again"}')->>'error' IS NULL, 'correct to spray again';
   ASSERT NOT (SELECT done FROM public.care_todos WHERE plan_id = p.plan_id AND step_id = 'PH-08'), 'correction re-opens PH-08';
 
-  -- Day 120: "not yet" keeps the plan open and the step to do; "approved" closes it.
+  -- Day 120 (move Day 0 back so PH-15's window has started): "not yet" keeps the plan open
+  -- and the step to do; "approved" closes it.
+  UPDATE public.care_plans SET day0 = day0 - 100 WHERE plan_id = p.plan_id;
   ASSERT pg_temp.care(m, 'care_approval_v1', p.plan_id, 'PH-15', '{"decision":"not_ready"}', 20)->>'error' IS NULL, 'not ready';
   ASSERT (pg_temp.open_plan()).plan_id = p.plan_id, 'still open after not-ready';
   ASSERT NOT (SELECT done FROM public.care_todos WHERE plan_id = p.plan_id AND step_id = 'PH-15'), 'PH-15 still to do';

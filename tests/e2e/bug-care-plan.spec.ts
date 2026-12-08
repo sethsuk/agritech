@@ -1,5 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
-import { admin, field, freshTree, loginAs, submitTask, th, workerId } from "./helpers";
+import { admin, field, freshTree, go, loginAs, submitTask, th, workerId } from "./helpers";
 
 /**
  * Post-harvest care plan (030) on a phone: a plan 20 days in shows its open steps on the
@@ -31,23 +31,6 @@ async function addPhoto(page: Page, label: string) {
   const before = await retake.count();
   await card.locator('input[type="file"]').last().setInputFiles({ name: "p.jpg", mimeType: "image/jpeg", buffer: JPEG });
   await expect(retake).toHaveCount(before + 1);
-}
-
-/**
- * page.goto that survives the app's own client-side navigation landing at the same moment
- * (WebKit reports "interrupted by another navigation" after a login redirect or a form's
- * router.replace) — retry until our navigation wins.
- */
-async function go(page: Page, url: string) {
-  for (let attempt = 0; ; attempt++) {
-    try {
-      await page.goto(url);
-      return;
-    } catch (err) {
-      if (attempt >= 3 || !String(err).includes("interrupted by another navigation")) throw err;
-      await page.waitForLoadState("load");
-    }
-  }
 }
 
 /** Open the tree page as if its QR had just been scanned (plan steps start from there). */
@@ -153,6 +136,11 @@ test.describe("post-harvest care plan", () => {
     expect(logged).not.toHaveProperty("error");
 
     await loginAs(page, "manager");
+    // The dashboard's plan tiles and an alert tell the supervisor something is waiting.
+    await expect(page.getByTestId("plan-tiles")).toContainText(th("plansShowAwaiting"));
+    const { count: alerts } = await admin.from("alerts").select("alert_id", { count: "exact", head: true })
+      .eq("tree_id", tree).eq("subtype", "care_step_gone").eq("status", "open");
+    expect(alerts).toBe(1);
     await go(page, `/trees/${tree}`);
     const waiting = page.getByTestId("plan-awaiting");
     await expect(waiting).toContainText("PH-08");
@@ -161,5 +149,7 @@ test.describe("post-harvest care plan", () => {
     await expect(waiting).toHaveCount(0);
     const { data: step } = await admin.from("care_todos").select("done, awaiting_confirmation").eq("tree_id", tree).eq("step_id", "PH-08").single();
     expect(step).toMatchObject({ done: true, awaiting_confirmation: false });
+    const { data: resolved } = await admin.from("alerts").select("status").eq("tree_id", tree).eq("subtype", "care_step_gone").single();
+    expect(resolved?.status).toBe("resolved");
   });
 });

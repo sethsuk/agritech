@@ -137,7 +137,9 @@ function PlanTreeRow({ row }: { row: TodayPlanTree }) {
   const td = row.top;
   return (
     <Link
-      href={`/tree/${row.tree_id}`}
+      // A "gone" waiting for confirmation (shown to supervisors only) is confirmed on the
+      // supervisor tree page; everything else opens the worker tree page.
+      href={td.awaiting_confirmation ? `/trees/${row.tree_id}` : `/tree/${row.tree_id}`}
       data-testid="today-plan-todo"
       className={`flex min-h-15 items-start gap-3 rounded-lg border px-4 py-3 active:bg-surface-alt ${
         row.overdue ? "border-warning bg-warning-tint" : "border-line bg-surface"

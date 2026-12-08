@@ -261,7 +261,8 @@ SELECT
   ss.last_log_id
 FROM public.care_step_state ss
 JOIN public.trees t ON t.tree_id = ss.tree_id
-WHERE ss.plan_status = 'open';
+-- A retired tree's plan doesn't put work on anyone's list (its page is gone too).
+WHERE ss.plan_status = 'open' AND t.status = 'active';
 
 -- ---------------------------------------------------------------------------------
 -- Functions
@@ -285,21 +286,83 @@ END
 $$;
 
 -- After a harvest: if it left the tree with no open set (the season's last pick), start the
--- post-harvest plan with Day 0 = the harvest's Bangkok date. Called by submit_task_log.
--- A plan this same harvest already started is left alone (idempotent).
+-- post-harvest plan with Day 0 = the harvest's Bangkok date. Called by submit_task_log, and by
+-- resync_harvest_plan after a correction. A plan this same harvest already started (still
+-- open) is left alone (idempotent).
+-- An open plan still inside its own length (e.g. a supervisor started the zone by hand weeks
+-- ago) is NOT replaced: a late last pick would otherwise reset weeks of recorded care to
+-- day 0. The supervisor gets a tier-2 alert instead (care_plan_kept) and can restart it from
+-- the tree page if the harvest really is new. An older plan (last season's) is superseded.
 CREATE OR REPLACE FUNCTION public.maybe_start_post_harvest(p_tree TEXT, p_log UUID, p_at TIMESTAMPTZ)
 RETURNS VOID LANGUAGE plpgsql SET search_path = public, pg_temp AS $$
+DECLARE
+  v_open public.care_plans;
+  v_len INTEGER;
+  v_worker UUID;
 BEGIN
-  IF NOT EXISTS (SELECT 1 FROM public.care_plan_types WHERE plan_type_id = 'post_harvest' AND active) THEN
+  SELECT length_days INTO v_len FROM public.care_plan_types WHERE plan_type_id = 'post_harvest' AND active;
+  IF NOT FOUND THEN
     RETURN;
   END IF;
   IF EXISTS (SELECT 1 FROM public.sets WHERE tree_id = p_tree AND closed_at IS NULL) THEN
     RETURN;
   END IF;
-  IF EXISTS (SELECT 1 FROM public.care_plans WHERE start_log_id = p_log) THEN
+  IF EXISTS (SELECT 1 FROM public.care_plans WHERE start_log_id = p_log AND status = 'open') THEN
+    RETURN;
+  END IF;
+  SELECT * INTO v_open FROM public.care_plans
+  WHERE tree_id = p_tree AND plan_type_id = 'post_harvest' AND status = 'open';
+  IF FOUND AND v_open.day0 > (p_at AT TIME ZONE 'Asia/Bangkok')::date - v_len THEN
+    SELECT worker_id INTO v_worker FROM public.task_logs WHERE log_id = p_log;
+    PERFORM public.sync_log_alert(p_log, 'care_plan_kept', TRUE, 'tier_2', p_tree, v_worker);
     RETURN;
   END IF;
   PERFORM public.start_care_plan(p_tree, 'post_harvest', (p_at AT TIME ZONE 'Asia/Bangkok')::date, 'harvest', p_log, NULL);
+END
+$$;
+
+-- After a harvest record is corrected or voided (correct_task_log / void_task_log): the
+-- plan its last pick started is cancelled if the tree has an open set again and nothing has
+-- been logged on the plan yet; and a correction that now empties the tree starts one.
+-- (A plan that already has logs is left for the supervisor to cancel by hand.)
+CREATE OR REPLACE FUNCTION public.resync_harvest_plan(p_root UUID, p_tree TEXT)
+RETURNS VOID LANGUAGE plpgsql SET search_path = public, pg_temp AS $$
+DECLARE
+  v_plan UUID;
+  v_at TIMESTAMPTZ;
+BEGIN
+  SELECT plan_id INTO v_plan FROM public.care_plans WHERE start_log_id = p_root AND status = 'open';
+  IF v_plan IS NOT NULL THEN
+    IF (EXISTS (SELECT 1 FROM public.sets WHERE tree_id = p_tree AND closed_at IS NULL)
+        OR NOT EXISTS (SELECT 1 FROM public.effective_task_logs WHERE log_id = p_root))
+       AND NOT EXISTS (SELECT 1 FROM public.care_plan_logs WHERE plan_id = v_plan) THEN
+      UPDATE public.care_plans SET status = 'closed', outcome = 'cancelled', closed_at = clock_timestamp()
+      WHERE plan_id = v_plan;
+    END IF;
+  ELSIF EXISTS (SELECT 1 FROM public.effective_task_logs WHERE log_id = p_root) THEN
+    SELECT submitted_at INTO v_at FROM public.task_logs WHERE log_id = p_root;
+    PERFORM public.maybe_start_post_harvest(p_tree, p_root, v_at);
+  END IF;
+END
+$$;
+
+-- A worker's "gone" on a repeating step (PH-08) waiting for the supervisor raises a tier-2
+-- alert (care_step_gone), like a problem's "ready to close"; it clears when the step is no
+-- longer awaiting (confirmed, rejected, corrected). Called on submit and correction.
+CREATE OR REPLACE FUNCTION public.sync_care_alert(p_root UUID)
+RETURNS VOID LANGUAGE plpgsql SET search_path = public, pg_temp AS $$
+DECLARE
+  r RECORD;
+  v_on BOOLEAN;
+BEGIN
+  SELECT l.plan_id, l.plan_step_id, l.tree_id, l.worker_id INTO r FROM public.task_logs l WHERE l.log_id = p_root;
+  IF r.plan_id IS NULL THEN
+    RETURN;
+  END IF;
+  SELECT EXISTS (SELECT 1 FROM public.care_step_state
+                 WHERE plan_id = r.plan_id AND step_id = r.plan_step_id AND awaiting_confirmation AND last_log_id = p_root)
+  INTO v_on;
+  PERFORM public.sync_log_alert(p_root, 'care_step_gone', v_on, 'tier_2', r.tree_id, r.worker_id);
 END
 $$;
 
@@ -329,6 +392,10 @@ BEGIN
   -- repeating step (PH-08) until a log says 'clear' — care_step_state decides "done".
   IF EXISTS (SELECT 1 FROM public.care_step_state WHERE plan_id = p_plan AND step_id = p_step AND done) THEN
     RETURN jsonb_build_object('error', 'step_already_done');
+  END IF;
+  -- …nor before its window starts (a crafted link to a day-75 step on day 2).
+  IF EXISTS (SELECT 1 FROM public.care_step_state WHERE plan_id = p_plan AND step_id = p_step AND NOT visible) THEN
+    RETURN jsonb_build_object('error', 'step_not_started');
   END IF;
   RETURN NULL;
 END
@@ -456,10 +523,45 @@ BEGIN
   END IF;
   INSERT INTO public.care_plan_actions (plan_id, step_id, action, log_id, actor, note)
   VALUES (p_plan, p_step, p_action, v_log, p_actor, p_note);
+  UPDATE public.alerts
+  SET status = 'resolved', resolution_action_taken = p_action, resolution_resolved_by = p_actor,
+      resolution_resolved_at = NOW()
+  WHERE triggered_by_log_id = v_log AND subtype = 'care_step_gone' AND status IN ('open', 'reviewed');
   RETURN jsonb_build_object('plan_id', p_plan, 'step_id', p_step);
 END
 $$;
 
+-- The worker home list's care-plan rows (/today): one row per tree with an open step —
+-- its most urgent step and how many more — overdue first, then the worker's own zones, then
+-- the earliest deadline. Built here so it never truncates at PostgREST's 1000-row cap
+-- (a whole harvested farm is ~7,000 open steps). p_staff: include supervisor-only steps and
+-- "gone" steps waiting for confirmation. Returns {total, rows}.
+CREATE OR REPLACE FUNCTION public.today_plan_trees(p_staff BOOLEAN, p_zones TEXT[], p_limit INTEGER)
+RETURNS JSONB LANGUAGE sql STABLE SET search_path = public, pg_temp AS $$
+  WITH due AS (
+    SELECT * FROM public.care_todos
+    WHERE visible AND NOT done AND (p_staff OR (NOT staff_only AND NOT awaiting_confirmation))
+  ), ranked AS (
+    SELECT d.*, row_number() OVER w AS rn, count(*) OVER (PARTITION BY d.tree_id) AS n
+    FROM due d
+    WINDOW w AS (PARTITION BY d.tree_id ORDER BY d.overdue DESC, d.end_date, d.sort_order)
+  ), top AS (
+    SELECT r.*, r.zone = ANY(COALESCE(p_zones, '{}')) AS own_zone FROM ranked r WHERE r.rn = 1
+  )
+  SELECT jsonb_build_object(
+    'total', (SELECT count(*) FROM top),
+    'rows', COALESCE((
+      SELECT jsonb_agg(jsonb_build_object(
+               'tree_id', t.tree_id, 'zone', t.zone, 'more', t.n - 1, 'overdue', t.overdue, 'ownZone', t.own_zone,
+               'top', to_jsonb(t) - 'rn' - 'n' - 'own_zone')
+             ORDER BY t.overdue DESC, t.own_zone DESC, t.end_date, t.tree_id)
+      FROM (SELECT * FROM top ORDER BY overdue DESC, own_zone DESC, end_date, tree_id LIMIT p_limit) t
+    ), '[]'::jsonb))
+$$;
+
+REVOKE EXECUTE ON FUNCTION public.today_plan_trees(BOOLEAN, TEXT[], INTEGER) FROM PUBLIC, anon, authenticated;
+REVOKE EXECUTE ON FUNCTION public.resync_harvest_plan(UUID, TEXT) FROM PUBLIC, anon, authenticated;
+REVOKE EXECUTE ON FUNCTION public.sync_care_alert(UUID) FROM PUBLIC, anon, authenticated;
 REVOKE EXECUTE ON FUNCTION public.manager_care_step_action(UUID, TEXT, UUID, TEXT, TEXT) FROM PUBLIC, anon, authenticated;
 REVOKE EXECUTE ON FUNCTION public.start_care_plan(TEXT, TEXT, DATE, TEXT, UUID, UUID) FROM PUBLIC, anon, authenticated;
 REVOKE EXECUTE ON FUNCTION public.maybe_start_post_harvest(TEXT, UUID, TIMESTAMPTZ) FROM PUBLIC, anon, authenticated;

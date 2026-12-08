@@ -312,7 +312,7 @@ export const dict = {
 
   // --- Error codes returned by the API (lib/i18n/labels.ts errorMessage) ---
   err_server_error: { th: "ระบบขัดข้อง ลองอีกครั้ง", my: "စနစ်ချို့ယွင်းနေသည်၊ ထပ်စမ်းပါ", en: "Something went wrong, please try again" },
-  err_tree_has_live_work: { th: "ปลดต้นนี้ไม่ได้: ยังมีปัญหาที่เปิดอยู่ {cases} รายการ และชุดดอก/ผลที่ยังไม่ปิด {sets} ชุด ปิดให้หมดก่อน", my: "ဤအပင်ကို ပယ်၍မရပါ: ဖွင့်ထားသော ပြဿနာ {cases} ခုနှင့် မပိတ်ရသေးသော အစု {sets} စု ရှိနေသည်။ အရင်ပိတ်ပါ", en: "Can't retire this tree: it still has {cases} open problem(s) and {sets} open set(s). Close them first." },
+  err_tree_has_live_work: { th: "ปลดต้นนี้ไม่ได้: ยังมีปัญหาที่เปิดอยู่ {cases} รายการ ชุดดอก/ผลที่ยังไม่ปิด {sets} ชุด และแผนดูแล {plans} แผน ปิดให้หมดก่อน", my: "ဤအပင်ကို ပယ်၍မရပါ: ဖွင့်ထားသော ပြဿနာ {cases} ခု၊ မပိတ်ရသေးသော အစု {sets} စုနှင့် ပြုစုရေး အစီအစဉ် {plans} ခု ရှိနေသည်။ အရင်ပိတ်ပါ", en: "Can't retire this tree: it still has {cases} open problem(s), {sets} open set(s) and {plans} care plan(s). Close them first." },
   err_network: { th: "เชื่อมต่อไม่ได้ ตรวจสอบสัญญาณแล้วลองอีกครั้ง", my: "ချိတ်ဆက်၍မရပါ၊ အင်တာနက်ကို စစ်ပြီး ထပ်စမ်းပါ", en: "No connection — check your signal and try again" },
   err_bad_request: { th: "ข้อมูลไม่ถูกต้อง", my: "အချက်အလက် မမှန်ကန်ပါ", en: "That request wasn't valid" },
   err_unauthorized: { th: "กรุณาเข้าสู่ระบบอีกครั้ง", my: "ထပ်မံ လော့ဂ်အင်ဝင်ပါ", en: "Please sign in again" },
@@ -538,6 +538,12 @@ export const dict = {
   nameEnLabel: { th: "ชื่อภาษาอังกฤษ", my: "အင်္ဂလိပ် အမည်", en: "Name in English" },
   nameEnHint: { th: "แสดงในวงเล็บต่อท้ายชื่อ ทุกภาษา", my: "ဘာသာစကားတိုင်းတွင် အမည်နောက်၌ ကွင်းထဲတွင် ပြမည်", en: "Shown in brackets after the name, in every language" },
   openTreeTodo: { th: "แตะเพื่อเปิดต้น {tree}", my: "အပင် {tree} ကို ဖွင့်ရန် နှိပ်ပါ", en: "Tap to open tree {tree}" },
+  err_step_not_started: { th: "ขั้นตอนนี้ยังไม่ถึงเวลา", my: "ဤအဆင့်၏ အချိန် မရောက်သေးပါ", en: "This step hasn't started yet" },
+  alert_care_step_gone: { th: "คนงานแจ้งว่าแมลง/โรคใบหายแล้ว — รอหัวหน้าคนงานยืนยัน", my: "အင်းဆက်/အရွက်ရောဂါ ပျောက်ပြီဟု အလုပ်သမား ပြော — ကြီးကြပ်သူ အတည်ပြုရန်", en: "Worker says insects/leaf disease are gone — confirm" },
+  alert_care_plan_kept: { th: "บันทึกเก็บเกี่ยวครั้งสุดท้ายซ้ำ แต่ต้นนี้มีแผนหลังเก็บเกี่ยวอยู่แล้ว (ไม่ได้เริ่มใหม่)", my: "နောက်ဆုံး ခူးဆွတ်မှု ထပ်မှတ်ထားသော်လည်း ဤအပင်တွင် အစီအစဉ် ရှိပြီးသား (ပြန်မစ)", en: "Last pick logged, but this tree's post-harvest plan is already under way (not restarted)" },
+  notScannedBadge: { th: "ไม่ได้สแกน QR", my: "QR မစကင်ဖတ်ရ", en: "Not scanned" },
+  plansTileTitle: { th: "แผนดูแลต้น", my: "အပင်ပြုစုရေး အစီအစဉ်", en: "Care plans" },
+  planStartZoneConfirm: { th: "เริ่มแผนหลังเก็บเกี่ยวให้ {n} ต้นในโซน {zone} โดยวันที่ 0 = {date}? ต้นที่มีแผนอยู่แล้วจะข้าม", my: "ဇုန် {zone} ရှိ အပင် {n} ပင်အတွက် ရက် 0 = {date} ဖြင့် အစီအစဉ် စတင်မလား? အစီအစဉ်ရှိပြီးသား အပင်များကို ကျော်မည်", en: "Start the post-harvest plan on {n} trees in zone {zone} with Day 0 = {date}? Trees that already have a plan are skipped." },
   pickAllProblemsFound: { th: "เลือกได้หลายปัญหา ถ้าพบมากกว่า 1 อย่าง (แต่ละปัญหาจะติดตามแยกกัน)", my: "ပြဿနာ တစ်ခုထက်ပို တွေ့လျှင် အများအပြား ရွေးနိုင်သည် (ပြဿနာတစ်ခုချင်းစီကို သီးခြား စောင့်ကြည့်မည်)", en: "Pick every problem you found (each one is followed up separately)" },
   problemsPicked: { th: "เลือกแล้ว {n} ปัญหา", my: "ပြဿနာ {n} ခု ရွေးပြီး", en: "{n} picked" },
   photosCount: { th: "{n}/{max} รูป", my: "ဓာတ်ပုံ {n}/{max}", en: "{n} of {max} photos" },
