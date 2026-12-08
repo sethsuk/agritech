@@ -91,15 +91,17 @@ export async function PATCH(request: Request, ctx: { params: Promise<{ treeId: s
 
   // Retiring a tree with live work would strand it: its problem to-dos would stay overdue on
   // every /today list (and the dashboard) while nobody can open the tree to do them. Close or
-  // void its problem cases and close its sets first (trees:sync refuses the same way).
+  // void its problem cases, close its sets and cancel its care plans first (trees:sync
+  // refuses the same way).
   if (status === "retired") {
-    const [{ count: cases }, { count: sets }] = await Promise.all([
+    const [{ count: cases }, { count: sets }, { count: plans }] = await Promise.all([
       admin.from("problem_cases").select("case_id", { count: "exact", head: true })
         .eq("tree_id", treeId).in("status", ["open", "ready_to_close"]),
       admin.from("sets").select("set_id", { count: "exact", head: true }).eq("tree_id", treeId).is("closed_at", null),
+      admin.from("care_plans").select("plan_id", { count: "exact", head: true }).eq("tree_id", treeId).eq("status", "open"),
     ]);
-    if ((cases ?? 0) > 0 || (sets ?? 0) > 0) {
-      return NextResponse.json({ error: "tree_has_live_work", cases: cases ?? 0, sets: sets ?? 0 }, { status: 409 });
+    if ((cases ?? 0) > 0 || (sets ?? 0) > 0 || (plans ?? 0) > 0) {
+      return NextResponse.json({ error: "tree_has_live_work", cases: cases ?? 0, sets: sets ?? 0, plans: plans ?? 0 }, { status: 409 });
     }
   }
 

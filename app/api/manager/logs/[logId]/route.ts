@@ -28,7 +28,7 @@ export async function GET(_request: Request, ctx: { params: Promise<{ logId: str
     // the name is two hops away. (`users:worker_id(…)` looked up display_name on workers,
     // failed, and — unchecked — left `root` null, so every log page showed an error.)
     admin.from("task_logs")
-      .select("log_id, tree_id, task_def_id, task_type, worker_id, submitted_at, gps_delta_meters, photo_url, validation_flags, form_data, workers(users(display_name, display_name_en)), set:sets!task_logs_set_id_fkey(color, bloom_date)")
+      .select("log_id, tree_id, task_def_id, task_type, worker_id, submitted_at, gps_delta_meters, photo_url, validation_flags, form_data, qr_value, workers(users(display_name, display_name_en)), set:sets!task_logs_set_id_fkey(color, bloom_date)")
       .eq("log_id", rootId)
       .maybeSingle(),
   ]);

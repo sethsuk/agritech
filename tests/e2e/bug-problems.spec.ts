@@ -1,5 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
-import { admin, field, freshTree, loginAs, openTask, submitTask, th, workerId } from "./helpers";
+import { admin, field, freshTree, go, loginAs, openTask, submitTask, th, workerId } from "./helpers";
 
 /**
  * Problems on a phone (024): report root rot with a photo → it shows on the tree page and on
@@ -64,7 +64,7 @@ test.describe("problems", () => {
     await expect(field(page, "ปัญหาที่พบ").getByRole("checkbox", { name: /รากเน่า/ })).toBeDisabled();
 
     // The day-0 treatment is on the worker's home list.
-    await page.goto("/today");
+    await go(page, "/today");
     const todo = page.getByTestId("today-problem-todo").filter({ hasText: treeId });
     await expect(todo).toContainText(th("todoTreat"));
     // Tapping it opens the tree straight away — no scan needed (owner's ruling, Dec 2026).
@@ -140,7 +140,7 @@ test.describe("problems", () => {
   test("today's zone watering is logged once, by whoever does it", async ({ page }) => {
     // Each device project runs this spec: start from "not watered yet" for zone ZL.
     await admin.from("zone_routine_logs").delete().eq("zone", "Z").eq("side", "L");
-    await page.goto("/today");
+    await go(page, "/today");
     const zone = page.getByTestId("watering-ZL");
     await zone.getByRole("button", { name: th("logWateringButton") }).click();
     await zone.getByRole("button", { name: "45", exact: true }).click();

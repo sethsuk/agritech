@@ -369,6 +369,7 @@ BEGIN
   END IF;
   IF v_plan_id IS NOT NULL THEN
     PERFORM public.sync_plan(v_plan_id);
+    PERFORM public.sync_care_alert(v_log_id); -- a worker's "gone" on PH-08 → supervisor alert
   END IF;
 
   -- Presence alerts. A scanned QR that belongs to another tree is urgent (tier 1). A GPS
@@ -563,10 +564,15 @@ BEGIN
     PERFORM public.sync_case(v_root.case_id);
   ELSIF v_root.plan_id IS NOT NULL THEN
     PERFORM public.sync_plan(v_root.plan_id); -- e.g. the day-120 decision changed
+    PERFORM public.sync_care_alert(v_root.log_id);
   END IF;
 
   IF v_set IS NOT NULL THEN
     PERFORM public.sync_set(v_set);
+  END IF;
+  -- A corrected harvest may undo (or now be) the season's last pick (030).
+  IF v_root.task_type = 'harvest' THEN
+    PERFORM public.resync_harvest_plan(v_root.log_id, v_root.tree_id);
   END IF;
 
   RETURN jsonb_build_object('log_id', v_new, 'root_id', v_root.log_id);
@@ -641,6 +647,10 @@ BEGIN
   END IF;
   IF v_root.plan_id IS NOT NULL THEN
     PERFORM public.sync_plan(v_root.plan_id);
+  END IF;
+  -- A voided last pick cancels the plan it started, if nothing was logged on it yet (030).
+  IF v_root.task_type = 'harvest' THEN
+    PERFORM public.resync_harvest_plan(v_root.log_id, v_root.tree_id);
   END IF;
 
   RETURN jsonb_build_object('log_id', v_new, 'root_id', v_root.log_id);

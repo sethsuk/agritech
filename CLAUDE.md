@@ -88,10 +88,10 @@ lockout/CAPTCHA). The deterministic photo-audit draw (`lib/photoAudit.ts`) can b
 `start-log` to learn which trees need a photo today — the price of it not being re-rollable.
 The QR payload is guessable (`QR_<treeId>_v1`, `qrCodeForTreeId`) and the labels are already
 printed and laminated: typing it into the scan page's manual field counts as a real scan, so
-presence rests on GPS once trees are located. And since Dec 2026 a worker can tap a
-to-do on `/today` to open that tree **without scanning at all** — such a log has
-`qr_value = ''` and no presence flag (owner's ruling), so it rests on the at-the-farm GPS
-check alone. A worker can also reuse one of their own
+presence rests on GPS once trees are located. And since Dec 2026 **any form opened
+without a scan** (a to-do tapped on `/today`, the tree page reached directly or by Back) is
+logged with `qr_value = ''` and no presence flag (owner's ruling) — it rests on the
+at-the-farm GPS check alone. Supervisors see a quiet "not scanned" note on such logs. A worker can also reuse one of their own
 uploaded photos for a later audit (`submit-log` only checks the photo is in their folder).
 The farm is a closed system, so the owner accepts both.
 
@@ -101,7 +101,9 @@ The farm is a closed system, so the owner accepts both.
 
 - `supabase/migrations/*.sql` + `types/database.ts` (hand-written) are the **actual, live schema**.
   Tables: `users`, `workers`, `trees`, `task_definitions`, `assignments`, `task_logs`, `sets`,
-  `alerts`, plus the rollups `daily_log_counts` / `daily_fruit` (`016`). Views:
+  `alerts`, `products`, `problem_types`, `problem_steps`, `problem_cases`, `problem_case_actions`,
+  `zone_routine_logs`, `todo_assignments`, `care_plan_types`, `care_plan_steps`, `care_plans`,
+  `care_plan_actions`, plus the rollups `daily_log_counts` / `daily_fruit` (`016`). Views:
   `effective_task_logs`, `set_state` (`013`), `worker_stats`, `tree_summary` (`016`). Functions
   (`014`): `submit_task_log`, `correct_task_log`, `void_task_log`, `manager_set_failed`,
   `sync_set`, `set_available_at`, `dashboard_snapshot`; (`016`) `rollup_apply`, `rollup_rebuild`,
@@ -402,7 +404,13 @@ derived (`care_todos`, `care_plan_state`), logs carry `task_logs.plan_id` / `pla
   worker (`step_staff_only`); workers see them locked.
 - **Close:** a day-120 log with decision `approved` closes the plan (`sync_plan`, the only
   writer besides cancel/supersede); "not yet" leaves the step to redo; voiding the approval
-  reopens. Workers see plan steps on the tree page and `/today` (one row per tree, capped).
+  reopens. Workers see plan steps on the tree page and `/today` (one row per tree, built in
+  SQL by `today_plan_trees` so it never truncates). A step can't be logged before its window
+  (`step_not_started`) or twice. Voiding/correcting a last-pick harvest cancels the plan it
+  started if nothing was logged on it (`resync_harvest_plan`); a late last pick never resets a
+  plan still inside its length — it raises a tier-2 `care_plan_kept` alert instead. A
+  worker's PH-08 "gone" raises `care_step_gone` until a supervisor confirms or rejects it.
+  Retired trees drop out of `care_todos` and can't be retired with an open plan.
 
 ### Time — always Bangkok
 

@@ -84,15 +84,32 @@ export async function workerId(username: string): Promise<string> {
   return u.id;
 }
 
+/**
+ * page.goto that survives the app's own client-side navigation landing at the same moment
+ * (WebKit reports "interrupted by another navigation" after a login redirect or a form's
+ * router.replace) — retry until our navigation wins. Use it instead of page.goto in specs.
+ */
+export async function go(page: Page, url: string) {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      await page.goto(url);
+      return;
+    } catch (err) {
+      if (attempt >= 3 || !String(err).includes("interrupted by another navigation")) throw err;
+      await page.waitForLoadState("load");
+    }
+  }
+}
+
 /** Open a task form for a tree as if its QR had just been scanned. */
 export async function openTask(page: Page, treeId: string, taskDefId: string) {
-  await page.goto(`/tree/${treeId}`);
+  await go(page, `/tree/${treeId}`);
   await page.evaluate(([id]) => {
     sessionStorage.setItem("scan", JSON.stringify({
       treeId: id, qrValue: `QR_${id}_v1`, scannedAt: new Date(Date.now() - 60_000).toISOString(),
     }));
   }, [treeId]);
-  await page.goto(`/tree/${treeId}/task/${taskDefId}`);
+  await go(page, `/tree/${treeId}/task/${taskDefId}`);
   await page.getByRole("button", { name: th("submitButton") }).waitFor();
 }
 

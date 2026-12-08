@@ -7,7 +7,7 @@ import { replaceQuery } from "@/lib/client/replaceQuery";
 import { useT } from "@/lib/i18n/LanguageContext";
 import { t } from "@/lib/i18n/t";
 import { alertSubtypeLabel, colorName, COLOR_ICON, flagLabel, taskLabel } from "@/lib/i18n/labels";
-import { useOverview, useTaskDefs, type Overview } from "@/lib/client/queries";
+import { useOverview, usePlans, useTaskDefs, type Overview } from "@/lib/client/queries";
 import { parseZoneKey, zoneKey } from "@/lib/treeId";
 import { daysBetween, daysSince, formatDate, formatDateTime, RANGE_KEYS, todayBkk, type RangeKey } from "@/lib/time";
 import { ALERT_CATEGORY_ICON, ALERT_TIER, validationBadgeClass } from "@/lib/ui/badges";
@@ -39,6 +39,8 @@ function Dashboard() {
   const params = useSearchParams();
   const overview = useOverview();
   const taskDefs = useTaskDefs();
+  // Care plans (030): what's waiting for the supervisor — shown once any tree is on a plan.
+  const plans = usePlans();
 
   const zone = parseZoneKey(params.get("zone")) ? params.get("zone")! : null;
   const range: RangeKey = (RANGE_KEYS as string[]).includes(params.get("range") ?? "")
@@ -139,6 +141,26 @@ function Dashboard() {
           ))}
         </div>
       )}
+
+      {(() => {
+        const open = (plans.data ?? []).filter((p) => !zone || zoneKey(p.zone, p.side) === zone);
+        if (!plans.data || plans.data.length === 0) return null;
+        const q = zone ? `&zone=${zone}` : "";
+        return (
+          <div className="mb-6 grid grid-cols-3 gap-3" data-testid="plan-tiles">
+            {[
+              { label: tr("plansShowAwaiting"), value: open.filter((p) => p.awaiting_count > 0).length, color: "text-status-ink", href: `/plans?show=awaiting${q}` },
+              { label: tr("plansShowOverdue"), value: open.filter((p) => p.overdue_count > 0).length, color: "text-warning-ink", href: `/plans?show=overdue${q}` },
+              { label: tr("plansDueApproval"), value: open.filter((p) => p.day_n >= p.length_days).length, color: "text-caution-ink", href: `/plans?show=approval${q}` },
+            ].map(({ label, value, color, href }) => (
+              <Link key={label} href={href} className="block rounded-lg border border-line bg-surface p-4 active:bg-surface-alt">
+                <p className="text-xs leading-snug text-muted">🌱 {label}</p>
+                <p className={`mt-1 text-3xl font-bold ${color}`}>{value}</p>
+              </Link>
+            ))}
+          </div>
+        );
+      })()}
 
       {view && view.fruitTotal > 0 && (
         <div className="mb-8 flex flex-wrap gap-2" aria-label={tr("gradeSummaryTitle")}>

@@ -190,7 +190,12 @@ function AlertCard({ alert, onAct }: { alert: AlertRow; onAct: (s: AlertRow["sta
           )}
           <p className="mt-1 text-xs text-muted">{formatDateTime(alert.created_at, lang)}</p>
           {alert.resolution_notes && <p className="mt-1 text-xs italic text-body">“{alert.resolution_notes}”</p>}
-          {alert.task_logs?.case_id ? (
+          {alert.subtype?.startsWith("care_") && alert.trees ? (
+            // Care-plan alerts (030): confirming PH-08 / restarting a plan happens on the tree page.
+            <Link href={`/trees/${alert.trees.tree_id}`} className="mt-2 inline-flex min-h-11 items-center text-sm font-semibold text-primary-ink hover:underline sm:min-h-0">
+              🌱 {tr("planSectionTitle")} →
+            </Link>
+          ) : alert.task_logs?.case_id ? (
             <Link href={`/problems/${alert.task_logs.case_id}`} className="mt-2 inline-flex min-h-11 items-center text-sm font-semibold text-primary-ink hover:underline sm:min-h-0">
               🩺 {tr("viewProblemLink")} →
             </Link>

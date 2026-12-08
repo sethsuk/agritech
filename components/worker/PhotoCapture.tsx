@@ -28,8 +28,10 @@ export function PhotoCapture({ photoUrl, onChange }: Props) {
     const toastId = toast.loading(t(dict.photoCompressing, lang));
     try {
       const compressed = await imageCompression(file, {
-        maxSizeMB: 1,
-        maxWidthOrHeight: 1280,
+        // ~300 KB at 1024 px: still clear enough to see leaf disease, a third of the storage
+        // and upload time of the old 1 MB / 1280 px (Supabase Free has 1 GB of photos).
+        maxSizeMB: 0.3,
+        maxWidthOrHeight: 1024,
         useWebWorker: true,
         fileType: "image/jpeg",
       });

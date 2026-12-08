@@ -139,6 +139,7 @@ function Logs() {
                 </p>
                 <p className="truncate text-xs text-muted">
                   {formatDateTime(log.submitted_at, lang)} · {log.worker_name ?? "—"} · {zoneKey(log.zone, log.side)}
+                  {log.qr_value === "" && <span data-testid="not-scanned"> · 📵 {tr("notScannedBadge")}</span>}
                 </p>
                 {valueSummary(log.task_def_id, log.form_data, taskDefs.data, lang) && (
                   <p className="truncate text-xs text-body">{valueSummary(log.task_def_id, log.form_data, taskDefs.data, lang)}</p>

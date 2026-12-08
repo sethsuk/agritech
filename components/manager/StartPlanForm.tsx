@@ -10,20 +10,34 @@ import { qk } from "@/lib/client/queries";
 import { parseZoneKey } from "@/lib/treeId";
 import { todayBkk } from "@/lib/time";
 import { DateInputDMY, type DateInputState } from "@/components/DateInputDMY";
+import { ConfirmDialog } from "@/components/ConfirmDialog";
+import { formatDate } from "@/lib/time";
 
 /**
  * Start the post-harvest plan (030) by hand: for one tree (`treeId`) or a whole zone side
- * (`zones` to pick from). Day 0 = the last harvest date, never in the future. Plans normally
- * start by themselves from a logged last pick — this is for trees picked without one.
+ * (`zones` to pick from: zone key → active tree count). Day 0 = the last harvest date, never in
+ * the future. Plans normally start by themselves from a logged last pick — this is for trees
+ * picked without one. A whole zone asks for confirmation first (one tap = hundreds of plans).
  */
-export function StartPlanForm({ treeId, zones }: { treeId?: string; zones?: string[] }) {
+export function StartPlanForm({ treeId, zones }: { treeId?: string; zones?: Record<string, number> }) {
   const { lang, tr } = useT();
   const queryClient = useQueryClient();
   const [day0, setDay0] = useState<DateInputState>({ iso: todayBkk(), problem: null });
   const [zone, setZone] = useState("");
   const [saving, setSaving] = useState(false);
+  const [confirming, setConfirming] = useState(false);
+
+  function requestStart() {
+    if (!day0.iso) {
+      toast.error(day0.problem === "dateInFuture" ? tr("err_invalid_day0") : tr(day0.problem ?? "dateIncomplete"));
+      return;
+    }
+    if (treeId) start();
+    else setConfirming(true);
+  }
 
   async function start() {
+    setConfirming(false);
     if (!day0.iso) {
       toast.error(day0.problem === "dateInFuture" ? tr("err_invalid_day0") : tr(day0.problem ?? "dateIncomplete"));
       return;
@@ -57,13 +71,21 @@ export function StartPlanForm({ treeId, zones }: { treeId?: string; zones?: stri
         <select aria-label={tr("planStartZonePick")} value={zone} onChange={(e) => setZone(e.target.value)}
           className="h-11 w-full rounded-lg border border-line bg-surface px-3 text-sm">
           <option value="">{tr("planStartZonePick")}</option>
-          {(zones ?? []).map((zk) => <option key={zk} value={zk}>{zk}</option>)}
+          {Object.keys(zones ?? {}).sort().map((zk) => <option key={zk} value={zk}>{zk} ({zones![zk]})</option>)}
         </select>
       )}
-      <button type="button" onClick={start} disabled={saving || (!treeId && !zone)}
+      <button type="button" onClick={requestStart} disabled={saving || (!treeId && !zone)}
         className="h-11 w-full rounded-lg bg-primary text-sm font-semibold text-white active:bg-primary-press disabled:opacity-50">
         {treeId ? tr("planStartTreeButton") : tr("planStartZoneButton", { zone: zone || "…" })}
       </button>
+      <ConfirmDialog
+        open={confirming}
+        title={tr("planStartTitle")}
+        message={tr("planStartZoneConfirm", { n: zones?.[zone] ?? 0, zone, date: day0.iso ? formatDate(day0.iso, lang) : "" })}
+        confirmLabel={tr("planStartZoneButton", { zone })}
+        onConfirm={start}
+        onCancel={() => setConfirming(false)}
+      />
     </div>
   );
 }

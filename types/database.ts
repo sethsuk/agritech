@@ -651,6 +651,7 @@ export interface Database {
         Returns: RpcResult;
       };
       manager_cancel_care_plan: { Args: { p_plan: string; p_actor: string }; Returns: RpcResult };
+      today_plan_trees: { Args: { p_staff: boolean; p_zones: string[]; p_limit: number }; Returns: RpcResult };
       manager_care_step_action: {
         Args: { p_plan: string; p_step: string; p_actor: string; p_action: string; p_note?: string | null };
         Returns: RpcResult;

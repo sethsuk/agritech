@@ -66,6 +66,8 @@ export default function LogDetailPage() {
             <p className="mt-1 text-sm text-muted">
               <Link href={`/trees/${root.tree_id}`} className="font-mono font-semibold text-primary-ink hover:underline">{root.tree_id}</Link>
               {" · "}{formatDateTime(root.submitted_at, lang)}
+              {/* A quiet note, not a flag: the owner allows logging without a scan. */}
+              {root.qr_value === "" && <span data-testid="not-scanned"> · 📵 {tr("notScannedBadge")}</span>}
             </p>
           </div>
           {voided ? (
