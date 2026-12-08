@@ -15,6 +15,10 @@ type Props = {
   destructive?: boolean;
   onConfirm: () => void;
   onCancel: () => void;
+  /** An optional second action between confirm and cancel (e.g. "leave without saving"). */
+  altLabel?: string;
+  onAlt?: () => void;
+  altDestructive?: boolean;
 };
 
 /**
@@ -26,7 +30,7 @@ type Props = {
  * accidental touch — which matters with gloved hands on a phone in the field.
  */
 export function ConfirmDialog({
-  open, title, message, confirmLabel, destructive, onConfirm, onCancel,
+  open, title, message, confirmLabel, destructive, onConfirm, onCancel, altLabel, onAlt, altDestructive,
 }: Props) {
   const { lang } = useLang();
   const cancelRef = useRef<HTMLButtonElement>(null);
@@ -71,6 +75,17 @@ export function ConfirmDialog({
           >
             {confirmLabel ?? t(dict.confirmAction, lang)}
           </button>
+          {altLabel && onAlt && (
+            <button
+              type="button"
+              onClick={onAlt}
+              className={`h-15 w-full rounded-lg border-2 bg-surface text-base font-semibold ${
+                altDestructive ? "border-warning text-warning-ink active:bg-warning-tint" : "border-line text-body active:bg-surface-alt"
+              }`}
+            >
+              {altLabel}
+            </button>
+          )}
           <button
             ref={cancelRef}
             type="button"

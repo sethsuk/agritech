@@ -61,6 +61,7 @@ function TaskForm() {
   const [photoUrl, setPhotoUrl] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [confirmExit, setConfirmExit] = useState(false);
+  const formRef = useRef<HTMLFormElement>(null);
   const [fieldError, setFieldError] = useState<{ field: string; message: string } | null>(null);
   const [gps, setGps] = useState<GpsState>({ status: "reading" });
   const submittedRef = useRef(false);
@@ -363,7 +364,7 @@ function TaskForm() {
           </div>
         )}
 
-        <form onSubmit={handleSubmit} noValidate className="space-y-4">
+        <form ref={formRef} onSubmit={handleSubmit} noValidate className="space-y-4">
           <RequiredLegend />
           <TaskFormRenderer
             fields={taskDef.fields}
@@ -409,10 +410,14 @@ function TaskForm() {
       <ConfirmDialog
         open={confirmExit}
         title={tr("exitFormTitle")}
-        message={tr("exitFormConfirm")}
-        confirmLabel={tr("exitFormDiscard")}
-        destructive
-        onConfirm={() => { setConfirmExit(false); submittedRef.current = true; clearDraft(); goToTree(); }}
+        message={tr("exitFormUnsaved")}
+        // Farm report (Dec 2026): workers pressed Back when done and found no way to save —
+        // so saving is the first choice here; after it, the tree page offers "scan next tree".
+        confirmLabel={tr("exitFormSave")}
+        onConfirm={() => { setConfirmExit(false); formRef.current?.requestSubmit(); }}
+        altLabel={tr("exitFormDiscard")}
+        altDestructive
+        onAlt={() => { setConfirmExit(false); submittedRef.current = true; clearDraft(); goToTree(); }}
         onCancel={() => setConfirmExit(false)}
       />
     </div>
