@@ -39,6 +39,8 @@ export default async function globalTeardown() {
     await pg.query(`DELETE FROM public.problem_cases WHERE ${cases}`);
     await pg.query(`DELETE FROM public.care_plans WHERE tree_id LIKE 'Z%' AND plan_id NOT IN (SELECT plan_id FROM public.task_logs WHERE plan_id IS NOT NULL)`);
     await pg.query(`DELETE FROM public.zone_routine_logs WHERE zone = 'Z' OR worker_id IN (SELECT id FROM auth.users WHERE email LIKE 'e2e\\_%')`);
+    // Zone sprays (031): their treatment logs (on Z trees) are already gone above.
+    await pg.query(`DELETE FROM public.zone_sprays WHERE zone = 'Z' OR worker_id IN (SELECT id FROM auth.users WHERE email LIKE 'e2e\\_%')`);
     await pg.query(`DELETE FROM public.trees WHERE tree_id LIKE 'Z%'`);
     // Direct deletes bypass the write RPCs that maintain the daily rollups — recompute them.
     await pg.query(`SELECT public.rollup_rebuild()`);

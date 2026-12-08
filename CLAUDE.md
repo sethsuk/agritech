@@ -412,6 +412,20 @@ derived (`care_todos`, `care_plan_state`), logs carry `task_logs.plan_id` / `pla
   worker's PH-08 "gone" raises `care_step_gone` until a supervisor confirms or rejects it.
   Retired trees drop out of `care_todos` and can't be retired with an open plan.
 
+### Zone sprays (`031_zone_sprays.sql`)
+
+One record for spraying a **row range of a zone side** (e.g. AL rows 1–15) without scanning
+each tree (farm request; seriously ill trees are still logged one by one). Logged from
+`/zone-spray` (linked on `/today`): rows, what it was for (a problem type, or general care),
+products, amount, 1–4 photos of the mix. `log_zone_spray` also records the **treatment** of
+every open case of that problem on the covered trees (owner's ruling): each case's earliest
+due, not-done treat step gets a `problem_treat` log through `submit_task_log`, tagged
+`task_logs.zone_spray_id` (passed only by this RPC) with `qr_value = ''`. Follow-up checks
+still need a visit. `void_zone_spray` (logger same day, or staff) voids the spray and those
+treatments. Supervisor tree pages list the sprays that covered the tree.
+After a problem report the tree page offers "send the photos to the LINE group"
+(`components/worker/ShareToLine.tsx`, phone share sheet; LINE share link as a fallback).
+
 ### Time — always Bangkok
 
 All date formatting and day/week/month bucketing goes through `lib/time.ts` (`formatDateTime`,

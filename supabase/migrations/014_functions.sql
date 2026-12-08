@@ -328,13 +328,15 @@ BEGIN
   END IF;
 
   INSERT INTO public.task_logs (
-    tree_id, task_def_id, task_type, worker_id, set_id, case_id, step_id, plan_id, plan_step_id, submission_id,
+    tree_id, task_def_id, task_type, worker_id, set_id, case_id, step_id, plan_id, plan_step_id, zone_spray_id, submission_id,
     submitted_at, form_opened_at, qr_scanned_at, qr_value,
     gps_lat, gps_long, gps_delta_meters, gps_accuracy_m,
     form_data, photo_required, photo_requirement_reason, photo_audit_selection_seed, photo_url,
     validation_status, validation_flags, notes_text
   ) VALUES (
-    v_tree, p->>'task_def_id', v_type, v_worker, v_set_id, v_case_id, v_step, v_plan_id, v_plan_step, v_submission,
+    v_tree, p->>'task_def_id', v_type, v_worker, v_set_id, v_case_id, v_step, v_plan_id, v_plan_step,
+    NULLIF(p->>'zone_spray_id', '')::uuid, -- only log_zone_spray (031) sets it; submit-log never passes it
+    v_submission,
     v_at, (p->>'form_opened_at')::timestamptz,
     (p->>'qr_scanned_at')::timestamptz, p->>'qr_value',
     (p->>'gps_lat')::numeric, (p->>'gps_long')::numeric, (p->>'gps_delta_meters')::numeric,

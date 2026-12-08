@@ -338,6 +338,27 @@ export interface CaseTodo {
   due_today: boolean;
 }
 
+/** zone_sprays (031) — one spray for a row range of a zone side, logged without scanning. */
+export interface DbZoneSpray {
+  spray_id: string;
+  zone: string;
+  side: Side;
+  row_from: number;
+  row_to: number;
+  problem_type_id: string | null;
+  products: string[];
+  amount: number | null;
+  unit: string | null;
+  photo_urls: string[];
+  note: string | null;
+  worker_id: string;
+  sprayed_at: string;
+  submission_id: string | null;
+  voided_at: string | null;
+  voided_by: string | null;
+  created_at: string;
+}
+
 /** care_plans (030) — a fixed schedule of work for one tree from a Day 0 (post-harvest). */
 export interface DbCarePlan {
   plan_id: string;
@@ -613,6 +634,7 @@ export interface Database {
       care_plan_types: Table<{ plan_type_id: string; name_th: string; name_my: string; name_en: string; icon: string; length_days: number; active: boolean }>;
       care_plan_steps: Table<Omit<CareTodo, "todo_key" | "plan_id" | "tree_id" | "zone" | "side" | "start_date" | "end_date" | "done_log_id" | "done" | "visible" | "overdue"> & { active: boolean }>;
       care_plans: Table<DbCarePlan>;
+      zone_sprays: Table<DbZoneSpray>;
     };
     Views: {
       effective_task_logs: { Row: Flatten<EffectiveTaskLog>; Relationships: [] };
@@ -651,6 +673,8 @@ export interface Database {
         Returns: RpcResult;
       };
       manager_cancel_care_plan: { Args: { p_plan: string; p_actor: string }; Returns: RpcResult };
+      log_zone_spray: { Args: { p: Record<string, unknown> }; Returns: RpcResult };
+      void_zone_spray: { Args: { p_spray: string; p_actor: string; p_staff: boolean; p_reason: string }; Returns: RpcResult };
       today_plan_trees: { Args: { p_staff: boolean; p_zones: string[]; p_limit: number }; Returns: RpcResult };
       manager_care_step_action: {
         Args: { p_plan: string; p_step: string; p_actor: string; p_action: string; p_note?: string | null };

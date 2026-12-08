@@ -6,7 +6,10 @@ import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { t, taskDisplayName } from "@/lib/i18n/t";
 import { useT } from "@/lib/i18n/LanguageContext";
-import { errorMessage, rejectionMessage } from "@/lib/i18n/labels";
+import { errorMessage, fmt, rejectionMessage } from "@/lib/i18n/labels";
+import { dict } from "@/lib/i18n/dictionary";
+import { photoUrls } from "@/lib/photoValue";
+import { saveShareReport } from "@/lib/client/shareReport";
 import { varietyName } from "@/lib/i18n/varieties";
 import { firstMissingRequiredField } from "@/lib/validation/fields";
 import { api, ApiError, errorBody } from "@/lib/client/api";
@@ -213,6 +216,7 @@ function TaskForm() {
       });
       submittedRef.current = true;
       clearDraft();
+      if (taskDef.task_type === "problem_report") rememberReportForShare();
       if (data.validationFlags?.length) toast.success(tr("submitFlagged"));
       queryClient.invalidateQueries({ queryKey: qk.workerTree(treeId) });
       queryClient.invalidateQueries({ queryKey: qk.myLogs });
@@ -248,6 +252,21 @@ function TaskForm() {
     } finally {
       setSubmitting(false);
     }
+  }
+
+  /** A report's photos + a short Thai message, for the "send to LINE" button on the tree page. */
+  function rememberReportForShare() {
+    if (!taskDef) return;
+    const picker = taskDef.fields.find((f) => f.type === "problem_picker");
+    const picks = photoUrls(picker ? formData[picker.field_id] : undefined); // string | string[] → list
+    const names = picks.map((v) => {
+      const o = picker?.options?.find((x) => x.value === v);
+      return o ? t(o.label, "th") : v;
+    });
+    const photos = taskDef.fields.filter((f) => f.type === "photo").flatMap((f) => photoUrls(formData[f.field_id]));
+    const lines = [fmt(t(dict.shareReportText, "th"), { tree: treeId, problems: names.join(", "), severity: String(formData.severity ?? "—") })];
+    if (typeof formData.note === "string" && formData.note.trim()) lines.push(formData.note.trim());
+    saveShareReport({ treeId, text: lines.join("\n"), photos });
   }
 
   // --- Render ---
