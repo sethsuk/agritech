@@ -414,12 +414,16 @@ derived (`care_todos`, `care_plan_state`), logs carry `task_logs.plan_id` / `pla
 
 ### Zone sprays (`031_zone_sprays.sql`)
 
-One record for spraying a **row range of a zone side** (e.g. AL rows 1–15) without scanning
-each tree (farm request; seriously ill trees are still logged one by one). Logged from
-`/zone-spray` (linked on `/today`): rows, what it was for (a problem type, or general care),
-products, amount, 1–4 photos of the mix. `log_zone_spray` also records the **treatment** of
-every open case of that problem on the covered trees (owner's ruling): each case's earliest
-due, not-done treat step gets a `problem_treat` log through `submit_task_log`, tagged
+One record for spraying a **zone side** — the whole of it, or a row range (e.g. AL rows
+1–15) — without scanning each tree (farm request; seriously ill trees are still logged one by
+one). Like watering, `/today` has a row per zone with a "Spray" button that opens the farm's 8
+**spray kinds** (`lib/zoneSprayKinds.ts`, `zone_sprays.spray_kind`); a kind opens `/zone-spray?zone=&kind=`:
+whole zone or some rows (`whole_zone`; no rows sent = the zone side's first..last row),
+products, amount (optional), 1–4 photos of the mix (required). Only the clear-match kinds treat cases
+(owner's ruling, `zone_spray_kind_problems`): root rot → root/base rot, leafhopper → leafhopper;
+the rest only record the spray (`problem_type_id` is the pre-kinds way, still accepted).
+`log_zone_spray` records the **treatment** of every open case of those problems on the covered
+trees: each case's earliest due, not-done treat step gets a `problem_treat` log through `submit_task_log`, tagged
 `task_logs.zone_spray_id` (passed only by this RPC) with `qr_value = ''`. Follow-up checks
 still need a visit. `void_zone_spray` (logger same day, or staff) voids the spray and those
 treatments. Supervisor tree pages list the sprays that covered the tree.

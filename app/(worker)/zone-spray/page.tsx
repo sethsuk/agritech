@@ -1,10 +1,9 @@
 "use client";
 
-import { useMemo, useRef, useState } from "react";
-import { useRouter } from "next/navigation";
+import { Suspense, useMemo, useRef, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { t } from "@/lib/i18n/t";
 import { useT } from "@/lib/i18n/LanguageContext";
 import { errorMessage } from "@/lib/i18n/labels";
 import { api, errorBody } from "@/lib/client/api";
@@ -15,20 +14,29 @@ import { ProductPicker } from "@/components/worker/ProductPicker";
 import { PhotoSet } from "@/components/worker/PhotoSet";
 import { NumericCounter } from "@/components/worker/NumericCounter";
 import { FormField } from "@/components/FormField";
-import type { ProblemGroup } from "@/types/database";
+import { SPRAY_KINDS, TREATING_KINDS, type SprayKind } from "@/lib/zoneSprayKinds";
 
 const UNITS = [
   { value: "g", th: "กรัม" }, { value: "kg", th: "กก." }, { value: "cc", th: "ซีซี" }, { value: "L", th: "ลิตร" },
 ] as const;
-const GROUP_ORDER: ProblemGroup[] = ["disease", "pest", "soil_nutrient", "other"];
 
 /**
- * Zone spray (031): one record for a row range of a zone side — no scanning tree by tree
- * (farm request). If it was for a problem, the open cases of that problem in those rows are
- * recorded as treated. Seriously ill trees are still logged one by one.
+ * Zone spray (031): one record for a whole zone side, or some of its rows — no scanning tree
+ * by tree (farm request). Reached from a zone's "Spray" button on /today with ?zone=&kind=
+ * (the farm's 8 spray kinds); both can be changed here. A root rot / leafhopper spray also
+ * records the treatment on those open cases. Seriously ill trees are still logged one by one.
  */
 export default function ZoneSprayPage() {
+  return (
+    <Suspense>
+      <ZoneSprayForm />
+    </Suspense>
+  );
+}
+
+function ZoneSprayForm() {
   const { lang, tr } = useT();
+  const params = useSearchParams();
   const router = useRouter();
   const queryClient = useQueryClient();
   const today = useToday();
@@ -36,15 +44,15 @@ export default function ZoneSprayPage() {
   const submissionId = useRef(crypto.randomUUID());
 
   const zones = today.data?.watering ?? [];
-  const problemOptions = useMemo(() => defs.data?.find((d) => d.task_def_id === "problem_report_v1")
-    ?.fields.find((f) => f.type === "problem_picker")?.options?.filter((o) => o.value !== "unknown") ?? [], [defs.data]);
   const productOptions = useMemo(() => defs.data?.find((d) => d.task_def_id === "problem_treat_v1")
     ?.fields.find((f) => f.type === "product_picker")?.options ?? [], [defs.data]);
 
-  const [zone, setZone] = useState<string>("");
+  const [zone, setZone] = useState<string>(params.get("zone") ?? "");
+  const [kind, setKind] = useState<SprayKind | "">(
+    SPRAY_KINDS.some((k) => k.kind === params.get("kind")) ? (params.get("kind") as SprayKind) : "");
+  const [someRows, setSomeRows] = useState(false);
   const [rowFrom, setRowFrom] = useState("");
   const [rowTo, setRowTo] = useState("");
-  const [problem, setProblem] = useState<string>("");
   const [products, setProducts] = useState<string[]>([]);
   const [amount, setAmount] = useState<number | null>(null);
   const [unit, setUnit] = useState<string | null>(null);
@@ -53,8 +61,8 @@ export default function ZoneSprayPage() {
   const [saving, setSaving] = useState(false);
 
   const from = Number(rowFrom), to = Number(rowTo);
-  const rowsOk = Number.isInteger(from) && Number.isInteger(to) && from >= 1 && to >= from;
-  const ready = !!zone && rowsOk && photos.length > 0 && !saving;
+  const rowsOk = !someRows || (Number.isInteger(from) && Number.isInteger(to) && from >= 1 && to >= from);
+  const ready = !!zone && !!kind && rowsOk && photos.length > 0 && !saving;
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -66,7 +74,7 @@ export default function ZoneSprayPage() {
       const r = await api<{ trees: number | null; treated: number | null }>("/api/zone-sprays", {
         method: "POST",
         json: {
-          zone: z.zone, side: z.side, rowFrom: from, rowTo: to, problemTypeId: problem || null,
+          zone: z.zone, side: z.side, rowFrom: someRows ? from : null, rowTo: someRows ? to : null, sprayKind: kind,
           products, amount, unit, photoUrls: photos, note: note.trim() || null, submissionId: submissionId.current,
         },
       });
@@ -101,27 +109,36 @@ export default function ZoneSprayPage() {
               })}
             </div>
           </FormField>
-          <div className="grid grid-cols-2 gap-3">
-            <FormField htmlFor="zs-from" label={tr("zoneSprayRowFrom")} required>
-              <input id="zs-from" type="number" inputMode="numeric" min={1} value={rowFrom} onChange={(e) => setRowFrom(e.target.value)} className={input} />
-            </FormField>
-            <FormField htmlFor="zs-to" label={tr("zoneSprayRowTo")} required>
-              <input id="zs-to" type="number" inputMode="numeric" min={1} value={rowTo} onChange={(e) => setRowTo(e.target.value)} className={input} />
-            </FormField>
-          </div>
-          <FormField htmlFor="zs-reason" label={tr("zoneSprayReason")} hint={tr("zoneSprayReasonHint")}>
-            <select id="zs-reason" value={problem} onChange={(e) => setProblem(e.target.value)} className={input}>
-              <option value="">{tr("zoneSprayGeneral")}</option>
-              {GROUP_ORDER.map((g) => {
-                const opts = problemOptions.filter((o) => o.group === g);
-                return opts.length > 0 && (
-                  <optgroup key={g} label={tr(`problemGroup_${g}`)}>
-                    {opts.map((o) => <option key={o.value} value={o.value}>{o.icon} {t(o.label, lang)}</option>)}
-                  </optgroup>
-                );
-              })}
-            </select>
+          <FormField htmlFor="zs-kind" label={tr("sprayKindLabel")} required hint={kind && TREATING_KINDS.includes(kind) ? tr("sprayKindTreatsHint") : undefined}>
+            <div id="zs-kind" className="grid grid-cols-2 gap-2" role="group" aria-label={tr("sprayKindLabel")}>
+              {SPRAY_KINDS.map((k) => (
+                <button key={k.kind} type="button" aria-pressed={kind === k.kind} onClick={() => setKind(k.kind)}
+                  className={`min-h-14 rounded-lg px-3 text-left text-base font-semibold ${kind === k.kind ? "bg-primary text-white" : "border border-line bg-surface-alt text-body"}`}>
+                  <span aria-hidden>{k.icon}</span> {tr(`sprayKind_${k.kind}`)}
+                </button>
+              ))}
+            </div>
           </FormField>
+          <div className="space-y-3">
+            <div className="flex gap-2" role="group" aria-label={tr("zoneSprayRows")}>
+              {[false, true].map((v) => (
+                <button key={String(v)} type="button" aria-pressed={someRows === v} onClick={() => setSomeRows(v)}
+                  className={`h-12 flex-1 rounded-lg text-base font-semibold ${someRows === v ? "bg-primary text-white" : "border border-line bg-surface-alt text-body"}`}>
+                  {v ? tr("zoneSpraySomeRows") : tr("zoneSprayWholeOption")}
+                </button>
+              ))}
+            </div>
+            {someRows && (
+              <div className="grid grid-cols-2 gap-3">
+                <FormField htmlFor="zs-from" label={tr("zoneSprayRowFrom")} required>
+                  <input id="zs-from" type="number" inputMode="numeric" min={1} value={rowFrom} onChange={(e) => setRowFrom(e.target.value)} className={input} />
+                </FormField>
+                <FormField htmlFor="zs-to" label={tr("zoneSprayRowTo")} required>
+                  <input id="zs-to" type="number" inputMode="numeric" min={1} value={rowTo} onChange={(e) => setRowTo(e.target.value)} className={input} />
+                </FormField>
+              </div>
+            )}
+          </div>
           <div className="rounded-lg border border-line bg-surface p-4">
             <p id="zs-products" className="mb-3 text-lg font-semibold text-body">🧴 {tr("productsUsedLabel")}</p>
             <ProductPicker labelledBy="zs-products" options={productOptions} value={products} onChange={setProducts} />

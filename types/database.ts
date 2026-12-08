@@ -345,6 +345,10 @@ export interface DbZoneSpray {
   side: Side;
   row_from: number;
   row_to: number;
+  /** The whole zone side (row_from..row_to = its first..last row). */
+  whole_zone: boolean;
+  /** The farm's spray kind (lib/zoneSprayKinds.ts); null before kinds existed. */
+  spray_kind: string | null;
   problem_type_id: string | null;
   products: string[];
   amount: number | null;

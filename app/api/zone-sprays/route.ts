@@ -4,28 +4,33 @@ import { requireFieldWork } from "@/lib/auth/gate";
 import { loadCatalog, PRODUCT_NONE, PRODUCT_OTHER } from "@/lib/server/taskDefs";
 import { isOwnPhotoUrl } from "@/lib/server/photos";
 import { personName } from "@/lib/personName";
+import { SPRAY_KIND_VALUES } from "@/lib/zoneSprayKinds";
 
 const BodySchema = z.object({
   zone: z.string().regex(/^[A-Z]{1,3}$/),
   side: z.enum(["L", "R", "N", ""]),
-  rowFrom: z.number().int().min(1).max(999),
-  rowTo: z.number().int().min(1).max(999),
-  /** What it was sprayed for; null = general care / prevention (treats no case). */
-  problemTypeId: z.string().max(60).nullable(),
+  /** Both null = the whole zone side. */
+  rowFrom: z.number().int().min(1).max(999).nullable(),
+  rowTo: z.number().int().min(1).max(999).nullable(),
+  /** The farm's spray kind; root rot / leafhopper also treat those open cases. */
+  sprayKind: z.enum(SPRAY_KIND_VALUES).nullable().optional(),
+  /** Before kinds: the problem it was sprayed for (treats that problem's cases). */
+  problemTypeId: z.string().max(60).nullable().optional(),
   products: z.array(z.string().max(20)).max(20),
   amount: z.number().min(0).max(100000).nullable().optional(),
   unit: z.enum(["g", "kg", "cc", "L"]).nullable().optional(),
   photoUrls: z.array(z.string().url()).min(1).max(4),
   note: z.string().trim().max(1000).nullable().optional(),
   submissionId: z.string().uuid(),
-}).refine((b) => b.rowTo >= b.rowFrom, { message: "rows" });
+}).refine((b) => (b.rowFrom === null) === (b.rowTo === null) && (b.rowFrom === null || b.rowTo! >= b.rowFrom), { message: "rows" })
+  .refine((b) => !!b.sprayKind || !!b.problemTypeId, { message: "kind" });
 
-const ERROR_STATUS: Record<string, number> = { invalid_problem_type: 422, no_trees_in_range: 422 };
+const ERROR_STATUS: Record<string, number> = { invalid_problem_type: 422, invalid_spray_kind: 422, no_trees_in_range: 422 };
 
 /**
- * POST /api/zone-sprays — log one spray for a row range of a zone side (031): no scanning
- * tree by tree. If it was for a problem, it also counts as the due treatment of that problem's
- * open cases on the covered trees (owner's ruling). Returns { sprayId, trees, treated }.
+ * POST /api/zone-sprays — log one spray for a zone side, or a row range of it (031): no
+ * scanning tree by tree. A root rot / leafhopper spray also counts as the due treatment of
+ * those open cases on the covered trees (owner's ruling). Returns { sprayId, trees, treated }.
  */
 export async function POST(request: Request) {
   const gate = await requireFieldWork();
@@ -49,7 +54,8 @@ export async function POST(request: Request) {
 
   const { data, error } = await admin.rpc("log_zone_spray", {
     p: {
-      zone: b.zone, side: b.side, row_from: b.rowFrom, row_to: b.rowTo, problem_type_id: b.problemTypeId,
+      zone: b.zone, side: b.side, row_from: b.rowFrom, row_to: b.rowTo, spray_kind: b.sprayKind ?? null,
+      problem_type_id: b.problemTypeId ?? null,
       products: b.products, amount: b.amount ?? null, unit: b.unit ?? null, photo_urls: b.photoUrls,
       note: b.note || null, worker_id: userId, sprayed_at: new Date().toISOString(), submission_id: b.submissionId,
     },
@@ -69,7 +75,7 @@ export async function GET() {
   const { admin, userId, role } = gate;
   const since = new Date(Date.now() - 14 * 86_400_000).toISOString();
   const { data, error } = await admin.from("zone_sprays")
-    .select("spray_id, zone, side, row_from, row_to, problem_type_id, products, amount, unit, photo_urls, note, worker_id, sprayed_at, voided_at, workers(users(display_name, display_name_en))")
+    .select("spray_id, zone, side, row_from, row_to, whole_zone, spray_kind, problem_type_id, products, amount, unit, photo_urls, note, worker_id, sprayed_at, voided_at, workers(users(display_name, display_name_en))")
     .gte("sprayed_at", since).order("sprayed_at", { ascending: false }).limit(100);
   if (error) {
     console.error("zone sprays load failed:", error);
