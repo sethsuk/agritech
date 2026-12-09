@@ -13,6 +13,7 @@ import { zoneKey } from "@/lib/treeId";
 import { WorkerHeader } from "@/components/worker/WorkerHeader";
 import { ErrorState } from "@/components/QueryState";
 import { CaseTodoLink, caseTodoHref } from "@/components/worker/CaseTodoLink";
+import { ProductChips } from "@/components/worker/ProductChips";
 import { actionableTodos, nextUpcomingTodo } from "@/lib/derived/todos";
 import { t } from "@/lib/i18n/t";
 import { formatDate } from "@/lib/time";
@@ -191,6 +192,8 @@ function ProblemsSection({
   const check = defOf("problem_check");
   if (!report) return null;
   const due = actionableTodos(todos);
+  // The treat form's product options carry the bottle photos and shelf hints.
+  const productOptions = defs.find((d) => d.task_def_id === treat)?.fields.find((f) => f.type === "product_picker")?.options ?? [];
 
   return (
     <section className="mb-6" aria-labelledby="problems-heading">
@@ -223,7 +226,10 @@ function ProblemsSection({
               ) : (
                 <div className="mt-3 space-y-2">
                   {treat && check && caseDue.map((td) => (
-                    <CaseTodoLink key={td.todo_key} todo={td} href={caseTodoHref(td, { treat, check })} />
+                    <div key={td.todo_key} className="space-y-2">
+                      <CaseTodoLink todo={td} href={caseTodoHref(td, { treat, check })} />
+                      {td.kind === "treat" && <ProductChips productIds={td.suggested_products} options={productOptions} />}
+                    </div>
                   ))}
                   {caseDue.length === 0 && (
                     <p className="text-base text-muted">

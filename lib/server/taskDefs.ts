@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { PRODUCT_NONE } from "@/lib/validation/fields";
+import { productPhoto } from "@/lib/productPhotos";
 import type { DbProblemType, DbProduct, DbTaskDefinition, TaskField, TaskFieldOption } from "@/types/database";
 
 /**
@@ -18,14 +19,14 @@ export const PRODUCT_OTHER = "other";
 
 export interface Catalog {
   problemTypes: Pick<DbProblemType, "problem_type_id" | "problem_group" | "name_th" | "name_my" | "name_en" | "icon">[];
-  products: Pick<DbProduct, "product_id" | "name_th" | "name_my" | "name_en">[];
+  products: Pick<DbProduct, "product_id" | "name_th" | "name_my" | "name_en" | "package_th" | "package_my" | "package_en" | "spray_kinds">[];
 }
 
 export async function loadCatalog(admin: SupabaseClient): Promise<Catalog> {
   const [{ data: problemTypes }, { data: products }] = await Promise.all([
     admin.from("problem_types").select("problem_type_id, problem_group, name_th, name_my, name_en, icon")
       .eq("active", true).order("sort_order"),
-    admin.from("products").select("product_id, name_th, name_my, name_en").eq("active", true).order("sort_order"),
+    admin.from("products").select("product_id, name_th, name_my, name_en, package_th, package_my, package_en, spray_kinds").eq("active", true).order("sort_order"),
   ]);
   return { problemTypes: problemTypes ?? [], products: products ?? [] };
 }
@@ -45,8 +46,12 @@ export function hydrateFields(fields: TaskField[], catalog: Catalog): TaskField[
     }
     if (f.type === "product_picker") {
       const options: TaskFieldOption[] = [
-        ...catalog.products.map((p) => ({
+        ...catalog.products.map((p): TaskFieldOption => ({
           value: p.product_id, icon: FORM_ICON, label: { th: p.name_th, my: p.name_my, en: p.name_en },
+          // What a worker who can't read the name matches against the shelf (farm request, Dec 2026).
+          ...(productPhoto(p.product_id) ? { image: productPhoto(p.product_id) } : {}),
+          ...(p.package_th ? { hint: { th: p.package_th, my: p.package_my ?? p.package_en ?? p.package_th, en: p.package_en ?? p.package_th } } : {}),
+          kinds: p.spray_kinds ?? [],
         })),
         { value: PRODUCT_NONE, icon: "✂️", label: { th: "ไม่ใช้ผลิตภัณฑ์", my: "ထုတ်ကုန် မသုံးပါ", en: "No product" } },
         { value: PRODUCT_OTHER, icon: "📝", label: { th: "อื่น ๆ (เขียนในหมายเหตุ)", my: "အခြား (မှတ်ချက်တွင် ရေးပါ)", en: "Other (write it in the note)" } },

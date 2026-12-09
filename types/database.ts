@@ -37,6 +37,12 @@ export interface TaskFieldOption {
   label: I18nString;
   /** problem_picker: the option's problem group (the picker shows groups first). */
   group?: ProblemGroup;
+  /** product_picker: the bottle/bag photo (lib/productPhotos.ts), if there is one. */
+  image?: string;
+  /** product_picker: what the bottle/bag looks like on the shelf ("blue-label bottle"). */
+  hint?: I18nString;
+  /** product_picker: the zone-spray kinds the product is listed under (products.spray_kinds). */
+  kinds?: string[];
 }
 
 export type TaskFieldType =
@@ -244,6 +250,11 @@ export interface DbProduct {
   label_rate_en: string | null;
   sort_order: number;
   active: boolean;
+  product_group: "fertiliser" | "insecticide" | "fungicide" | "root_rot" | "other" | null;
+  package_th: string | null;
+  package_my: string | null;
+  package_en: string | null;
+  spray_kinds: string[];
 }
 
 export interface DbProblemType {
