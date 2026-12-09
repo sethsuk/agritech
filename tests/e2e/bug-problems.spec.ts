@@ -169,15 +169,20 @@ test.describe("problems", () => {
     const treatDone = async () => (await admin.from("case_todos").select("done").eq("case_id", caseId).eq("step_id", "root_rot_w1").single()).data?.done;
     expect(await treatDone()).toBe(false);
 
-    // Like watering: the zone's row → "Spray" → pick the kind → the short form (whole zone).
+    // Like watering: the zone's row → "Spray" → the short form (whole zone), where any number
+    // of kinds can be ticked — they're mixed in one tank.
     await go(page, "/today");
     const zone = page.getByTestId("zone-spray-ZL");
-    await zone.getByRole("button", { name: th("zoneSprayLogButton"), exact: true }).click();
-    await zone.getByRole("link", { name: th("sprayKind_root_rot") }).click();
-    await expect(page).toHaveURL(/\/zone-spray\?zone=ZL&kind=root_rot$/);
+    await zone.getByRole("link", { name: th("zoneSprayLogButton"), exact: true }).click();
+    await expect(page).toHaveURL(/\/zone-spray\?zone=ZL$/);
     const form = page.getByTestId("zone-spray-form");
     await expect(form.getByRole("button", { name: "ZL", exact: true })).toHaveAttribute("aria-pressed", "true");
-    await expect(form.getByRole("button", { name: new RegExp(th("sprayKind_root_rot")) })).toHaveAttribute("aria-pressed", "true");
+    const rootRot = form.getByRole("checkbox", { name: new RegExp(th("sprayKind_root_rot")) });
+    const fungicide = form.getByRole("checkbox", { name: new RegExp(th("sprayKind_fungicide")) });
+    await rootRot.click();
+    await fungicide.click();
+    await expect(rootRot).toHaveAttribute("aria-checked", "true");
+    await expect(fungicide).toHaveAttribute("aria-checked", "true");
     await expect(form.getByText(th("sprayKindTreatsHint"))).toBeVisible();
     const save = form.getByRole("button", { name: th("submitButton") });
     await expect(save).toBeDisabled(); // the photo of the mix is still required
@@ -186,6 +191,7 @@ test.describe("problems", () => {
     await expect(page).toHaveURL(/\/today$/);
     await expect.poll(treatDone).toBe(true);
     await expect(zone).toContainText(th("sprayKind_root_rot"));
+    await expect(zone).toContainText(th("sprayKind_fungicide"));
     const item = page.getByTestId("zone-spray-item").filter({ hasText: `ZL` }).first();
     await expect(item).toBeVisible();
 

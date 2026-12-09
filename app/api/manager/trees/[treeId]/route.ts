@@ -44,7 +44,7 @@ export async function GET(_request: Request, ctx: { params: Promise<{ treeId: st
 
   // Zone sprays (031) whose row range covered this tree.
   const { data: zoneSprays } = await admin.from("zone_sprays")
-    .select("spray_id, row_from, row_to, whole_zone, spray_kind, problem_type_id, products, note, sprayed_at")
+    .select("spray_id, row_from, row_to, whole_zone, spray_kind, spray_kinds, problem_type_id, products, note, sprayed_at")
     .eq("zone", tree.data.zone).eq("side", tree.data.side).is("voided_at", null)
     .lte("row_from", tree.data.row_num).gte("row_to", tree.data.row_num)
     .order("sprayed_at", { ascending: false }).limit(10);

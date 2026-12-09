@@ -23,3 +23,8 @@ export const TREATING_KINDS: readonly SprayKind[] = ["root_rot", "leafhopper"];
 export function sprayKindIcon(kind: string | null | undefined): string {
   return SPRAY_KINDS.find((k) => k.kind === kind)?.icon ?? "🚿";
 }
+
+/** A spray's kinds: spray_kinds (032), or the single spray_kind of a row read before it. */
+export function sprayKindsOf(s: { spray_kinds?: string[] | null; spray_kind?: string | null }): string[] {
+  return s.spray_kinds?.length ? s.spray_kinds : s.spray_kind ? [s.spray_kind] : [];
+}

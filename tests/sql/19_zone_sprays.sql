@@ -77,3 +77,36 @@ BEGIN
   ASSERT pg_temp.kind_spray('perfume', gen_random_uuid())->>'error' = 'invalid_spray_kind', 'unknown kind refused';
   ASSERT public.zone_spray_kind_problems('leafhopper') = ARRAY['leafhopper'], 'leafhopper kind';
 END $$;
+
+-- Several kinds in one spray (032, farm feedback): stored in the farm's order without repeats;
+-- it treats the cases of every listed kind's problems (leafhopper here, among others); one unknown kind refuses the lot.
+CREATE FUNCTION pg_temp.kinds_spray(kinds jsonb, sub uuid) RETURNS jsonb LANGUAGE sql AS $$
+  SELECT public.log_zone_spray(jsonb_build_object(
+    'zone', 'Z', 'side', 'L', 'spray_kinds', kinds, 'products', '[]'::jsonb,
+    'photo_urls', '["https://x/mix.jpg"]'::jsonb, 'worker_id', pg_temp.worker(),
+    'sprayed_at', now() + interval '30 seconds', 'submission_id', sub))
+$$;
+
+DO $$
+DECLARE
+  rep jsonb; c uuid; r jsonb;
+BEGIN
+  rep := public.submit_task_log(jsonb_build_object(
+    'tree_id', 'ZQ1-1', 'task_def_id', 'problem_report_v1', 'task_type', 'problem_report',
+    'worker_id', pg_temp.worker(), 'submitted_at', now(), 'form_opened_at', now(), 'qr_scanned_at', now(),
+    'qr_value', 'QR_ZQ1-1_v1', 'validation_status', 'passed', 'validation_flags', '[]'::jsonb,
+    'form_data', '{"problem_type":"leafhopper","location":["leaf"],"severity":"2","photo_spot":"x"}'::jsonb));
+  c := (rep->>'case_id')::uuid;
+  ASSERT c IS NOT NULL, 'leafhopper case: ' || rep::text;
+
+  r := pg_temp.kinds_spray('["leafhopper","hormone","fungicide","hormone"]'::jsonb, gen_random_uuid());
+  ASSERT r->>'error' IS NULL AND (r->>'treated')::int >= 1, 'mixed spray with leafhopper treats: ' || r::text;
+  ASSERT (SELECT spray_kinds = ARRAY['hormone', 'fungicide', 'leafhopper'] AND spray_kind = 'hormone'
+          FROM public.zone_sprays WHERE spray_id = (r->>'spray_id')::uuid), 'kinds stored in farm order, first in spray_kind';
+  ASSERT (SELECT done FROM public.case_todos WHERE case_id = c AND step_id = 'leafhopper_d0'), 'leafhopper day 0 done by the mixed spray';
+
+  ASSERT pg_temp.kinds_spray('["fungicide","perfume"]'::jsonb, gen_random_uuid())->>'error' = 'invalid_spray_kind', 'unknown kind in list refused';
+  -- 031's one-kind form still works and fills spray_kinds.
+  r := pg_temp.kind_spray('worm', gen_random_uuid());
+  ASSERT (SELECT spray_kinds = ARRAY['worm'] FROM public.zone_sprays WHERE spray_id = (r->>'spray_id')::uuid), 'single kind stored as a list';
+END $$;

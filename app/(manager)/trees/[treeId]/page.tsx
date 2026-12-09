@@ -13,7 +13,7 @@ import { api, errorBody } from "@/lib/client/api";
 import { formatDate, formatDateTime } from "@/lib/time";
 import { validationBadgeClass } from "@/lib/ui/badges";
 import { zoneKey } from "@/lib/treeId";
-import { sprayKindIcon } from "@/lib/zoneSprayKinds";
+import { sprayKindIcon, sprayKindsOf } from "@/lib/zoneSprayKinds";
 import type { GpsFix } from "@/lib/geo";
 import type { DateInputState } from "@/components/DateInputDMY";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
@@ -169,7 +169,7 @@ export default function ManagerTreeDetailPage() {
                 {formatDateTime(z.sprayed_at, lang)} · {z.whole_zone
                   ? tr("zoneSprayWhole", { zone: zoneKey(tree.zone, tree.side) })
                   : tr("zoneSprayRowsLabel", { zone: zoneKey(tree.zone, tree.side), from: z.row_from, to: z.row_to })}
-                {z.spray_kind ? ` · ${sprayKindIcon(z.spray_kind)} ${tr(`sprayKind_${z.spray_kind}` as "sprayKind_hormone")}` : ""}
+                {sprayKindsOf(z).map((k) => ` · ${sprayKindIcon(k)} ${tr(`sprayKind_${k}` as "sprayKind_hormone")}`).join("")}
                 {z.problem_type_id ? ` · ${problemName(z.problem_type_id)}` : ""}{z.note ? ` · ${z.note}` : ""}
               </li>
             ))}
