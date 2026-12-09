@@ -188,7 +188,8 @@ export const dict = {
   rangeAll: { th: "ทั้งหมด", my: "အားလုံး", en: "All time" },
   statFruitHarvested: { th: "ผลที่เก็บเกี่ยว", my: "ရိတ်သိမ်းရရှိသော အသီး", en: "Fruit harvested" },
   gradeLabelReject: { th: "ไม่ผ่าน", my: "ပယ်ဖျက်", en: "Reject" },
-  statLogsLabel: { th: "บันทึก", my: "မှတ်တမ်းများ", en: "Logs" },
+  statLogsLabel: { th: "บันทึกรายต้น", my: "အပင်လိုက် မှတ်တမ်းများ", en: "Tree records" },
+  statLogsZoneNote: { th: "พ่นยา/รดน้ำทั้งโซน ดูที่ \"งานประจำวัน\"", my: "ဇုန်လိုက် ဆေးဖျန်း/ရေလောင်း — \"နေ့စဉ်အလုပ်\" တွင်ကြည့်ပါ", en: "Zone sprays & watering: see \"Daily work\"" },
   noTreesFound: { th: "ไม่พบต้นทุเรียน", my: "ဒူးရင်းပင် မတွေ့ပါ", en: "No trees found" },
   daysAgoSuffix: { th: "วันที่แล้ว", my: "ရက် အရင်က", en: "days ago" },
   neverLoggedYet: { th: "ยังไม่มี", my: "မရှိသေးပါ", en: "None yet" },
@@ -398,7 +399,7 @@ export const dict = {
   // --- Metric explanations (ⓘ) ---
   help_openAlerts: { th: "ปัญหาที่ยังไม่ได้แก้ไขหรือปิด ไม่ขึ้นกับช่วงเวลาที่เลือก", my: "မဖြေရှင်းရသေးသော ပြဿနာများ၊ ရွေးထားသော အချိန်နှင့် မသက်ဆိုင်ပါ", en: "Issues not yet resolved or dismissed. Not affected by the time range." },
   help_urgentAlerts: { th: "ปัญหาที่ต้องจัดการทันที เช่น ศัตรูพืชรุนแรง หรือสงสัยว่าไม่ได้อยู่ที่ต้นจริง", my: "ချက်ချင်း ကိုင်တွယ်ရမည့် ပြဿနာများ ဥပမာ ပြင်းထန်သော ပိုးမွှား သို့မဟုတ် ပင်နားတွင် မရှိခဲ့ဟု သံသယရှိခြင်း", en: "Issues needing action now — e.g. severe pests, or a worker who may not have been at the tree." },
-  help_logs: { th: "จำนวนงานที่คนงานบันทึกในช่วงเวลาที่เลือก (ไม่รวมบันทึกที่ถูกยกเลิก)", my: "ရွေးထားသော အချိန်အတွင်း အလုပ်သမားများ တင်ခဲ့သော မှတ်တမ်းအရေအတွက် (ပယ်ဖျက်ထားသည်များ မပါ)", en: "Tasks workers logged in the selected period (voided records excluded)." },
+  help_logs: { th: "จำนวนงานที่คนงานบันทึกทีละต้นในช่วงเวลาที่เลือก (ไม่รวมบันทึกที่ถูกยกเลิก) การพ่นยาและรดน้ำทั้งโซนไม่นับตรงนี้ ดูได้ที่ \"งานประจำวัน\" ด้านบน", my: "ရွေးထားသော အချိန်အတွင်း အလုပ်သမားများ အပင်တစ်ပင်ချင်း တင်ခဲ့သော မှတ်တမ်းအရေအတွက် (ပယ်ဖျက်ထားသည်များ မပါ)။ ဇုန်လိုက် ဆေးဖျန်းခြင်းနှင့် ရေလောင်းခြင်းကို ဤနေရာတွင် မရေတွက်ပါ — အပေါ်ရှိ \"နေ့စဉ်အလုပ်\" တွင် ကြည့်ပါ", en: "Tasks workers logged tree by tree in the selected period (voided records excluded). Whole-zone sprays and watering aren't counted here — see \"Daily work\" at the top." },
   help_fruit: { th: "ผลที่เก็บเกี่ยวรวมทุกเกรดในช่วงเวลาที่เลือก", my: "ရွေးထားသော အချိန်အတွင်း အဆင့်အားလုံး စုစုပေါင်း ရိတ်သိမ်းရရှိသော အသီး", en: "Fruit harvested across all grades in the selected period." },
   help_staleTrees: { th: "ต้นที่ไม่มีใครบันทึกงานใดๆ มาแล้ว {n} วันขึ้นไป (หรือไม่เคยบันทึก) อาจถูกมองข้าม", my: "ရက် {n} နှင့်အထက် (သို့မဟုတ် တစ်ခါမျှ) မည်သူမျှ မှတ်တမ်းမတင်ရသေးသော ပင်များ — လျစ်လျူရှုခံရနိုင်သည်", en: "Trees nobody has logged any task on for {n}+ days (or ever) — they may be getting missed." },
   help_overdueSets: { th: "ชุดผลที่ยังเปิดอยู่ แต่เลยช่วงเก็บเกี่ยวที่คาดไว้แล้ว (วันออกดอก + อายุผลตามพันธุ์) ควรเก็บหรือปิดชุด", my: "ဖွင့်ထားဆဲ ဖြစ်သော်လည်း မျှော်မှန်းထားသော ရိတ်သိမ်းချိန် (ပွင့်သည့်ရက် + မျိုးအလိုက် ရင့်မှည့်ချိန်) ကျော်သွားသော အစုများ", en: "Open sets whose expected harvest window (bloom date + the variety's ripening time) has passed. Harvest or close them." },

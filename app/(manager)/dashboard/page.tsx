@@ -113,7 +113,10 @@ function Dashboard() {
           : [
               { label: tr("statOpenAlerts"), help: tr("help_openAlerts"), value: view.openAlerts, color: "text-caution-ink", href: "/alerts" },
               { label: tr("statUrgentAlerts"), help: tr("help_urgentAlerts"), value: view.urgentAlerts, color: "text-warning-ink", href: "/alerts?tier=tier_1" },
-              { label: tr("statLogsLabel"), help: tr("help_logs"), value: view.logs, color: "text-primary-ink", href: `/logs?${sliceQs}` },
+              { label: tr("statLogsLabel"), help: tr("help_logs"), value: view.logs, color: "text-primary-ink", href: `/logs?${sliceQs}`,
+                // Whole-zone sprays and watering aren't tree records — the farm read this
+                // tile as "the spray wasn't saved" (Dec 2026).
+                note: tr("statLogsZoneNote") },
               { label: tr("statFruitHarvested"), help: tr("help_fruit"), value: view.fruitTotal, color: "text-status-ink", href: `/logs?${sliceQs}&task=harvest` },
               {
                 label: tr("statStaleTrees", { n: overview.data!.staleDays }),
@@ -122,11 +125,12 @@ function Dashboard() {
                 href: `/trees?stale=1${zone ? `&zone=${zone}` : ""}`,
               },
               { label: tr("statOverdueSets"), help: tr("help_overdueSets"), value: view.overdueSets.length, color: "text-warning-ink", href: "#overdue-sets" },
-            ].map(({ label, help, value, color, href }) => (
+            ].map(({ label, help, value, color, href, note }: { label: string; help: string; value: number; color: string; href: string; note?: string }) => (
               <div key={label} className="relative rounded-lg border border-line bg-surface">
                 <Link href={href} className="block h-full rounded-lg p-4 pr-10 active:bg-surface-alt">
                   <p className="text-xs leading-snug text-muted">{label}</p>
                   <p className={`mt-1 text-3xl font-bold ${color}`}>{value}</p>
+                  {note && <p className="mt-1 text-xs leading-snug text-muted" data-testid="stat-logs-note">{note}</p>}
                 </Link>
                 <span className="absolute right-2 top-2">
                   <InfoTip text={help} label={label} />
