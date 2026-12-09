@@ -200,6 +200,13 @@ test.describe("problems", () => {
     await expect(form.getByTestId("suggested-products")).toHaveText(th("suggestedForKinds"));
     await expect(form.getByRole("checkbox", { name: /#47/ })).toContainText("ตรากระรอกแดง");
     await expect(form.getByRole("checkbox", { name: /#42/ })).toContainText("กล่องม่วง");
+    // Its photo opens full screen to compare with the shelf — without ticking the product.
+    await form.getByRole("button", { name: /#47/ }).first().click();
+    const zoom = page.getByTestId("photo-zoom");
+    await expect(zoom.getByRole("img")).toHaveAttribute("src", "/products/R47.jpg");
+    await zoom.getByRole("button", { name: th("productPhotoClose") }).click();
+    await expect(zoom).toHaveCount(0);
+    await expect(form.getByRole("checkbox", { name: /#47/ })).toHaveAttribute("aria-checked", "false");
     const save = form.getByRole("button", { name: th("submitButton") });
     await expect(save).toBeDisabled(); // the photo of the mix is still required
     await addPhoto(page, th("zoneSprayPhotos"));

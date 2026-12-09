@@ -104,7 +104,7 @@ FROM (VALUES
   ('R5',  'fertiliser',  'ถุง 1 กก.', '1 kg bag', '{flower_bud,fruit_enlarge}'),
   ('R6',  'fertiliser',  NULL, NULL, '{}'),
   ('R7',  'fertiliser',  NULL, NULL, '{}'),
-  ('R8',  'fertiliser',  'ถุงทอง', 'gold bag', '{flower_bud}'),
+  ('R8',  'fertiliser',  NULL, NULL, '{flower_bud}'),  -- ถุงทอง is the brand (a bottle)
   ('R9',  'fertiliser',  NULL, NULL, '{}'),
   ('R10', 'fertiliser',  NULL, NULL, '{}'),
   ('R11', 'fertiliser',  'ตราเจียไต๋', 'Chia Tai brand', '{}'),
