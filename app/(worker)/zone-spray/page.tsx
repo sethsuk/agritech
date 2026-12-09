@@ -14,6 +14,7 @@ import { ProductPicker } from "@/components/worker/ProductPicker";
 import { PhotoSet } from "@/components/worker/PhotoSet";
 import { NumericCounter } from "@/components/worker/NumericCounter";
 import { FormField } from "@/components/FormField";
+import { SelectedCheck } from "@/components/worker/SelectedCheck";
 import { SPRAY_KINDS, TREATING_KINDS, type SprayKind } from "@/lib/zoneSprayKinds";
 
 const UNITS = [
@@ -22,9 +23,10 @@ const UNITS = [
 
 /**
  * Zone spray (031): one record for a whole zone side, or some of its rows — no scanning tree
- * by tree (farm request). Reached from a zone's "Spray" button on /today with ?zone=&kind=
- * (the farm's 8 spray kinds); both can be changed here. A root rot / leafhopper spray also
- * records the treatment on those open cases. Seriously ill trees are still logged one by one.
+ * by tree (farm request). Reached from a zone's "Spray" button on /today with ?zone= (and
+ * optionally ?kind=, comma-separated). Any number of the farm's 8 spray kinds can be ticked —
+ * they're often mixed in one tank (032). A root rot / leafhopper spray also records the
+ * treatment on those open cases. Seriously ill trees are still logged one by one.
  */
 export default function ZoneSprayPage() {
   return (
@@ -48,8 +50,13 @@ function ZoneSprayForm() {
     ?.fields.find((f) => f.type === "product_picker")?.options ?? [], [defs.data]);
 
   const [zone, setZone] = useState<string>(params.get("zone") ?? "");
-  const [kind, setKind] = useState<SprayKind | "">(
-    SPRAY_KINDS.some((k) => k.kind === params.get("kind")) ? (params.get("kind") as SprayKind) : "");
+  const [kinds, setKinds] = useState<SprayKind[]>(() => {
+    const asked = (params.get("kind") ?? "").split(",");
+    return SPRAY_KINDS.map((k) => k.kind).filter((k) => asked.includes(k));
+  });
+  // Keep the farm's order, so the same picks always store the same list.
+  const toggleKind = (k: SprayKind) => setKinds((cur) =>
+    SPRAY_KINDS.map((x) => x.kind).filter((x) => (x === k ? !cur.includes(k) : cur.includes(x))));
   const [someRows, setSomeRows] = useState(false);
   const [rowFrom, setRowFrom] = useState("");
   const [rowTo, setRowTo] = useState("");
@@ -62,7 +69,7 @@ function ZoneSprayForm() {
 
   const from = Number(rowFrom), to = Number(rowTo);
   const rowsOk = !someRows || (Number.isInteger(from) && Number.isInteger(to) && from >= 1 && to >= from);
-  const ready = !!zone && !!kind && rowsOk && photos.length > 0 && !saving;
+  const ready = !!zone && kinds.length > 0 && rowsOk && photos.length > 0 && !saving;
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -74,7 +81,7 @@ function ZoneSprayForm() {
       const r = await api<{ trees: number | null; treated: number | null }>("/api/zone-sprays", {
         method: "POST",
         json: {
-          zone: z.zone, side: z.side, rowFrom: someRows ? from : null, rowTo: someRows ? to : null, sprayKind: kind,
+          zone: z.zone, side: z.side, rowFrom: someRows ? from : null, rowTo: someRows ? to : null, sprayKinds: kinds,
           products, amount, unit, photoUrls: photos, note: note.trim() || null, submissionId: submissionId.current,
         },
       });
@@ -109,14 +116,19 @@ function ZoneSprayForm() {
               })}
             </div>
           </FormField>
-          <FormField htmlFor="zs-kind" label={tr("sprayKindLabel")} required hint={kind && TREATING_KINDS.includes(kind) ? tr("sprayKindTreatsHint") : undefined}>
+          <FormField htmlFor="zs-kind" label={tr("sprayKindLabel")} required hint={kinds.some((k) => TREATING_KINDS.includes(k)) ? tr("sprayKindTreatsHint") : undefined}>
+            <p className="mb-2 text-sm text-muted">{tr("sprayKindPickAll")}</p>
             <div id="zs-kind" className="grid grid-cols-2 gap-2" role="group" aria-label={tr("sprayKindLabel")}>
-              {SPRAY_KINDS.map((k) => (
-                <button key={k.kind} type="button" aria-pressed={kind === k.kind} onClick={() => setKind(k.kind)}
-                  className={`min-h-14 rounded-lg px-3 text-left text-base font-semibold ${kind === k.kind ? "bg-primary text-white" : "border border-line bg-surface-alt text-body"}`}>
-                  <span aria-hidden>{k.icon}</span> {tr(`sprayKind_${k.kind}`)}
-                </button>
-              ))}
+              {SPRAY_KINDS.map((k) => {
+                const on = kinds.includes(k.kind);
+                return (
+                  <button key={k.kind} type="button" role="checkbox" aria-checked={on} onClick={() => toggleKind(k.kind)}
+                    className={`relative min-h-14 rounded-lg px-3 pr-9 text-left text-base font-semibold ${on ? "bg-primary-tint ring-2 ring-primary text-primary-ink" : "border border-line bg-surface-alt text-body"}`}>
+                    {on && <SelectedCheck />}
+                    <span aria-hidden>{k.icon}</span> {tr(`sprayKind_${k.kind}`)}
+                  </button>
+                );
+              })}
             </div>
           </FormField>
           <div className="space-y-3">

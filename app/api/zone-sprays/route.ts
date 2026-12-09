@@ -12,7 +12,10 @@ const BodySchema = z.object({
   /** Both null = the whole zone side. */
   rowFrom: z.number().int().min(1).max(999).nullable(),
   rowTo: z.number().int().min(1).max(999).nullable(),
-  /** The farm's spray kind; root rot / leafhopper also treat those open cases. */
+  /** The farm's spray kinds — any number mixed in one tank (032); root rot / leafhopper also
+   *  treat those open cases. */
+  sprayKinds: z.array(z.enum(SPRAY_KIND_VALUES)).max(SPRAY_KIND_VALUES.length).optional(),
+  /** One kind (031's form, from a page loaded before 032). */
   sprayKind: z.enum(SPRAY_KIND_VALUES).nullable().optional(),
   /** Before kinds: the problem it was sprayed for (treats that problem's cases). */
   problemTypeId: z.string().max(60).nullable().optional(),
@@ -23,7 +26,7 @@ const BodySchema = z.object({
   note: z.string().trim().max(1000).nullable().optional(),
   submissionId: z.string().uuid(),
 }).refine((b) => (b.rowFrom === null) === (b.rowTo === null) && (b.rowFrom === null || b.rowTo! >= b.rowFrom), { message: "rows" })
-  .refine((b) => !!b.sprayKind || !!b.problemTypeId, { message: "kind" });
+  .refine((b) => !!b.sprayKinds?.length || !!b.sprayKind || !!b.problemTypeId, { message: "kind" });
 
 const ERROR_STATUS: Record<string, number> = { invalid_problem_type: 422, invalid_spray_kind: 422, no_trees_in_range: 422 };
 
@@ -54,7 +57,7 @@ export async function POST(request: Request) {
 
   const { data, error } = await admin.rpc("log_zone_spray", {
     p: {
-      zone: b.zone, side: b.side, row_from: b.rowFrom, row_to: b.rowTo, spray_kind: b.sprayKind ?? null,
+      zone: b.zone, side: b.side, row_from: b.rowFrom, row_to: b.rowTo, spray_kinds: b.sprayKinds?.length ? b.sprayKinds : b.sprayKind ? [b.sprayKind] : [],
       problem_type_id: b.problemTypeId ?? null,
       products: b.products, amount: b.amount ?? null, unit: b.unit ?? null, photo_urls: b.photoUrls,
       note: b.note || null, worker_id: userId, sprayed_at: new Date().toISOString(), submission_id: b.submissionId,
@@ -75,7 +78,7 @@ export async function GET() {
   const { admin, userId, role } = gate;
   const since = new Date(Date.now() - 14 * 86_400_000).toISOString();
   const { data, error } = await admin.from("zone_sprays")
-    .select("spray_id, zone, side, row_from, row_to, whole_zone, spray_kind, problem_type_id, products, amount, unit, photo_urls, note, worker_id, sprayed_at, voided_at, workers(users(display_name, display_name_en))")
+    .select("spray_id, zone, side, row_from, row_to, whole_zone, spray_kind, spray_kinds, problem_type_id, products, amount, unit, photo_urls, note, worker_id, sprayed_at, voided_at, workers(users(display_name, display_name_en))")
     .gte("sprayed_at", since).order("sprayed_at", { ascending: false }).limit(100);
   if (error) {
     console.error("zone sprays load failed:", error);

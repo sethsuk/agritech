@@ -347,8 +347,11 @@ export interface DbZoneSpray {
   row_to: number;
   /** The whole zone side (row_from..row_to = its first..last row). */
   whole_zone: boolean;
-  /** The farm's spray kind (lib/zoneSprayKinds.ts); null before kinds existed. */
+  /** The first of spray_kinds (kept for code before 032); null before kinds existed. */
   spray_kind: string | null;
+  /** The farm's spray kinds (lib/zoneSprayKinds.ts), in the farm's order — several can be
+   *  mixed in one tank (032). Empty before kinds existed. Read through sprayKindsOf(). */
+  spray_kinds: string[];
   problem_type_id: string | null;
   products: string[];
   amount: number | null;
