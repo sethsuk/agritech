@@ -57,6 +57,9 @@ function ZoneSprayForm() {
   // Keep the farm's order, so the same picks always store the same list.
   const toggleKind = (k: SprayKind) => setKinds((cur) =>
     SPRAY_KINDS.map((x) => x.kind).filter((x) => (x === k ? !cur.includes(k) : cur.includes(x))));
+  // The shelf products listed under the ticked kinds come first (products.spray_kinds, 033).
+  const kindProducts = useMemo(() => productOptions
+    .filter((o) => o.kinds?.some((k) => (kinds as string[]).includes(k))).map((o) => o.value), [productOptions, kinds]);
   const [someRows, setSomeRows] = useState(false);
   const [rowFrom, setRowFrom] = useState("");
   const [rowTo, setRowTo] = useState("");
@@ -153,7 +156,8 @@ function ZoneSprayForm() {
           </div>
           <div className="rounded-lg border border-line bg-surface p-4">
             <p id="zs-products" className="mb-3 text-lg font-semibold text-body">🧴 {tr("productsUsedLabel")}</p>
-            <ProductPicker labelledBy="zs-products" options={productOptions} value={products} onChange={setProducts} />
+            <ProductPicker labelledBy="zs-products" options={productOptions} value={products} onChange={setProducts}
+              suggested={kindProducts} suggestedLabel={tr("suggestedForKinds")} />
           </div>
           <div className="rounded-lg border border-line bg-surface p-4">
             <p className="mb-3 text-lg font-semibold text-body">⚖️ {tr("amountUsedLabel")}</p>

@@ -94,6 +94,18 @@ test.describe("problems", () => {
       .eq("case_id", c!.case_id).eq("task_type", "problem_treat").single();
     expect([...(treat?.form_data as { product: string[] }).product].sort()).toEqual(["R20", "R46"]);
 
+    // A week on, the week-2 treatment shows the products to fetch from the shelf (R46, R47)
+    // right under its to-do, with the bottle description where the register has one.
+    const { data: pc } = await admin.from("problem_cases").select("plan_started_at").eq("case_id", c!.case_id).single();
+    await admin.from("problem_cases").update({ plan_started_at: new Date(Date.now() - 7 * 86400_000).toISOString() }).eq("case_id", c!.case_id);
+    await go(page, `/tree/${treeId}`);
+    const chips = page.getByTestId("problem-case").getByTestId("product-chips");
+    await expect(chips).toContainText("#46");
+    await expect(chips).toContainText("#47");
+    await expect(chips).toContainText("ตรากระรอกแดง");
+    await admin.from("problem_cases").update({ plan_started_at: pc!.plan_started_at }).eq("case_id", c!.case_id);
+    await go(page, `/tree/${treeId}`);
+
     // An extra check that says it looks recovered: the case waits for the crew lead.
     await page.getByTestId("problem-case").getByRole("link", { name: new RegExp(th("extraCheck")) }).click();
     await field(page, "อาการเทียบกับครั้งก่อน").getByRole("radio", { name: /ดีขึ้น/ }).click();
@@ -184,6 +196,10 @@ test.describe("problems", () => {
     await expect(rootRot).toHaveAttribute("aria-checked", "true");
     await expect(fungicide).toHaveAttribute("aria-checked", "true");
     await expect(form.getByText(th("sprayKindTreatsHint"))).toBeVisible();
+    // The ticked kinds' shelf products come first, with what the bottle looks like.
+    await expect(form.getByTestId("suggested-products")).toHaveText(th("suggestedForKinds"));
+    await expect(form.getByRole("checkbox", { name: /#47/ })).toContainText("ตรากระรอกแดง");
+    await expect(form.getByRole("checkbox", { name: /#42/ })).toContainText("กล่องม่วง");
     const save = form.getByRole("button", { name: th("submitButton") });
     await expect(save).toBeDisabled(); // the photo of the mix is still required
     await addPhoto(page, th("zoneSprayPhotos"));

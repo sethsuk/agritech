@@ -338,6 +338,14 @@ lifecycle in `problem_cases`, everything else derived. At most one live case per
   `string[]`, read through `photoUrls()` in `lib/photoValue.ts`). The crew lead (หัวหน้าคนงาน) is a **supervisor** (the `manager` role); there is no lead role.
 - **Burmese** for problem names/symptoms/steps lives in `supabase/seed/04_problems_my.sql`
   (runs after `03`, which fills `_my` with Thai); machine-translated, a fix is a seed edit.
+- **Products** are the farm's register (58, `product_id` `R27` = register #27; seed `03`).
+  Some workers can't read the names, so a product carries what helps match the shelf (`033`):
+  `package_*` (the bottle/bag: "ขวดฉลากฟ้า"), a photo (static `public/products/<id>.jpg`
+  listed in `lib/productPhotos.ts` — a deploy, no migrate) and `product_group`. `spray_kinds`
+  (draft, farm to confirm) puts a zone-spray kind's products first on `/zone-spray`; plan
+  steps' `suggested_products` show as photo chips under the treat to-do on the tree page
+  (`components/worker/ProductChips.tsx`). All reach the browser as product-picker options
+  via `lib/server/taskDefs.ts`.
 - **Plan** = the problem type's `problem_steps` (treat / check, `day_offset` from
   `plan_started_at`). Steps, problem types and products are **seed data**
   (`supabase/seed/03_problems.sql`, upserted on every `db:migrate`; unlisted rows deactivate) —

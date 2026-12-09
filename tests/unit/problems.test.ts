@@ -16,7 +16,10 @@ const catalog: Catalog = {
     { problem_type_id: "root_rot", problem_group: "disease", name_th: "รากเน่า", name_my: "รากเน่า", name_en: "Root rot", icon: "🫚" },
     { problem_type_id: "unknown", problem_group: "other", name_th: "ไม่แน่ใจ", name_my: "ไม่แน่ใจ", name_en: "Not sure", icon: "❓" },
   ],
-  products: [{ product_id: "R46", name_th: "#46", name_my: "#46", name_en: "#46" }],
+  products: [
+    { product_id: "R46", name_th: "#46", name_my: "#46", name_en: "#46", package_th: null, package_my: null, package_en: null, spray_kinds: ["root_rot"] },
+    { product_id: "R42", name_th: "#42", name_my: "#42", name_en: "#42", package_th: "กล่องม่วง", package_my: "ခရမ်းရောင်ဘူး", package_en: "purple box", spray_kinds: ["fungicide"] },
+  ],
 };
 const fields: TaskField[] = hydrateFields([
   { field_id: "problem_type", type: "problem_picker", label_icon: "", label: L, required: true },
@@ -31,7 +34,15 @@ const valid = { problem_type: "root_rot", location: ["root"], photo_spot: "https
 describe("problem form fields", () => {
   it("fills picker options from the catalog, grouped, plus none/other products", () => {
     expect(fields[0].options?.map((o) => [o.value, o.group])).toEqual([["root_rot", "disease"], ["unknown", "other"]]);
-    expect(fields[1].options?.map((o) => o.value)).toEqual(["R46", "none", "other"]);
+    expect(fields[1].options?.map((o) => o.value)).toEqual(["R46", "R42", "none", "other"]);
+  });
+
+  it("product options carry the shelf hint and spray kinds (farm: match the bottle on the shelf)", () => {
+    const [r46, r42] = fields[1].options!;
+    expect(r46.hint).toBeUndefined();
+    expect(r46.kinds).toEqual(["root_rot"]);
+    expect(r42.hint).toEqual({ th: "กล่องม่วง", my: "ခရမ်းရောင်ဘူး", en: "purple box" });
+    expect(r42.kinds).toEqual(["fungicide"]);
   });
 
   it("accepts a complete report", () => {

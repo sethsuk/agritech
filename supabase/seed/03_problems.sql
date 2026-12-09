@@ -49,12 +49,124 @@ SELECT id, th, th, en, form, rate_th, rate_en, ord, TRUE FROM (VALUES
   ('R46', '#46 ฟอสอีทิล-อะลูมิเนียม 80%', '#46 Fosetyl-aluminium 80%', 'powder',
           'พ่นใบ/ลำต้น 30–50 กรัม/น้ำ 20 ลิตร ทุก 1–2 เดือน; ทาแผล 80–150 กรัม/น้ำ 1 ลิตร', 'Spray 30–50 g / 20 L every 1–2 months; wound paint 80–150 g / 1 L', 46),
   ('R47', '#47 เมทาแลกซิล 25% WP (ตรากระรอกแดง)', '#47 Metalaxyl 25% WP (red squirrel)', 'powder', 'ตามฉลาก (ทาแผลหรือพ่น)', 'Per label (wound paint or spray)', 47),
-  ('R55', '#55 โดโลไมท์ 100% ตรามั่งคั่ง', '#55 Dolomite 100%', 'powder', 'ใช้เมื่อดินเป็นกรด (pH ต่ำกว่า 5.5)', 'Only for acidic soil (pH below 5.5)', 55)
+  ('R55', '#55 โดโลไมท์ 100% ตรามั่งคั่ง', '#55 Dolomite 100%', 'powder', 'ใช้เมื่อดินเป็นกรด (pH ต่ำกว่า 5.5)', 'Only for acidic soil (pH below 5.5)', 55),
+  -- Added 9 Dec 2026 from the farm's register sheet ("Durian_Orchard_Inventory"), so every
+  -- product on the shelf can be picked. Label rates are the sheet's, shortened.
+  ('R2',  '#2 ดวงตะวันเพชร 12-12-17 + Mg + S', '#2 Duang Tawan Phet 12-12-17 + Mg + S', 'granule', 'หว่านรอบทรงพุ่ม 0.5–2 กก./ต้น ทุก 15–20 วัน', 'Broadcast 0.5–2 kg per tree every 15–20 days', 2),
+  ('R3',  '#3 หมีไรเดอร์ ปุ๋ยอินทรีย์เคมี 6-3-18', '#3 Bear Rider organo-chemical 6-3-18', 'granule', '1–3 กก./ต้น ทุก 15–20 วัน', '1–3 kg per tree every 15–20 days', 3),
+  ('R4',  '#4 อะโกรเฟต 0-0-60 โพแทสเซียมคลอไรด์', '#4 Agrophate 0-0-60 potassium chloride', 'granule', '0.5–1 กก./ต้น (หลีกเลี่ยงในทุเรียน)', '0.5–1 kg per tree (avoid on durian)', 4),
+  ('R5',  '#5 ปุ๋ยเกล็ดมรกต ตรารุ่งอรุณ 5-25-35', '#5 Morakot foliar 5-25-35 (Rung Arun)', 'powder', 'พ่นใบ 30–100 กรัม/น้ำ 20 ลิตร ทุก 7–14 วัน', 'Foliar 30–100 g / 20 L every 7–14 days', 5),
+  ('R6',  '#6 เวสโก้ ปุ๋ยเกล็ด 30-20-10 + TE', '#6 Vesco foliar 30-20-10 + TE', 'powder', 'พ่นใบ 50–100 กรัม/น้ำ 20 ลิตร ทุก 7–10 วัน', 'Foliar 50–100 g / 20 L every 7–10 days', 6),
+  ('R12', '#12 อามานี่ (อะมิโน + ธาตุเสริม)', '#12 Amani (amino + micronutrients)', 'liquid', '10–20 ซีซี/น้ำ 20 ลิตร', '10–20 cc / 20 L', 12),
+  ('R13', '#13 Power Gold สาหร่ายเปิดตาดอก', '#13 Power Gold seaweed (flower buds)', 'liquid', '20–40 ซีซี/น้ำ 20 ลิตร ทุก 7–10 วัน', '20–40 cc / 20 L every 7–10 days', 13),
+  ('R14', '#14 สติมูเรล (อะมิโน 18 ชนิด)', '#14 Stimurel (18 amino acids)', 'liquid', '20–50 ซีซี/น้ำ 20 ลิตร', '20–50 cc / 20 L', 14),
+  ('R15', '#15 อามีน่า สาหร่ายเปิดตาดอก', '#15 Amina seaweed (flower buds)', 'liquid', '20 ซีซี/น้ำ 20 ลิตร', '20 cc / 20 L', 15),
+  ('R16', '#16 อามีน่า อะมิโนทางด่วน', '#16 Amina express amino', 'liquid', '20 ซีซี/น้ำ 20 ลิตร ทุก 7–10 วัน', '20 cc / 20 L every 7–10 days', 16),
+  ('R17', '#17 อัพไซส์ จัมโบ้ AAA (ขยายผล)', '#17 Upsize Jumbo AAA (fruit size)', 'liquid', '20–30 ซีซี/น้ำ 20 ลิตร ทุก 10–15 วัน', '20–30 cc / 20 L every 10–15 days', 17),
+  ('R19', '#19 บี-สตาร์ท (เร่งราก ฟื้นต้น)', '#19 B-Start (roots, recovery)', 'liquid', '60–80 ซีซี/น้ำ 20 ลิตร ทุก 5–7 วัน', '60–80 cc / 20 L every 5–7 days', 19),
+  ('R21', '#21 อะมิโนฮิวมิก ตราสิงโตน้ำเงิน', '#21 Amino humic (blue lion)', 'granule', 'หว่าน 1–5 กก./ต้น เดือนละครั้ง', 'Broadcast 1–5 kg per tree monthly', 21),
+  ('R24', '#24 บีที ชนิดน้ำ (ฆ่าหนอน)', '#24 Bt liquid (caterpillars)', 'liquid', '50–100 ซีซี/น้ำ 20 ลิตร', '50–100 cc / 20 L', 24),
+  ('R25', '#25 บิวเวอเรีย + เมตาไรเซียม ชนิดน้ำ', '#25 Beauveria + Metarhizium liquid', 'liquid', 'พ่นช่วงเย็นเท่านั้น ตามฉลาก', 'Spray in the evening only; per label', 25),
+  ('R26', '#26 กัปตัน เมธา+บิว Extra Plus', '#26 Captain Metha+Beau Extra Plus', 'powder', '50 กรัม/น้ำ 20–25 ลิตร', '50 g / 20–25 L', 26),
+  ('R29', '#29 ลูเฟนนูรอน + อีมาเมกตินเบนโซเอต', '#29 Lufenuron + emamectin benzoate', 'liquid', 'ตามฉลาก', 'Per label', 29),
+  ('R30', '#30 อีมา-เอ็กซ์ อีมาเมกตินเบนโซเอต 5% WG', '#30 Ema-X emamectin benzoate 5% WG', 'powder', '5–15 กรัม/น้ำ 20 ลิตร', '5–15 g / 20 L', 30),
+  ('R35', '#35 ฟลอนิคามิด 50% WG (กลุ่ม 29)', '#35 Flonicamid 50% WG (group 29)', 'powder', 'ตามฉลาก', 'Per label', 35),
+  ('R36', '#36 ไซเพอร์เมทริน 35% EC (กลุ่ม 3A)', '#36 Cypermethrin 35% EC (group 3A)', 'liquid', '5–25 ซีซี/น้ำ 20 ลิตร', '5–25 cc / 20 L', 36),
+  ('R40', '#40 เฮกซะโคนาโซล 5% SC (ทะเบียน 2142-2565)', '#40 Hexaconazole 5% SC (reg. 2142-2565)', 'liquid', '20–30 ซีซี/น้ำ 20 ลิตร เมื่อเริ่มพบโรค', '20–30 cc / 20 L when disease first appears', 40),
+  ('R41', '#41 เฮกซะโคนาโซล 5% SC (ฉลากน้ำเงิน)', '#41 Hexaconazole 5% SC (blue label)', 'liquid', '20–30 ซีซี/น้ำ 20 ลิตร เมื่อเริ่มพบโรค', '20–30 cc / 20 L when disease first appears', 41),
+  ('R45', '#45 โกลเทนเอ็ม 80 แมนโคเซบ 80% WP', '#45 Golten M 80 mancozeb 80% WP', 'powder', '30–50 กรัม/น้ำ 20 ลิตร ทุก 5–7 วัน', '30–50 g / 20 L every 5–7 days', 45),
+  ('R48', '#48 บอร์นวาน่า 80 WG ฟอสอีทิล-อะลูมิเนียม', '#48 Bornvana 80 WG fosetyl-aluminium', 'powder', 'พ่น 30–50 กรัม/น้ำ 20 ลิตร; ทาแผล 80–150 กรัม/น้ำ 1 ลิตร', 'Spray 30–50 g / 20 L; wound paint 80–150 g / 1 L', 48),
+  ('R49', '#49 ฟอสอีทิล-อะลูมิเนียม 80% WP', '#49 Fosetyl-aluminium 80% WP', 'powder', 'พ่น 50 กรัม/น้ำ 20 ลิตร; ทาแผล 80–150 กรัม/น้ำ 1 ลิตร', 'Spray 50 g / 20 L; wound paint 80–150 g / 1 L', 49),
+  ('R50', '#50 อาลีเอท 80 WG ฟอสอีทิล-อะลูมิเนียม', '#50 Aliette 80 WG fosetyl-aluminium', 'powder', 'ตามฉลาก (พ่นหรือทาแผล)', 'Per label (spray or wound paint)', 50),
+  ('R51', '#51 โกลฟอส-อี ฟอสอีทิล-อะลูมิเนียม', '#51 Glophos-E fosetyl-aluminium', 'powder', 'ตามฉลาก (พ่นหรือทาแผล)', 'Per label (spray or wound paint)', 51),
+  ('R52', '#52 ออกซิน NAA 4.5% (ขั้วเหนียว)', '#52 Auxin NAA 4.5% (fruit set)', 'liquid', '3–5 ซีซี/น้ำ 20 ลิตร', '3–5 cc / 20 L', 52),
+  ('R53', '#53 แพกโคลบิวทราซอล 25% SC', '#53 Paclobutrazol 25% SC', 'liquid', '80–120 ซีซี/น้ำ 20 ลิตร ระยะใบเพสลาด', '80–120 cc / 20 L at semi-mature leaf stage', 53),
+  ('R54', '#54 ไฮบริด เอสบี (ปรับสภาพน้ำ)', '#54 Hybrid SB (water conditioner)', 'liquid', '10–40 ซีซี/น้ำ 20 ลิตร ตามความกระด้างของน้ำ', '10–40 cc / 20 L depending on water hardness', 54),
+  ('R56', '#56 แพ็คดิค โกลด์ แพกโคลบิวทราซอล 25% SC', '#56 Pacdic Gold paclobutrazol 25% SC', 'liquid', '60–120 ซีซี/น้ำ 20 ลิตร ตามอายุต้น', '60–120 cc / 20 L by tree age', 56),
+  ('R57', '#57 โซเดียมไนโตรฟีโนเลต', '#57 Sodium nitrophenolate', 'powder', 'ตามฉลาก', 'Per label', 57),
+  ('R58', '#58 วีตอล (สารจับใบ)', '#58 Vitol (sticker / spreader)', 'liquid', '10–20 ซีซี/น้ำ 20 ลิตร', '10–20 cc / 20 L', 58)
 ) AS v(id, th, en, form, rate_th, rate_en, ord)
 ON CONFLICT (product_id) DO UPDATE SET
   name_th = EXCLUDED.name_th, name_my = EXCLUDED.name_my, name_en = EXCLUDED.name_en,
   form = EXCLUDED.form, label_rate_th = EXCLUDED.label_rate_th, label_rate_en = EXCLUDED.label_rate_en,
   sort_order = EXCLUDED.sort_order, active = TRUE;
+
+-- Group (the register's 4 groups + other), the bottle/bag as seen on the shelf (only where the
+-- sheet describes it; _my is in 04), and the zone-spray kinds each product is listed under.
+-- The kind mapping is a DRAFT read from the sheet's "รายละเอียด" column, for the farm to confirm.
+UPDATE public.products p SET
+  product_group = v.grp, package_th = v.pkg_th, package_en = v.pkg_en, spray_kinds = v.kinds
+FROM (VALUES
+  ('R1',  'fertiliser',  'กระสอบ 50 กก.', '50 kg sack', '{}'::text[]),
+  ('R2',  'fertiliser',  NULL, NULL, '{fruit_enlarge}'),
+  ('R3',  'fertiliser',  'กระสอบ 50 กก.', '50 kg sack', '{fruit_enlarge}'),
+  ('R4',  'fertiliser',  'กระสอบ 50 กก.', '50 kg sack', '{}'),
+  ('R5',  'fertiliser',  'ถุง 1 กก.', '1 kg bag', '{flower_bud,fruit_enlarge}'),
+  ('R6',  'fertiliser',  NULL, NULL, '{}'),
+  ('R7',  'fertiliser',  NULL, NULL, '{}'),
+  ('R8',  'fertiliser',  'ถุงทอง', 'gold bag', '{flower_bud}'),
+  ('R9',  'fertiliser',  NULL, NULL, '{}'),
+  ('R10', 'fertiliser',  NULL, NULL, '{}'),
+  ('R11', 'fertiliser',  'ตราเจียไต๋', 'Chia Tai brand', '{}'),
+  ('R12', 'fertiliser',  NULL, NULL, '{}'),
+  ('R13', 'fertiliser',  NULL, NULL, '{flower_bud}'),
+  ('R14', 'fertiliser',  NULL, NULL, '{}'),
+  ('R15', 'fertiliser',  NULL, NULL, '{flower_bud}'),
+  ('R16', 'fertiliser',  NULL, NULL, '{}'),
+  ('R17', 'fertiliser',  NULL, NULL, '{fruit_enlarge}'),
+  ('R18', 'fertiliser',  'ขวด 900 กรัม', '900 g bottle', '{}'),
+  ('R19', 'fertiliser',  NULL, NULL, '{}'),
+  ('R20', 'fertiliser',  NULL, NULL, '{}'),
+  ('R21', 'fertiliser',  'กระสอบ ตราสิงโตน้ำเงิน', 'sack, blue lion brand', '{root_rot}'),
+  ('R22', 'fertiliser',  NULL, NULL, '{}'),
+  ('R23', 'fertiliser',  NULL, NULL, '{}'),
+  ('R24', 'insecticide', NULL, NULL, '{insecticide,worm}'),
+  ('R25', 'insecticide', NULL, NULL, '{insecticide}'),
+  ('R26', 'insecticide', 'ถุง 500 กรัม', '500 g bag', '{insecticide,leafhopper}'),
+  ('R27', 'insecticide', 'ขวดฉลากฟ้า', 'blue-label bottle', '{insecticide,worm,leafhopper}'),
+  ('R28', 'insecticide', NULL, NULL, '{insecticide,worm,leafhopper}'),
+  ('R29', 'insecticide', NULL, NULL, '{insecticide,worm}'),
+  ('R30', 'insecticide', NULL, NULL, '{insecticide,worm}'),
+  ('R31', 'insecticide', NULL, NULL, '{insecticide}'),
+  ('R32', 'insecticide', 'ขวดฉลากชมพู', 'pink-label bottle', '{insecticide,leafhopper}'),
+  ('R33', 'insecticide', NULL, NULL, '{insecticide,leafhopper}'),
+  ('R34', 'insecticide', NULL, NULL, '{insecticide,leafhopper}'),
+  ('R35', 'insecticide', 'ถุงฉลากแดง', 'red-label bag', '{insecticide,leafhopper}'),
+  ('R36', 'insecticide', NULL, NULL, '{insecticide,worm,leafhopper}'),
+  ('R37', 'insecticide', NULL, NULL, '{insecticide}'),
+  ('R38', 'insecticide', NULL, NULL, '{insecticide,leafhopper}'),
+  ('R39', 'fungicide',   'ขวดขาวฝาแดง', 'white bottle, red cap', '{fungicide}'),
+  ('R40', 'fungicide',   'ขวดฟ้าฝาเหลือง', 'blue bottle, yellow cap', '{fungicide}'),
+  ('R41', 'fungicide',   'ขวดขาวฝาทอง', 'white bottle, gold cap', '{fungicide}'),
+  ('R42', 'fungicide',   'กล่องม่วง', 'purple box', '{fungicide}'),
+  ('R43', 'fungicide',   NULL, NULL, '{fungicide}'),
+  ('R44', 'fungicide',   'กล่องเขียว', 'green box', '{fungicide}'),
+  ('R45', 'fungicide',   'ถุงเหลือง', 'yellow bag', '{fungicide}'),
+  ('R46', 'root_rot',    NULL, NULL, '{root_rot}'),
+  ('R47', 'root_rot',    'ตรากระรอกแดง', 'red squirrel brand', '{root_rot}'),
+  ('R48', 'root_rot',    NULL, NULL, '{root_rot}'),
+  ('R49', 'root_rot',    'ถุงเขียว', 'green bag', '{root_rot}'),
+  ('R50', 'root_rot',    'ด้านหน้ามีรูปทุเรียน', 'durian picture on the front', '{root_rot}'),
+  ('R51', 'root_rot',    NULL, NULL, '{root_rot}'),
+  ('R52', 'other',       NULL, NULL, '{hormone}'),
+  ('R53', 'other',       NULL, NULL, '{hormone}'),
+  ('R54', 'other',       NULL, NULL, '{}'),
+  ('R55', 'other',       'กระสอบ', 'sack', '{}'),
+  ('R56', 'other',       NULL, NULL, '{hormone}'),
+  ('R57', 'other',       'ฉลากภาษาจีน', 'Chinese label', '{hormone}'),
+  ('R58', 'other',       NULL, NULL, '{}')
+) AS v(id, grp, pkg_th, pkg_en, kinds)
+WHERE p.product_id = v.id;
+
+-- Every active product has a group (a product added above without a row here fails loudly).
+DO $$
+DECLARE bad TEXT;
+BEGIN
+  SELECT string_agg(product_id, ', ') INTO bad FROM public.products WHERE active AND product_group IS NULL;
+  IF bad IS NOT NULL THEN
+    RAISE EXCEPTION 'products without a group: %', bad;
+  END IF;
+END $$;
 
 -- ---------------------------------------------------------------------------------
 -- Problem types (grouped for the picker; 'unknown' = "not sure", for the crew lead to diagnose)
