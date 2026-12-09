@@ -427,6 +427,11 @@ trees: each case's earliest due, not-done treat step gets a `problem_treat` log 
 `task_logs.zone_spray_id` (passed only by this RPC) with `qr_value = ''`. Follow-up checks
 still need a visit. `void_zone_spray` (logger same day, or staff) voids the spray and those
 treatments. Supervisor tree pages list the sprays that covered the tree.
+The supervisor's **daily work report** (`/work`, `app/api/manager/work`; linked at the top of
+the dashboard, desktop nav tab) shows per zone side, for a day or a Monday–Sunday week: watering,
+zone sprays (a spray that treats no case writes no `task_log`, so this is the only supervisor
+screen that shows it), tree records grouped by task (each opens `/logs/[logId]`), and what is
+outstanding *now* (`case_todos` via `actionableTodos`, visible `care_todos`). Read-only.
 After a problem report the tree page offers "send the photos to the LINE group"
 (`components/worker/ShareToLine.tsx`, phone share sheet; LINE share link as a fallback).
 

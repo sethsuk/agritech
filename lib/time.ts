@@ -52,6 +52,18 @@ export function formatDate(d: DateLike, lang: Lang): string {
   }).format(date);
 }
 
+/** "จ. 8" — short weekday + day of month of a `yyyy-mm-dd` Bangkok date (week strips). */
+export function formatWeekdayDay(isoDate: string, lang: Lang): string {
+  return new Intl.DateTimeFormat(LOCALE[lang], { timeZone: BKK_TZ, weekday: "short", day: "numeric" })
+    .format(new Date(`${isoDate}T12:00:00+07:00`));
+}
+
+/** "14:05" — time of day, Bangkok. */
+export function formatTime(d: DateLike, lang: Lang): string {
+  return new Intl.DateTimeFormat(LOCALE[lang], { timeZone: BKK_TZ, hour: "2-digit", minute: "2-digit", hour12: false })
+    .format(toDate(d));
+}
+
 /** Bangkok calendar date of an instant, as `yyyy-mm-dd`. */
 export function bkkDate(d: DateLike = new Date()): string {
   return new Date(toDate(d).getTime() + BKK_OFFSET_MS).toISOString().slice(0, 10);
