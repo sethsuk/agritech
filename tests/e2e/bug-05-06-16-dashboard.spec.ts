@@ -64,6 +64,8 @@ test("bug 6 — tapping ⓘ explains 'trees not checked' and 'sets past harvest 
 test("bug 16 — the Logs and Fruit tiles open the Logs page on the same slice", async ({ page }) => {
   await page.getByRole("button", { name: th("rangeMonth"), exact: true }).click();
   await expect(page).toHaveURL(/range=month/);
+  // Zone sprays/watering aren't tree records — the tile says where to find them.
+  await expect(page.getByTestId("stat-logs-note")).toHaveText(th("statLogsZoneNote"));
   await page.getByRole("main").getByRole("link", { name: new RegExp(`^${th("statLogsLabel")} \\d`) }).click();
   await expect(page).toHaveURL(/\/logs\?range=month/);
   await expect(page.getByRole("heading", { name: new RegExp(th("logsTitle")) })).toBeVisible();

@@ -4,10 +4,41 @@
 --
 -- Machine-made translations (Dec 2026), to be checked by a Burmese-speaking worker; fix a
 -- wording here. A step or problem missing from this file simply keeps the Thai text.
--- Products: their Burmese name is the English one (brand names and register numbers read
--- better in Latin script than in Thai for Burmese speakers).
+-- Products: register number, brand and strength stay in Latin script (that's what's printed
+-- on the bottle); the active ingredient and what it's for are in Burmese (farm request, 9 Dec
+-- 2026: "ชื่อยา ขอภาษาพม่าด้วย"). A product missing from the list falls back to English.
 
 UPDATE public.products SET name_my = name_en;
+
+UPDATE public.products p SET name_my = v.name_my
+FROM (VALUES
+  ('R1',  '#1 CHARLEEPHATE 16-16-16 + ဆာလ်ဖာ 2% (ဓာတ်မြေဩဇာ)'),
+  ('R7',  '#7 Vega မဂ္ဂနီဆီယမ် ချီလိတ် 30,000 ppm'),
+  ('R8',  '#8 Thung Thong ဇင့် (Zn 10%)'),
+  ('R9',  '#9 Promax မဂ္ဂနီဆီယမ် + ဘိုရွန်'),
+  ('R10', '#10 Fomax ကယ်လ်ဆီယမ်-ဘိုရွန် 400'),
+  ('R11', '#11 Nourish, Chia Tai ကယ်လ်ဆီယမ်-ဘိုရွန် (Ca 7% B 1%)'),
+  ('R18', '#18 Grow Root (အမြစ်ထွက်စေဆေး)'),
+  ('R20', '#20 Echrin ဟျူးမစ် (မြေဩဇာ)'),
+  ('R22', '#22 Mr. Win အမိုင်နို ဟျူးမစ် (မြေဩဇာ)'),
+  ('R23', '#23 မဂ္ဂနီဆီယမ် အမိုင်နို ချီလိတ်'),
+  ('R27', '#27 အဘာမက်တင် 1.8% EC (ပိုးသတ်ဆေး)'),
+  ('R28', '#28 အဘာမက်တင် 1.8% EC (ပိုးသတ်ဆေး၊ အုပ်စု 6)'),
+  ('R31', '#31 အီမီဒါကလိုပရစ် 10% SL (ပိုးသတ်ဆေး၊ အုပ်စု 4A)'),
+  ('R32', '#32 ဖီပရိုနီလ် (ပိုးသတ်ဆေး၊ အုပ်စု 2B)'),
+  ('R33', '#33 ဖီပရိုနီလ် 5% SC (ပိုးသတ်ဆေး)'),
+  ('R34', '#34 ဖီပရိုနီလ် 5% SC (ပိုးသတ်ဆေး၊ မှတ်ပုံတင် 163-2559)'),
+  ('R37', '#37 အီမီဒါကလိုပရစ် 10% SL (ပိုးသတ်ဆေး၊ မှတ်ပုံတင် 588-2569)'),
+  ('R38', '#38 သိုင်ယာမီသောက်ဇမ် 25% WG (ပိုးသတ်ဆေး၊ အုပ်စု 4A)'),
+  ('R39', '#39 ဟက်ဇာကိုနာဇို 5% SC (မှိုသတ်ဆေး)'),
+  ('R42', '#42 ကလိုရိုသာလိုနီလ် 75% WP (မှိုသတ်ဆေး၊ ခရမ်းရောင်ဘူး)'),
+  ('R43', '#43 Chlorobin ကလိုရိုသာလိုနီလ် + အာဇောက်ဆီစထရိုဘင် (မှိုသတ်ဆေး)'),
+  ('R44', '#44 မန်ကိုဇက် 80% WP (မှိုသတ်ဆေး)'),
+  ('R46', '#46 ဖော့စက်သီလ်-အလူမီနီယမ် 80% (မှိုသတ်ဆေး၊ အမြစ်ပုပ်)'),
+  ('R47', '#47 မက်တာလက်ဇီလ် 25% WP (မှိုသတ်ဆေး၊ ရှဉ့်နီတံဆိပ်)'),
+  ('R55', '#55 ဒိုလိုမိုက် ထုံး 100% (မြေချဉ်ပြင်ရန်)')
+) AS v(product_id, name_my)
+WHERE p.product_id = v.product_id;
 
 UPDATE public.problem_types pt SET
   name_my = v.name_my, symptoms_my = v.sym_my, close_criteria_my = v.close_my
