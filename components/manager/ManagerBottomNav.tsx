@@ -14,8 +14,9 @@ const TABS: Tab[] = [
   { href: "/logs",      labelKey: "navLogs",     icon: "📝" },
   { href: "/workers",   labelKey: "navWorkers",  icon: "👷" },
   { href: "/trees",     labelKey: "navTrees",    icon: "🌳" },
-  // Phones reach Problems from the dashboard's problem tiles: a 6th/7th bottom tab is too
-  // narrow to tap at 375 px.
+  // Phones reach Daily work from the link at the top of the dashboard and Problems from its
+  // problem tiles: a 6th/7th bottom tab is too narrow to tap at 375 px.
+  { href: "/work",      labelKey: "navWork",     icon: "📋", desktopOnly: true },
   { href: "/problems",  labelKey: "navProblems", icon: "🩺", desktopOnly: true },
   { href: "/plans",     labelKey: "plansTitle",  icon: "🌱", desktopOnly: true },
 ];

@@ -30,6 +30,7 @@ export const qk = {
   problems: ["problems"] as const,
   plans: ["plans"] as const,
   zoneSprays: ["zoneSprays"] as const,
+  work: (date: string, span: string) => ["work", date, span] as const,
   problem: (id: string) => ["problem", id] as const,
 };
 
@@ -386,5 +387,49 @@ export function useMyLogTrail(logId: string) {
     queryKey: qk.myLog(logId),
     queryFn: () => api<{ rootLogId: string; trail: import("@/types/database").DbTaskLog[] }>(`/api/my-logs/${logId}`),
     staleTime: 0,
+  });
+}
+
+// --- Daily work report (/work) ---
+
+/** GET /api/manager/work — one day's (or week's) work per zone side, and what's outstanding now. */
+export interface WorkReport {
+  today: string;
+  date: string;
+  span: "day" | "week";
+  /** The Bangkok days covered (the week runs Monday–Sunday). */
+  from: string;
+  to: string;
+  zones: { zone: string; side: string; trees: number }[];
+  watering: {
+    routine_log_id: string; zone: string; side: string; day: string; worker_id: string; worker_name: string;
+    duration_minutes: number | null; note: string | null; created_at: string;
+  }[];
+  sprays: (Pick<DbZoneSpray, "spray_id" | "zone" | "side" | "row_from" | "row_to" | "whole_zone" | "spray_kind"
+    | "problem_type_id" | "products" | "amount" | "unit" | "photo_urls" | "note" | "worker_id" | "sprayed_at" | "voided_at">
+    & { worker_name: string; day: string; spray_kinds?: string[] })[];
+  logs: Pick<EffectiveTaskLog, "log_id" | "tree_id" | "zone" | "side" | "task_def_id" | "task_type" | "worker_id"
+    | "worker_name" | "submitted_at" | "validation_status" | "qr_value">[];
+  /** Problem-case to-dos due today or overdue, as /today shows them (current, not as of `date`). */
+  caseTodos: {
+    todo_key: string; case_id: string; tree_id: string; zone: string; side: string; kind: "treat" | "check";
+    due_date: string; overdue: boolean;
+    problem: { name_th: string; name_my: string; name_en: string; icon: string };
+  }[];
+  /** Care-plan steps whose window has started and aren't done (current). */
+  careTodos: Pick<CareTodo, "todo_key" | "plan_id" | "tree_id" | "zone" | "side" | "step_id" | "title_th" | "title_my"
+    | "title_en" | "end_date" | "overdue" | "staff_only">[];
+  /** Product names by register id, for the sprays. */
+  products: Record<string, { th: string; my: string; en: string }>;
+}
+
+export function useWorkReport(date: string, span: "day" | "week") {
+  return useQuery({
+    queryKey: qk.work(date, span),
+    queryFn: () => api<WorkReport>(`/api/manager/work?date=${date}&span=${span}`),
+    // Work is logged all day: a supervisor checking in the afternoon should see the morning's.
+    staleTime: 60_000,
+    refetchOnWindowFocus: true,
+    placeholderData: keepPreviousData,
   });
 }

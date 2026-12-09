@@ -71,6 +71,18 @@ function Dashboard() {
         />
       </div>
 
+      {/* Daily work report: the owner's "did every zone get its work done?" — one tap from here
+          on a phone (the bottom bar has no room for it). */}
+      <Link href="/work" data-testid="dashboard-work-link"
+        className="mb-4 flex min-h-15 items-center gap-3 rounded-lg border-2 border-primary bg-surface px-4 py-3 active:bg-primary-tint">
+        <span aria-hidden className="text-2xl">📋</span>
+        <span className="min-w-0 flex-1">
+          <span className="block text-base font-semibold text-primary-ink">{tr("navWork")}</span>
+          <span className="block text-sm text-muted">{tr("workDashLink")}</span>
+        </span>
+        <span aria-hidden className="text-lg text-primary-ink">›</span>
+      </Link>
+
       {/* Filters */}
       <div className="mb-6 space-y-3">
         <PeriodBar
