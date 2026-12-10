@@ -50,4 +50,19 @@ test.describe("daily work report", () => {
     await expect(page).toHaveURL(/date=\d{4}-\d{2}-\d{2}/);
     await expect(page.getByRole("button", { name: th("workBackToToday") })).toBeVisible();
   });
+  test("a supervisor's tree page names who logged a zone spray and labels their note", async ({ page }) => {
+    const tree = await freshTree();
+    const w1 = await workerId("worker1");
+    const note = "အပင်ရောဂါကာကွယ်ဆေး"; // a Burmese worker's own words, as on prod (Dec 2026)
+    const { error } = await admin.rpc("log_zone_spray", { p: {
+      zone: "Z", side: "L", spray_kind: "hormone", products: ["none"], photo_urls: ["https://example.invalid/mix.jpg"],
+      note, worker_id: w1, sprayed_at: new Date().toISOString(), submission_id: crypto.randomUUID(),
+    } });
+    expect(error).toBeNull();
+    await loginAs(page, "manager");
+    await go(page, `/trees/${tree}`);
+    const item = page.getByTestId("tree-zone-spray").filter({ hasText: note }).first();
+    await expect(item).toContainText(th("amendedBy", { name: "" }).trim());
+    await expect(item.getByTestId("tree-zone-spray-note")).toHaveText(`📝 ${th("zoneSprayNote")}: “${note}”`);
+  });
 });

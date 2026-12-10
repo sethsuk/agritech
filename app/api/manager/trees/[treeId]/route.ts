@@ -5,6 +5,7 @@ import { plantedDateProblem, todayBkk } from "@/lib/time";
 import { canonicalVariety } from "@/lib/i18n/varieties";
 import { TREE_LOCATION_MAX_ACCURACY_M } from "@/lib/geo";
 import type { DbTree } from "@/types/database";
+import { personName } from "@/lib/personName";
 
 // GET   /api/manager/trees/:treeId — tree + live status + every set (with derived
 //       counts) + recent logs (corrections applied, voids removed) + open alerts + problem cases.
@@ -44,7 +45,7 @@ export async function GET(_request: Request, ctx: { params: Promise<{ treeId: st
 
   // Zone sprays (031) whose row range covered this tree.
   const { data: zoneSprays } = await admin.from("zone_sprays")
-    .select("spray_id, row_from, row_to, whole_zone, spray_kind, spray_kinds, problem_type_id, products, note, sprayed_at")
+    .select("spray_id, row_from, row_to, whole_zone, spray_kind, spray_kinds, problem_type_id, products, note, sprayed_at, workers(users(display_name, display_name_en))")
     .eq("zone", tree.data.zone).eq("side", tree.data.side).is("voided_at", null)
     .lte("row_from", tree.data.row_num).gte("row_to", tree.data.row_num)
     .order("sprayed_at", { ascending: false }).limit(10);
@@ -58,7 +59,11 @@ export async function GET(_request: Request, ctx: { params: Promise<{ treeId: st
     cases: cases.data ?? [],
     plans: plans.data ?? [],
     planTodos: planTodos.data ?? [],
-    zoneSprays: zoneSprays ?? [],
+    // Who logged it: a note is their own words, often in their own language (farm, Dec 2026).
+    zoneSprays: (zoneSprays ?? []).map(({ workers, ...z }) => ({
+      ...z,
+      worker_name: personName((workers as unknown as { users: { display_name: string; display_name_en: string | null } | null } | null)?.users),
+    })),
   });
 }
 
