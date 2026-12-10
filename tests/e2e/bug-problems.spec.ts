@@ -1,5 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
-import { admin, field, freshTree, go, loginAs, openTask, submitTask, th, workerId } from "./helpers";
+import { admin, field, fillQuickTask, freshTree, go, loginAs, openTask, QUICK_TASK, submitTask, th, workerId } from "./helpers";
 
 /**
  * Problems on a phone (024): report root rot with a photo → it shows on the tree page and on
@@ -144,6 +144,12 @@ test.describe("problems", () => {
     await expect(page.getByTestId("problem-case")).toHaveCount(2);
     // The saved banner offers to send the photos to the farm's LINE group.
     await expect(page.getByTestId("share-to-line")).toBeVisible();
+    // Review #4: a later, different save on the tree must not offer this old report for LINE.
+    await openTask(page, tree, QUICK_TASK);
+    await fillQuickTask(page);
+    await submitTask(page);
+    await expect(page).toHaveURL(new RegExp(`/tree/${tree}\\?saved=1$`));
+    await expect(page.getByTestId("share-to-line")).toHaveCount(0);
     const { data: cases } = await admin.from("problem_cases").select("problem_type_id, report_log_id").eq("tree_id", tree);
     expect(cases?.map((c) => c.problem_type_id).sort()).toEqual(["root_rot", "thrips"]);
     const { data: logs } = await admin.from("task_logs").select("form_data")
@@ -210,9 +216,14 @@ test.describe("problems", () => {
     const save = form.getByRole("button", { name: th("submitButton") });
     await expect(save).toBeDisabled(); // the photo of the mix is still required
     await addPhoto(page, th("zoneSprayPhotos"));
+    // …and a product ("no product" counts): its treatment logs must pass the treatment form's checks.
+    await expect(save).toBeDisabled();
+    await form.getByRole("checkbox", { name: /#47/ }).click();
     await save.click();
     await expect(page).toHaveURL(/\/today$/);
     await expect.poll(treatDone).toBe(true);
+    const { data: treat } = await admin.from("task_logs").select("form_data").eq("case_id", caseId).eq("task_type", "problem_treat").single();
+    expect((treat?.form_data as { product: string[] }).product).toEqual(["R47"]);
     await expect(zone).toContainText(th("sprayKind_root_rot"));
     await expect(zone).toContainText(th("sprayKind_fungicide"));
     const item = page.getByTestId("zone-spray-item").filter({ hasText: `ZL` }).first();

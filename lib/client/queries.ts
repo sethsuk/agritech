@@ -4,7 +4,7 @@
  * Query hooks + response types for every page — one place that knows the API shapes
  * and cache keys. Pages call these instead of hand-rolling fetch() in useEffect.
  */
-import { useQuery, keepPreviousData } from "@tanstack/react-query";
+import { useQuery, keepPreviousData, type QueryClient } from "@tanstack/react-query";
 import { api } from "./api";
 import type { Side } from "@/lib/treeId";
 import type { DbZoneSpray, TodayPlanTree, AlertCategory, AlertStatus, AlertTier, CarePlanState, CareTodo, CaseTodo, DbAlert, DbProblemCaseAction, DbProblemType, DbTaskDefinition, DbTree, EffectiveTaskLog, ProblemCaseListRow, ProblemCaseLog, ProblemCaseState, SetState, TreeSummary, ValidationStatus, WorkerLanguage, WorkerProblemTimeliness, WorkerTrustTier, ZoneTodo } from "@/types/database";
@@ -33,6 +33,18 @@ export const qk = {
   work: (date: string, span: string) => ["work", date, span] as const,
   problem: (id: string) => ["problem", id] as const,
 };
+
+/**
+ * After a zone spray or its undo: the spray logs (or voids) treatments on many trees at once,
+ * so every screen showing a tree's or case's to-dos, or counting records, is out of date.
+ * Prefix keys: every tree / case page cached so far.
+ */
+export function invalidateSprayedTrees(queryClient: QueryClient) {
+  for (const queryKey of [qk.zoneSprays, qk.today, ["tree"], ["workerTree"], qk.trees, qk.problems, ["problem"],
+    ["work"], qk.overview, qk.myLogs]) {
+    queryClient.invalidateQueries({ queryKey });
+  }
+}
 
 // --- Shared ---
 

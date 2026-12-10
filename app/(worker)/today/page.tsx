@@ -8,7 +8,7 @@ import { t } from "@/lib/i18n/t";
 import { useT } from "@/lib/i18n/LanguageContext";
 import { errorMessage } from "@/lib/i18n/labels";
 import { api, errorBody } from "@/lib/client/api";
-import { qk, useToday, useZoneSprays, type Today, type TodayTodo, type ZoneSprayRow } from "@/lib/client/queries";
+import { invalidateSprayedTrees, qk, useToday, useZoneSprays, type Today, type TodayTodo, type ZoneSprayRow } from "@/lib/client/queries";
 import { zoneKey } from "@/lib/treeId";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { formatDateTime } from "@/lib/time";
@@ -341,8 +341,7 @@ function ZoneSprayItem({ spray: s, lang }: { spray: ZoneSprayRow; lang: Paramete
     try {
       await api(`/api/zone-sprays/${s.spray_id}`, { method: "DELETE" });
       toast.success(tr("zoneSprayUndone"));
-      queryClient.invalidateQueries({ queryKey: qk.zoneSprays });
-      queryClient.invalidateQueries({ queryKey: qk.today });
+      invalidateSprayedTrees(queryClient);
     } catch (err) {
       toast.error(errorMessage(errorBody(err), lang));
     } finally {

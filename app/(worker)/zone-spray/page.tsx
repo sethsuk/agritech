@@ -7,7 +7,7 @@ import { toast } from "sonner";
 import { useT } from "@/lib/i18n/LanguageContext";
 import { errorMessage } from "@/lib/i18n/labels";
 import { api, errorBody } from "@/lib/client/api";
-import { qk, useTaskDefs, useToday } from "@/lib/client/queries";
+import { invalidateSprayedTrees, useTaskDefs, useToday } from "@/lib/client/queries";
 import { zoneKey } from "@/lib/treeId";
 import { WorkerHeader } from "@/components/worker/WorkerHeader";
 import { ProductPicker } from "@/components/worker/ProductPicker";
@@ -72,7 +72,9 @@ function ZoneSprayForm() {
 
   const from = Number(rowFrom), to = Number(rowTo);
   const rowsOk = !someRows || (Number.isInteger(from) && Number.isInteger(to) && from >= 1 && to >= from);
-  const ready = !!zone && kinds.length > 0 && rowsOk && photos.length > 0 && !saving;
+  // A product is required ("no product" counts), as on the treatment form: the spray's
+  // treatment logs must pass that form's checks if they're ever corrected.
+  const ready = !!zone && kinds.length > 0 && rowsOk && products.length > 0 && photos.length > 0 && !saving;
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -89,8 +91,7 @@ function ZoneSprayForm() {
         },
       });
       toast.success(tr("zoneSprayDone", { trees: r.trees ?? 0, treated: r.treated ?? 0 }));
-      queryClient.invalidateQueries({ queryKey: qk.zoneSprays });
-      queryClient.invalidateQueries({ queryKey: qk.today });
+      invalidateSprayedTrees(queryClient);
       router.replace("/today");
     } catch (err) {
       toast.error(errorMessage(errorBody(err), lang));
@@ -155,13 +156,13 @@ function ZoneSprayForm() {
             )}
           </div>
           <div className="rounded-lg border border-line bg-surface p-4">
-            <p id="zs-products" className="mb-3 text-lg font-semibold text-body">🧴 {tr("productsUsedLabel")}</p>
+            <p id="zs-products" className="mb-3 text-lg font-semibold text-body">🧴 {tr("productsUsedLabel")} <span className="text-warning-ink">*</span></p>
             <ProductPicker labelledBy="zs-products" options={productOptions} value={products} onChange={setProducts}
               suggested={kindProducts} suggestedLabel={tr("suggestedForKinds")} />
           </div>
           <div className="rounded-lg border border-line bg-surface p-4">
             <p className="mb-3 text-lg font-semibold text-body">⚖️ {tr("amountUsedLabel")}</p>
-            <NumericCounter value={amount} min={0} max={100000} step={0.5} onChange={(v) => setAmount(v)} />
+            <NumericCounter value={amount} min={0} max={10000} step={0.5} onChange={(v) => setAmount(v)} />
             <div className="mt-3 flex gap-2" role="group" aria-label={tr("amountUsedLabel")}>
               {UNITS.map((u) => (
                 <button key={u.value} type="button" aria-pressed={unit === u.value} onClick={() => setUnit(unit === u.value ? null : u.value)}

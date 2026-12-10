@@ -9,7 +9,7 @@ import { useT } from "@/lib/i18n/LanguageContext";
 import { errorMessage, fmt, rejectionMessage } from "@/lib/i18n/labels";
 import { dict } from "@/lib/i18n/dictionary";
 import { photoUrls } from "@/lib/photoValue";
-import { saveShareReport } from "@/lib/client/shareReport";
+import { clearShareReport, saveShareReport } from "@/lib/client/shareReport";
 import { varietyName } from "@/lib/i18n/varieties";
 import { firstMissingRequiredField } from "@/lib/validation/fields";
 import { api, ApiError, errorBody } from "@/lib/client/api";
@@ -217,7 +217,9 @@ function TaskForm() {
       });
       submittedRef.current = true;
       clearDraft();
+      // Only this save's report may be offered for LINE: any other save drops an unshared old one.
       if (taskDef.task_type === "problem_report") rememberReportForShare();
+      else clearShareReport();
       if (data.validationFlags?.length) toast.success(tr("submitFlagged"));
       queryClient.invalidateQueries({ queryKey: qk.workerTree(treeId) });
       queryClient.invalidateQueries({ queryKey: qk.myLogs });
@@ -414,7 +416,7 @@ function TaskForm() {
         // Farm report (Dec 2026): workers pressed Back when done and found no way to save —
         // so saving is the first choice here; after it, the tree page offers "scan next tree".
         confirmLabel={tr("exitFormSave")}
-        onConfirm={() => { setConfirmExit(false); formRef.current?.requestSubmit(); }}
+        onConfirm={() => { setConfirmExit(false); submitForm(formRef.current); }}
         altLabel={tr("exitFormDiscard")}
         altDestructive
         onAlt={() => { setConfirmExit(false); submittedRef.current = true; clearDraft(); goToTree(); }}
@@ -444,4 +446,12 @@ function GpsChip({ gps, onRetry }: { gps: GpsState; onRetry: () => void }) {
       </button>
     </div>
   );
+}
+
+/** form.requestSubmit() runs validation + onSubmit; iOS Safari < 16 lacks it, so fall back to a
+ *  submit event (the handler does its own checks, so nothing is skipped). */
+function submitForm(form: HTMLFormElement | null) {
+  if (!form) return;
+  if (typeof form.requestSubmit === "function") form.requestSubmit();
+  else form.dispatchEvent(new Event("submit", { cancelable: true, bubbles: true }));
 }

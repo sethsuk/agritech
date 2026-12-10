@@ -428,7 +428,7 @@ one). Like watering, `/today` has a row per zone with a "Spray" button that open
 any number of the farm's 8 **spray kinds** (`lib/zoneSprayKinds.ts`; they're mixed in one tank,
 so `zone_sprays.spray_kinds` is a list since `032` — read it through `sprayKindsOf()`; the old
 `spray_kind` holds the first), whole zone or some rows (`whole_zone`; no rows sent = the zone side's first..last row),
-products, amount (optional), 1–4 photos of the mix (required). Only the clear-match kinds treat cases
+products (required; "no product" counts — the treatment logs it writes must pass `problem_treat_v1`'s checks, or a later correction is stuck), amount (optional, ≤ 10000), 1–4 photos of the mix (required). Only the clear-match kinds treat cases
 (owner's ruling, `zone_spray_kind_problems`; a mixed spray treats every listed kind's): root rot → root/base rot, leafhopper → leafhopper;
 the rest only record the spray (`problem_type_id` is the pre-kinds way, still accepted).
 `log_zone_spray` records the **treatment** of every open case of those problems on the covered

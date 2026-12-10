@@ -81,6 +81,11 @@ export function addDays(isoDate: string, n: number): string {
   return d.toISOString().slice(0, 10);
 }
 
+/** A real `yyyy-mm-dd` calendar date ("2026-02-30" parses in V8 but rolls over, and Postgres rejects it). */
+export function isRealDate(s: string): boolean {
+  return /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(s)) && addDays(s, 0) === s;
+}
+
 /** Calendar days from `from` to `to` (both `yyyy-mm-dd`); negative if `to` is earlier. */
 export function daysBetween(from: string, to: string): number {
   return Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000);

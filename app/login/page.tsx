@@ -11,6 +11,7 @@ import { toAuthPassword } from "@/lib/auth/pin";
 import { LanguageToggle } from "@/components/LanguageToggle";
 import { FormField } from "@/components/FormField";
 import type { Lang } from "@/lib/i18n/t";
+import { personName } from "@/lib/personName";
 
 /** Workers have no email: "worker1" signs in as worker1@farm.local. */
 const toEmail = (id: string) => {
@@ -50,8 +51,8 @@ function Login() {
     const supabase = createClient();
     supabase.auth.getUser().then(async ({ data }) => {
       if (!data.user) return;
-      const { data: me } = await supabase.from("users").select("display_name").eq("id", data.user.id).maybeSingle();
-      setSignedInAs(me?.display_name ?? data.user.email?.replace(/@farm\.local$/, "") ?? "");
+      const { data: me } = await supabase.from("users").select("display_name, display_name_en").eq("id", data.user.id).maybeSingle();
+      setSignedInAs((me ? personName(me) : "") || (data.user.email?.replace(/@farm\.local$/, "") ?? ""));
     });
   }, [inactive]);
 
