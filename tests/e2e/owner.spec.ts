@@ -1,10 +1,15 @@
 import { test, expect } from "@playwright/test";
-import { loginAs, loginWith, th } from "./helpers";
+import { admin, loginAs, loginWith, th } from "./helpers";
 
 // e2e_ prefix: matched and deleted by global-teardown.ts after the run.
 const username = `e2e_manager_${Date.now()}`;
 const displayName = "E2E Test Manager";
 const password = "test1234";
+// The supervisor's field-work row: deactivating also hides them from assign pickers (workers.active).
+const fieldWorkActive = async () => {
+  const { data: u } = await admin.from("users").select("id").eq("display_name", displayName).single();
+  return (await admin.from("workers").select("active").eq("worker_id", u!.id).single()).data?.active;
+};
 
 test.describe("manager cannot reach owner-only pages", () => {
   test.beforeEach(async ({ page }) => {
@@ -57,6 +62,7 @@ test.describe.serial("owner: create, view, and remove a manager", () => {
     await page.getByRole("dialog").getByRole("button", { name: th("deactivateManagerButton") }).click();
 
     await expect(page.getByText(th("deactivatedManagerToast"))).toBeVisible();
+    await expect.poll(fieldWorkActive).toBe(false);
   });
 
   test("the deactivated manager can no longer log in", async ({ page }) => {
@@ -72,5 +78,6 @@ test.describe.serial("owner: create, view, and remove a manager", () => {
     await page.getByRole("dialog").getByRole("button", { name: "♻️ เปิดใช้งานอีกครั้ง" }).click();
 
     await expect(page.getByText(th("reactivatedManagerToast"))).toBeVisible();
+    await expect.poll(fieldWorkActive).toBe(true);
   });
 });
