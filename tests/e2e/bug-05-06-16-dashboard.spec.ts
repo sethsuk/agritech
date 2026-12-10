@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-import { loginAs, th } from "./helpers";
+import { admin, freshTree, loginAs, th } from "./helpers";
 
 test.beforeEach(async ({ page }) => {
   await loginAs(page, "manager");
@@ -74,4 +74,24 @@ test("bug 16 — the Logs and Fruit tiles open the Logs page on the same slice",
   await page.getByRole("main").getByRole("link", { name: new RegExp(`^${th("statFruitHarvested")}`) }).click();
   await expect(page).toHaveURL(/\/logs\?range=month.*task=harvest/);
   await expect(page.getByLabel(th("filterTask"), { exact: true })).toHaveValue("harvest");
+});
+
+test("the alert tiles open the Alerts page on the dashboard's zone, and it filters by zone", async ({ page }) => {
+  const tree = await freshTree(); // zone ZL
+  await admin.from("alerts").insert({ tier: "tier_2", category: "farm_health", subtype: "pest_moderate", tree_id: tree });
+  await page.reload(); // the snapshot now counts the new alert
+  await page.getByRole("button", { name: "ZL", exact: true }).click();
+  await page.getByRole("main").getByRole("link", { name: new RegExp(`^${th("statOpenAlerts")}`) }).click();
+  await expect(page).toHaveURL(/\/alerts\?zone=ZL$/);
+  await expect(page.getByRole("button", { name: "ZL", exact: true })).toHaveAttribute("aria-pressed", "true");
+  const cards = page.getByTestId("alert-card");
+  await expect(cards.filter({ hasText: tree })).toBeVisible();
+  for (const text of await cards.allInnerTexts()) expect(text).toContain("ZL");
+
+  // "All" lifts the filter; the urgent tile carries the zone too.
+  await page.getByRole("button", { name: th("filterZoneAll") }).click();
+  await expect(page).toHaveURL(/\/alerts$/);
+  await page.goBack();
+  await page.getByRole("main").getByRole("link", { name: new RegExp(`^${th("statUrgentAlerts")}`) }).click();
+  await expect(page).toHaveURL(/\/alerts\?tier=tier_1&zone=ZL$/);
 });

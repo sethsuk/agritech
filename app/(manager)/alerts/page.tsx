@@ -11,7 +11,8 @@ import { alertSubtypeLabel, errorMessage } from "@/lib/i18n/labels";
 import { useAlerts, qk, type AlertRow, type AlertStatusTab } from "@/lib/client/queries";
 import { api, errorBody } from "@/lib/client/api";
 import { formatDateTime } from "@/lib/time";
-import { zoneKey } from "@/lib/treeId";
+import { parseZoneKey, zoneKey } from "@/lib/treeId";
+import { ZonePills } from "@/components/manager/FilterGroups";
 import { ALERT_CATEGORY_ICON, ALERT_TIER, chipClass } from "@/lib/ui/badges";
 import { ErrorState, RefreshBar } from "@/components/QueryState";
 import type { DictKey } from "@/lib/i18n/dictionary";
@@ -48,6 +49,9 @@ function Alerts() {
 
   const tab = (TABS.find((t) => t.value === params.get("status"))?.value ?? "open") as AlertStatusTab;
   const urgentOnly = params.get("tier") === "tier_1";
+  // Zone side (?zone=AL) — the dashboard's alert tiles carry its zone filter here.
+  const zone = parseZoneKey(params.get("zone")) ? params.get("zone")! : null;
+  const zoneOf = (a: AlertRow) => (a.trees ? zoneKey(a.trees.zone, a.trees.side) : null);
 
   const setParam = (key: string, value: string | null) => {
     const qs = new URLSearchParams(params);
@@ -95,7 +99,11 @@ function Alerts() {
     });
   }
 
-  const all = alerts.data ?? [];
+  // Zones that have alerts (plus the one asked for, so its pill shows even with none).
+  const zones = [...new Set([...(alerts.data ?? []).map(zoneOf), zone].filter((z): z is string => !!z))]
+    .sort((a, b) => a.localeCompare(b, "en", { numeric: true }));
+  // An alert with no tree (e.g. a worker-level one) belongs to no zone: shown under "All" only.
+  const all = (alerts.data ?? []).filter((a) => !zone || zoneOf(a) === zone);
   const counts = Object.fromEntries(TABS.map((t) => [t.value, all.filter((a) => tabOf(a) === t.value).length]));
   const visible = all
     .filter((a) => tabOf(a) === tab && (!urgentOnly || a.tier === "tier_1"))
@@ -135,6 +143,11 @@ function Alerts() {
         </button>
       </div>
 
+      <div className="mb-4">
+        <ZonePills label={tr("zoneLabel")} allLabel={tr("filterZoneAll")} zones={zones} value={zone}
+          onChange={(z) => setParam("zone", z)} />
+      </div>
+
       {alerts.isError && !alerts.data && <ErrorState error={alerts.error} onRetry={() => alerts.refetch()} />}
 
       {/* Skeleton only before the first load — never stacked above a stale list. */}
@@ -166,7 +179,7 @@ function AlertCard({ alert, onAct }: { alert: AlertRow; onAct: (s: AlertRow["sta
   const [note, setNote] = useState("");
 
   return (
-    <li className="rounded-lg border border-line bg-surface p-4">
+    <li data-testid="alert-card" className="rounded-lg border border-line bg-surface p-4">
       <div className="flex items-start gap-3">
         <span aria-hidden className="mt-0.5 text-2xl">{ALERT_CATEGORY_ICON[alert.category] ?? "📌"}</span>
         <div className="min-w-0 flex-1">
