@@ -19,6 +19,7 @@ import { FieldValue } from "@/components/FieldValue";
 import { InfoTip } from "@/components/InfoTip";
 import { PhotoCapture } from "@/components/worker/PhotoCapture";
 import { DueLabel } from "@/components/worker/CaseTodoLink";
+import { ProductChips } from "@/components/worker/ProductChips";
 import { CaseStatusBadge } from "@/components/manager/CaseStatusBadge";
 import type { DbTaskDefinition } from "@/types/database";
 import { personName } from "@/lib/personName";
@@ -96,7 +97,7 @@ export default function ProblemCasePage() {
 
       <div className="grid gap-6 lg:grid-cols-[1fr_20rem]">
         <div className="space-y-6">
-          <Todos d={d} live={live} onChanged={refresh} />
+          <Todos d={d} defs={defs.data} live={live} onChanged={refresh} />
           <PhotoCompare d={d} defs={defs.data} />
           <Timeline d={d} defs={defs.data} />
         </div>
@@ -206,7 +207,9 @@ function ReopenButton({ act }: { act: (a: Action) => Promise<boolean> }) {
 // ---------------------------------------------------------------------------------------
 
 /** The plan's to-dos: due / done, and who it's assigned to (anyone, or one worker). */
-function Todos({ d, live, onChanged }: { d: ProblemDetail; live: boolean; onChanged: () => void }) {
+function Todos({ d, defs, live, onChanged }: { d: ProblemDetail; defs: DbTaskDefinition[] | undefined; live: boolean; onChanged: () => void }) {
+  // The treat form's product options carry the photo, name and shelf hint of each product.
+  const productOptions = defs?.find((x) => x.task_type === "problem_treat")?.fields.find((f) => f.type === "product_picker")?.options ?? [];
   const { lang, tr } = useT();
   const workers = useWorkers();
   const assigned = new Map(d.assignments.map((a) => [a.todo_key, a.worker_id]));
@@ -244,8 +247,10 @@ function Todos({ d, live, onChanged }: { d: ProblemDetail; live: boolean; onChan
                   <p className="mt-0.5 flex flex-wrap gap-x-3 text-xs">
                     <DueLabel todo={td} />
                     {!td.confirmed && <span className="text-muted">📝 {tr("stepDraftBadge")}</span>}
-                    {td.suggested_products.length > 0 && <span className="text-muted">🧴 {td.suggested_products.map((p) => `#${p.slice(1)}`).join(", ")}</span>}
                   </p>
+                  {td.suggested_products.length > 0 && (
+                    <div className="mt-2"><ProductChips productIds={td.suggested_products} options={productOptions} /></div>
+                  )}
                 </div>
                 {!td.done && (
                   <select

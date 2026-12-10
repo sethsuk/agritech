@@ -70,6 +70,11 @@ test("an assigned to-do tops the worker's list", async ({ page, browser }) => {
 
   await loginAs(page, "manager");
   await page.goto(`/problems/${case_id}`);
+  // Suggested products show by name, photo and shelf hint — not bare register numbers.
+  const chips = page.getByTestId("product-chips").first();
+  await expect(chips).toContainText("#46 ฟอสอีทิล-อะลูมิเนียม 80%");
+  await expect(chips).toContainText("ตรากระรอกแดง");
+  await expect(chips.getByTestId("product-thumb").first()).toBeVisible();
   // The day-0 treatment (due today) → assign it to worker1.
   const assign = page.getByRole("combobox", { name: th("assignToLabel") }).first();
   await assign.selectOption(w);
