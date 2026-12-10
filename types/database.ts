@@ -115,6 +115,9 @@ export interface DbUser {
   display_name: string;
   /** English spelling of the name (013); shown in brackets after display_name. */
   display_name_en: string | null;
+  /** FALSE = a staff account kept out of field work: no workers row, so it's in no worker
+   *  list or assign picker (027 skips it). Only the hidden dev supervisor. */
+  field_work: boolean;
   created_at: string;
   updated_at: string;
 }
