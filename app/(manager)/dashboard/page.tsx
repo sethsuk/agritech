@@ -59,6 +59,9 @@ function Dashboard() {
 
   // Query string the tiles carry to the Logs page, so it opens on the same slice.
   const sliceQs = new URLSearchParams({ range, ...(zone ? { zone } : {}) }).toString();
+  // …and the Alerts page, on the same zone (alerts have no period).
+  const alertsHref = (tier?: "tier_1") =>
+    `/alerts${tier || zone ? `?${new URLSearchParams({ ...(tier ? { tier } : {}), ...(zone ? { zone } : {}) })}` : ""}`;
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-6">
@@ -111,8 +114,8 @@ function Dashboard() {
               <div key={i} className="h-24 animate-pulse rounded-lg bg-surface-alt" />
             ))
           : [
-              { label: tr("statOpenAlerts"), help: tr("help_openAlerts"), value: view.openAlerts, color: "text-caution-ink", href: "/alerts" },
-              { label: tr("statUrgentAlerts"), help: tr("help_urgentAlerts"), value: view.urgentAlerts, color: "text-warning-ink", href: "/alerts?tier=tier_1" },
+              { label: tr("statOpenAlerts"), help: tr("help_openAlerts"), value: view.openAlerts, color: "text-caution-ink", href: alertsHref() },
+              { label: tr("statUrgentAlerts"), help: tr("help_urgentAlerts"), value: view.urgentAlerts, color: "text-warning-ink", href: alertsHref("tier_1") },
               { label: tr("statLogsLabel"), help: tr("help_logs"), value: view.logs, color: "text-primary-ink", href: `/logs?${sliceQs}`,
                 // Whole-zone sprays and watering aren't tree records — the farm read this
                 // tile as "the spray wasn't saved" (Dec 2026).
@@ -243,14 +246,14 @@ function Dashboard() {
             title={tr("recentAlertsTitle")}
             empty={tr("noOpenAlerts")}
             count={view.recentAlerts.length}
-            action={<Link href="/alerts" className="inline-flex min-h-11 items-center text-sm text-primary-ink hover:underline sm:min-h-0">{tr("viewAll")} →</Link>}
+            action={<Link href={alertsHref()} className="inline-flex min-h-11 items-center text-sm text-primary-ink hover:underline sm:min-h-0">{tr("viewAll")} →</Link>}
           >
             {view.recentAlerts.map((alert) => {
               const tier = ALERT_TIER[alert.tier];
               return (
                 <Row
                   key={alert.alert_id}
-                  href="/alerts"
+                  href={alertsHref()}
                   icon={ALERT_CATEGORY_ICON[alert.category] ?? "📌"}
                   title={`${alertSubtypeLabel(alert.subtype, lang)}${alert.tree_id ? ` · ${alert.tree_id}` : ""}`}
                   subtitle={formatDateTime(alert.created_at, lang)}

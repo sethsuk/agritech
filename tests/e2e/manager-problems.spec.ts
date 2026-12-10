@@ -91,3 +91,22 @@ test("an assigned to-do tops the worker's list", async ({ page, browser }) => {
   await expect(first).toContainText(th("todoAssignedToYou"));
   await phone.context().close();
 });
+
+test("the case page's Back returns to where it was opened from; opened directly, to the list", async ({ page }) => {
+  const treeId = await freshTree();
+  const w = await workerId("worker1");
+  const { case_id } = await submit(treeId, w, "problem_report", { problem_type: "thrips", location: ["leaf"], severity: "2", photo_spot: "https://x/a.jpg" });
+  await loginAs(page, "manager");
+
+  // From the tree page (farm report: Back went to the problems list instead).
+  await page.goto(`/trees/${treeId}`);
+  await page.getByTestId("tree-problems").getByRole("link").first().click();
+  await expect(page).toHaveURL(new RegExp(`/problems/${case_id}$`));
+  await page.getByTestId("back-link").click();
+  await expect(page).toHaveURL(new RegExp(`/trees/${treeId}$`));
+
+  // A fresh load (shared link): nothing in the app behind it → the problems list.
+  await page.goto(`/problems/${case_id}`);
+  await page.getByTestId("back-link").click();
+  await expect(page).toHaveURL(/\/problems$/);
+});

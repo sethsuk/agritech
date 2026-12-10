@@ -206,7 +206,7 @@ export interface TreeDetail {
   plans: CarePlanState[];
   planTodos: CareTodo[];
   /** Zone sprays (031) that covered this tree, newest first (≤ 10). */
-  zoneSprays: Pick<DbZoneSpray, "spray_id" | "row_from" | "row_to" | "whole_zone" | "spray_kind" | "spray_kinds" | "problem_type_id" | "products" | "note" | "sprayed_at">[];
+  zoneSprays: (Pick<DbZoneSpray, "spray_id" | "row_from" | "row_to" | "whole_zone" | "spray_kind" | "spray_kinds" | "problem_type_id" | "products" | "note" | "sprayed_at"> & { worker_name: string })[];
 }
 
 export function useTreeDetail(treeId: string) {

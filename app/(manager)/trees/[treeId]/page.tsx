@@ -165,12 +165,19 @@ export default function ManagerTreeDetailPage() {
         ) : (
           <ul className="space-y-1 text-sm">
             {zoneSprays.map((z) => (
-              <li key={z.spray_id} className="text-body">
+              <li key={z.spray_id} className="text-body" data-testid="tree-zone-spray">
                 {formatDateTime(z.sprayed_at, lang)} · {z.whole_zone
                   ? tr("zoneSprayWhole", { zone: zoneKey(tree.zone, tree.side) })
                   : tr("zoneSprayRowsLabel", { zone: zoneKey(tree.zone, tree.side), from: z.row_from, to: z.row_to })}
                 {sprayKindsOf(z).map((k) => ` · ${sprayKindIcon(k)} ${tr(`sprayKind_${k}` as "sprayKind_hormone")}`).join("")}
-                {z.problem_type_id ? ` · ${problemName(z.problem_type_id)}` : ""}{z.note ? ` · ${z.note}` : ""}
+                {z.problem_type_id ? ` · ${problemName(z.problem_type_id)}` : ""}
+                {` · ${tr("amendedBy", { name: z.worker_name })}`}
+                {/* The note is the worker's own words (often Burmese): labelled, on its own line. */}
+                {z.note && (
+                  <span className="mt-0.5 block text-muted" data-testid="tree-zone-spray-note">
+                    📝 {tr("zoneSprayNote")}: “{z.note}”
+                  </span>
+                )}
               </li>
             ))}
           </ul>

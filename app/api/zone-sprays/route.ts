@@ -20,6 +20,8 @@ const BodySchema = z.object({
   /** Before kinds: the problem it was sprayed for (treats that problem's cases). */
   problemTypeId: z.string().max(60).nullable().optional(),
   products: z.array(z.string().max(20)).max(20),
+  /** No longer asked (farm, Dec 2026: only the product matters); still accepted from a page
+   *  loaded before that change. */
   amount: z.number().min(0).max(10000).nullable().optional(),
   unit: z.enum(["g", "kg", "cc", "L"]).nullable().optional(),
   photoUrls: z.array(z.string().url()).min(1).max(4),

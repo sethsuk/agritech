@@ -12,14 +12,9 @@ import { zoneKey } from "@/lib/treeId";
 import { WorkerHeader } from "@/components/worker/WorkerHeader";
 import { ProductPicker } from "@/components/worker/ProductPicker";
 import { PhotoSet } from "@/components/worker/PhotoSet";
-import { NumericCounter } from "@/components/worker/NumericCounter";
 import { FormField } from "@/components/FormField";
 import { SelectedCheck } from "@/components/worker/SelectedCheck";
 import { SPRAY_KINDS, TREATING_KINDS, type SprayKind } from "@/lib/zoneSprayKinds";
-
-const UNITS = [
-  { value: "g", th: "กรัม" }, { value: "kg", th: "กก." }, { value: "cc", th: "ซีซี" }, { value: "L", th: "ลิตร" },
-] as const;
 
 /**
  * Zone spray (031): one record for a whole zone side, or some of its rows — no scanning tree
@@ -64,8 +59,6 @@ function ZoneSprayForm() {
   const [rowFrom, setRowFrom] = useState("");
   const [rowTo, setRowTo] = useState("");
   const [products, setProducts] = useState<string[]>([]);
-  const [amount, setAmount] = useState<number | null>(null);
-  const [unit, setUnit] = useState<string | null>(null);
   const [photos, setPhotos] = useState<string[]>([]);
   const [note, setNote] = useState("");
   const [saving, setSaving] = useState(false);
@@ -87,7 +80,7 @@ function ZoneSprayForm() {
         method: "POST",
         json: {
           zone: z.zone, side: z.side, rowFrom: someRows ? from : null, rowTo: someRows ? to : null, sprayKinds: kinds,
-          products, amount, unit, photoUrls: photos, note: note.trim() || null, submissionId: submissionId.current,
+          products, photoUrls: photos, note: note.trim() || null, submissionId: submissionId.current,
         },
       });
       toast.success(tr("zoneSprayDone", { trees: r.trees ?? 0, treated: r.treated ?? 0 }));
@@ -159,18 +152,6 @@ function ZoneSprayForm() {
             <p id="zs-products" className="mb-3 text-lg font-semibold text-body">🧴 {tr("productsUsedLabel")} <span className="text-warning-ink">*</span></p>
             <ProductPicker labelledBy="zs-products" options={productOptions} value={products} onChange={setProducts}
               suggested={kindProducts} suggestedLabel={tr("suggestedForKinds")} />
-          </div>
-          <div className="rounded-lg border border-line bg-surface p-4">
-            <p className="mb-3 text-lg font-semibold text-body">⚖️ {tr("amountUsedLabel")}</p>
-            <NumericCounter value={amount} min={0} max={10000} step={0.5} onChange={(v) => setAmount(v)} />
-            <div className="mt-3 flex gap-2" role="group" aria-label={tr("amountUsedLabel")}>
-              {UNITS.map((u) => (
-                <button key={u.value} type="button" aria-pressed={unit === u.value} onClick={() => setUnit(unit === u.value ? null : u.value)}
-                  className={`h-11 flex-1 rounded-lg text-sm font-semibold ${unit === u.value ? "bg-primary text-white" : "border border-line bg-surface-alt text-body"}`}>
-                  {u.value}
-                </button>
-              ))}
-            </div>
           </div>
           <div className="rounded-lg border border-line bg-surface p-4" role="group" aria-labelledby="zs-photos">
             <p id="zs-photos" className="mb-3 text-lg font-semibold text-body">📸 {tr("zoneSprayPhotos")} <span className="text-warning-ink">*</span></p>

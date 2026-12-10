@@ -1,5 +1,6 @@
 "use client";
 
+import { BackLink } from "@/components/BackLink";
 import { useMemo, useState } from "react";
 import { photoUrls } from "@/lib/photoValue";
 import Link from "next/link";
@@ -69,7 +70,7 @@ export default function ProblemCasePage() {
 
   return (
     <div className="mx-auto max-w-4xl px-4 py-6">
-      <Link href="/problems" className="mb-3 inline-flex min-h-11 items-center text-sm text-primary-ink hover:underline">← {tr("navProblems")}</Link>
+      <BackLink fallback="/problems" />
 
       <div className="mb-6 rounded-lg border border-line bg-surface p-4">
         <div className="flex flex-wrap items-start justify-between gap-3">

@@ -1,8 +1,9 @@
 "use client";
 
+import { BackLink } from "@/components/BackLink";
 import { useState } from "react";
 import Link from "next/link";
-import { useParams, useRouter } from "next/navigation";
+import { useParams } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
 import { useT } from "@/lib/i18n/LanguageContext";
 import { alertSubtypeLabel, colorName, flagLabel, formValueLabel, taskLabel, validationStatusLabel } from "@/lib/i18n/labels";
@@ -21,7 +22,6 @@ import { AmendLogForm, type AmendMode } from "@/components/AmendLogForm";
  */
 export default function LogDetailPage() {
   const { logId } = useParams<{ logId: string }>();
-  const router = useRouter();
   const { lang, tr } = useT();
   const detail = useLogDetail(logId);
   const taskDefs = useTaskDefs();
@@ -55,9 +55,7 @@ export default function LogDetailPage() {
 
   return (
     <div className="mx-auto max-w-2xl px-4 py-6">
-      <button type="button" onClick={() => router.back()} className="mb-4 inline-flex min-h-11 items-center text-sm text-muted sm:min-h-0">
-        ‹ {tr("back")}
-      </button>
+      <BackLink fallback="/logs" className="mb-4 inline-flex min-h-11 items-center text-sm text-muted sm:min-h-0" />
 
       <div className="mb-4 rounded-lg border border-line bg-surface p-5">
         <div className="flex flex-wrap items-start justify-between gap-2">

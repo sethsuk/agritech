@@ -15,7 +15,7 @@ const SPECIAL = ["none", "other"];
  * application. The plan step's suggested products come first; the rest of the farm
  * register is one tap away ("show all products"), with "no product" and "other" always
  * visible. "No product" clears the others and vice versa. Nothing here prescribes a dose —
- * the farm deferred rates; the worker records the amount on the next field.
+ * the farm deferred rates, and only the product is recorded (no amount — farm, Dec 2026).
  */
 export function ProductPicker({
   options, value, onChange, suggested = [], suggestedLabel, labelledBy,
