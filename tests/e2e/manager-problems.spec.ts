@@ -110,3 +110,31 @@ test("the case page's Back returns to where it was opened from; opened directly,
   await page.getByTestId("back-link").click();
   await expect(page).toHaveURL(/\/problems$/);
 });
+
+test("the case page lists the plan in step order: done steps first, overdue still red", async ({ page }) => {
+  const treeId = await freshTree();
+  const w = await workerId("worker1");
+  const { case_id } = await submit(treeId, w, "problem_report", { problem_type: "root_rot", location: ["root"], severity: "1", photo_spot: "https://x/a.jpg" });
+  // Week 1 done (day 0); the plan started 10 days ago, so week 2 (day 7) is overdue.
+  const at = new Date().toISOString();
+  const { data: treat, error } = await admin.rpc("submit_task_log", { p: {
+    tree_id: treeId, task_def_id: "problem_treat_v1", task_type: "problem_treat", worker_id: w, case_id, step_id: "root_rot_w1",
+    submitted_at: at, form_opened_at: at, qr_scanned_at: at, qr_value: `QR_${treeId}_v1`,
+    validation_status: "passed", validation_flags: [], form_data: { product: ["R46"], photo_mix: "https://x/m.jpg" },
+  } });
+  expect(error).toBeNull();
+  expect(treat?.error).toBeUndefined();
+  await admin.from("problem_cases").update({ plan_started_at: new Date(Date.now() - 10 * 86400_000).toISOString() }).eq("case_id", case_id);
+
+  await loginAs(page, "manager");
+  await page.goto(`/problems/${case_id}`);
+  const rows = page.getByTestId("case-todo");
+  await expect(rows.first()).toHaveAttribute("data-done", "true");
+  await expect(rows.first()).toContainText(th("todoDone"));
+  const week2 = rows.filter({ hasText: th("dayN", { n: 7 }) }).first();
+  await expect(week2).toHaveAttribute("data-done", "false");
+  await expect(week2).toHaveClass(/border-warning/);
+  // Every done step comes before every open one.
+  const done = await rows.evaluateAll((els) => els.map((e) => e.getAttribute("data-done")));
+  expect(done.lastIndexOf("true")).toBeLessThan(done.indexOf("false"));
+});
