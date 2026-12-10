@@ -5,6 +5,7 @@ import { Analytics } from "@vercel/analytics/next";
 import { SpeedInsights } from "@vercel/speed-insights/next";
 import { LanguageProvider } from "@/lib/i18n/LanguageContext";
 import { QueryProvider } from "@/components/QueryProvider";
+import { NavTracker } from "@/components/BackLink";
 import "./globals.css";
 
 // One coordinated Noto family per script — no single typeface has well-designed
@@ -76,6 +77,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       className={`${notoSans.variable} ${notoThai.variable} ${notoMyanmar.variable}`}
     >
       <body className="min-h-dvh">
+        <NavTracker />
         <LanguageProvider>
           <QueryProvider>{children}</QueryProvider>
           <Toaster position="top-center" richColors closeButton duration={3000} />
