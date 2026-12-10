@@ -6,11 +6,6 @@ import { t } from "@/lib/i18n/t";
 import { useT } from "@/lib/i18n/LanguageContext";
 import { PhotoZoom } from "./PhotoZoom";
 
-/** "R46" → "#46": the number printed on the farm's shelf labels and register. */
-export function productNumber(productId: string): string {
-  return `#${productId.replace(/^R/, "")}`;
-}
-
 /**
  * A product's bottle photo (or its icon while there's no photo yet). With a photo, tapping it
  * opens it full screen — the button stops the tap from also ticking a surrounding checkbox.
@@ -51,10 +46,13 @@ export function ProductChips({ productIds, options }: { productIds: string[]; op
   return (
     <ul className="flex flex-wrap gap-2" data-testid="product-chips">
       {shown.map((o) => (
-        <li key={o.value} className="flex items-center gap-2 rounded-lg bg-surface-alt py-1 pl-1 pr-3" title={t(o.label, lang)}>
+        <li key={o.value} className="flex items-center gap-2 rounded-lg bg-surface-alt py-1 pl-1 pr-3">
           <ProductThumb option={o} size="sm" />
-          <span className="text-sm font-bold text-body">{productNumber(o.value)}</span>
-          {o.hint && <span className="text-xs text-muted">{t(o.hint, lang)}</span>}
+          {/* The name starts with the register number ("#27 …"), so the number keeps its meaning. */}
+          <span className="min-w-0">
+            <span className="block text-sm font-semibold text-body">{t(o.label, lang)}</span>
+            {o.hint && <span className="block text-xs text-muted">{t(o.hint, lang)}</span>}
+          </span>
         </li>
       ))}
     </ul>
