@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { Noto_Sans, Noto_Sans_Thai, Noto_Sans_Myanmar } from "next/font/google";
+import localFont from "next/font/local";
 import { Toaster } from "sonner";
 import { Analytics } from "@vercel/analytics/next";
 import { SpeedInsights } from "@vercel/speed-insights/next";
@@ -13,18 +13,26 @@ import "./globals.css";
 // the whole font per screen or language.
 //
 // Three weights only (400/600/700) — light weights lose stroke definition in
-// direct sunlight and for low-vision readers. next/font requires literal weights,
-// so the list is repeated rather than shared.
-const notoSans = Noto_Sans({
-  subsets: ["latin"],
-  weight: ["400", "600", "700"],
+// direct sunlight and for low-vision readers.
+// The font files live in app/fonts (Fontsource builds of Google's Noto, SIL OFL — see
+// app/fonts/OFL.txt) instead of next/font/google: that downloaded them from Google at every
+// build, and Google kept refusing GitHub's CI runners (Dec 2026), failing builds at random.
+const notoSans = localFont({
+  src: [
+    { path: "./fonts/noto-sans-latin-400-normal.woff2", weight: "400" },
+    { path: "./fonts/noto-sans-latin-600-normal.woff2", weight: "600" },
+    { path: "./fonts/noto-sans-latin-700-normal.woff2", weight: "700" },
+  ],
   variable: "--font-noto-sans",
   display: "swap",
 });
 
-const notoThai = Noto_Sans_Thai({
-  subsets: ["thai"],
-  weight: ["400", "600", "700"],
+const notoThai = localFont({
+  src: [
+    { path: "./fonts/noto-sans-thai-thai-400-normal.woff2", weight: "400" },
+    { path: "./fonts/noto-sans-thai-thai-600-normal.woff2", weight: "600" },
+    { path: "./fonts/noto-sans-thai-thai-700-normal.woff2", weight: "700" },
+  ],
   variable: "--font-noto-thai",
   display: "swap",
 });
@@ -32,9 +40,12 @@ const notoThai = Noto_Sans_Thai({
 // Burmese was previously not loaded at all — it fell back to whatever the device
 // had, which on older/budget hardware means tofu boxes or Zawgyi-mapped glyphs.
 // Shipping the Unicode webfont is what makes Burmese render reliably.
-const notoMyanmar = Noto_Sans_Myanmar({
-  subsets: ["myanmar"],
-  weight: ["400", "600", "700"],
+const notoMyanmar = localFont({
+  src: [
+    { path: "./fonts/noto-sans-myanmar-myanmar-400-normal.woff2", weight: "400" },
+    { path: "./fonts/noto-sans-myanmar-myanmar-600-normal.woff2", weight: "600" },
+    { path: "./fonts/noto-sans-myanmar-myanmar-700-normal.woff2", weight: "700" },
+  ],
   variable: "--font-noto-myanmar",
   display: "swap",
 });
