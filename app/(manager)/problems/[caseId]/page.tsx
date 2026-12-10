@@ -214,7 +214,14 @@ function Todos({ d, defs, live, onChanged }: { d: ProblemDetail; defs: DbTaskDef
   const { lang, tr } = useT();
   const workers = useWorkers();
   const assigned = new Map(d.assignments.map((a) => [a.todo_key, a.worker_id]));
-  const todos = [...d.todos].sort((a, b) => Number(a.done) - Number(b.done) || a.due_date.localeCompare(b.due_date));
+  // In plan order, like the plan itself (farm, Dec 2026): done steps stay in place, so the
+  // finished ones read at the top and what's next follows. Same day: treat before check;
+  // the severity follow-ups (no plan step) by their due date among them.
+  const todos = [...d.todos].sort((a, b) =>
+    a.due_date.localeCompare(b.due_date)
+    || (a.day_offset ?? Infinity) - (b.day_offset ?? Infinity)
+    || Number(a.kind !== "treat") - Number(b.kind !== "treat")
+    || (a.step_id ?? "").localeCompare(b.step_id ?? ""));
 
   async function assign(todoKey: string, workerId: string) {
     try {
@@ -237,7 +244,7 @@ function Todos({ d, defs, live, onChanged }: { d: ProblemDetail; defs: DbTaskDef
       ) : (
         <ul className="space-y-2">
           {todos.map((td) => (
-            <li key={td.todo_key} className={`rounded-lg border p-3 ${td.overdue ? "border-warning bg-warning-tint" : "border-line bg-surface"} ${td.done ? "opacity-70" : ""}`}>
+            <li key={td.todo_key} data-testid="case-todo" data-done={td.done} className={`rounded-lg border p-3 ${td.overdue ? "border-warning bg-warning-tint" : "border-line bg-surface"} ${td.done ? "opacity-70" : ""}`}>
               <div className="flex items-start gap-2">
                 <span aria-hidden className="text-xl">{td.kind === "treat" ? "💊" : "🔍"}</span>
                 <div className="min-w-0 flex-1">
