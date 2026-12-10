@@ -38,6 +38,12 @@ export async function PATCH(
   if (banErr) {
     return NextResponse.json({ error: "server_error" }, { status: 500 });
   }
+  // The ban stops sign-in; the field-work row's flag keeps a deactivated supervisor out of the
+  // assign pickers and worker lists, which filter on workers.active (staff sign-in ignores it).
+  const { error: wErr } = await admin.from("workers").update({ active }).eq("worker_id", userId);
+  if (wErr) {
+    return NextResponse.json({ error: "server_error" }, { status: 500 });
+  }
 
   return NextResponse.json({ ok: true });
 }
