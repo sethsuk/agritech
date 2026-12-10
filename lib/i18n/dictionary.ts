@@ -558,7 +558,6 @@ export const dict = {
   zoneSprayRowFrom: { th: "จากแถว", my: "တန်း မှ", en: "From row" },
   zoneSprayRowTo: { th: "ถึงแถว", my: "တန်း အထိ", en: "To row" },
   productsUsedLabel: { th: "ยา/ปุ๋ยที่ใช้", my: "အသုံးပြုသည့် ဆေး/မြေဩဇာ", en: "Products used" },
-  amountUsedLabel: { th: "ปริมาณที่ใช้", my: "အသုံးပြုသည့် ပမာဏ", en: "Amount used" },
   zoneSprayPhotos: { th: "รูปยาและอัตราผสม (1–4 รูป)", my: "ဆေးနှင့် ရောစပ်နှုန်း ဓာတ်ပုံ (၁–၄ ပုံ)", en: "Photos of the product and mix (1–4)" },
   zoneSprayNote: { th: "หมายเหตุ", my: "မှတ်ချက်", en: "Note" },
   zoneSprayDone: { th: "บันทึกแล้ว: {trees} ต้น · บันทึกการรักษาให้ {treated} ต้น", my: "မှတ်ပြီး - အပင် {trees} ပင် · ကုသမှု {treated} ပင် မှတ်ပြီး", en: "Logged: {trees} trees · treatment recorded on {treated}" },

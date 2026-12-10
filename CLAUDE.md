@@ -351,7 +351,9 @@ lifecycle in `problem_cases`, everything else derived. At most one live case per
   (`supabase/seed/03_problems.sql`, upserted on every `db:migrate`; unlisted rows deactivate) —
   fixing a step is a seed edit. Only root rot weeks 1–5 are farm-confirmed (`confirmed`); the
   rest show a "draft" badge. **No prescribed doses**: steps suggest products, the worker records
-  product, amount and a photo of the product/mix.
+  the product and a photo of the product/mix — **no amount or unit** (farm, Dec 2026: only the
+  product matters; also dropped from the care-plan forms and zone sprays. Old logs keep theirs
+  in `form_data`, no longer displayed).
 - **To-dos are derived** (`case_todos`): a treat step is done by a log for that step; a check
   step by ANY check on/after its due date (one late visit covers earlier checks). Plus a rolling
   **severity follow-up** (farm-confirmed): level 2 every 3 days, 3–4 daily (`step_id` NULL).
@@ -428,7 +430,7 @@ one). Like watering, `/today` has a row per zone with a "Spray" button that open
 any number of the farm's 8 **spray kinds** (`lib/zoneSprayKinds.ts`; they're mixed in one tank,
 so `zone_sprays.spray_kinds` is a list since `032` — read it through `sprayKindsOf()`; the old
 `spray_kind` holds the first), whole zone or some rows (`whole_zone`; no rows sent = the zone side's first..last row),
-products (required; "no product" counts — the treatment logs it writes must pass `problem_treat_v1`'s checks, or a later correction is stuck), amount (optional, ≤ 10000), 1–4 photos of the mix (required). Only the clear-match kinds treat cases
+products (required; "no product" counts — the treatment logs it writes must pass `problem_treat_v1`'s checks, or a later correction is stuck), 1–4 photos of the mix (required). Only the clear-match kinds treat cases
 (owner's ruling, `zone_spray_kind_problems`; a mixed spray treats every listed kind's): root rot → root/base rot, leafhopper → leafhopper;
 the rest only record the spray (`problem_type_id` is the pre-kinds way, still accepted).
 `log_zone_spray` records the **treatment** of every open case of those problems on the covered
