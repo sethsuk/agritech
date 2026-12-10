@@ -20,7 +20,7 @@ const BodySchema = z.object({
   /** Before kinds: the problem it was sprayed for (treats that problem's cases). */
   problemTypeId: z.string().max(60).nullable().optional(),
   products: z.array(z.string().max(20)).max(20),
-  amount: z.number().min(0).max(100000).nullable().optional(),
+  amount: z.number().min(0).max(10000).nullable().optional(),
   unit: z.enum(["g", "kg", "cc", "L"]).nullable().optional(),
   photoUrls: z.array(z.string().url()).min(1).max(4),
   note: z.string().trim().max(1000).nullable().optional(),
@@ -47,6 +47,9 @@ export async function POST(request: Request) {
   // photos only from this worker's own uploads.
   const catalog = await loadCatalog(admin);
   const allowed = new Set([...catalog.products.map((p) => p.product_id), PRODUCT_NONE, PRODUCT_OTHER]);
+  if (b.products.length === 0) {
+    return NextResponse.json({ error: "submission_rejected", code: "field_required", field: "product" }, { status: 422 });
+  }
   if (b.products.some((p) => !allowed.has(p)) || new Set(b.products).size !== b.products.length
       || (b.products.length > 1 && b.products.includes(PRODUCT_NONE))) {
     return NextResponse.json({ error: "submission_rejected", code: "field_invalid_option", field: "product" }, { status: 422 });

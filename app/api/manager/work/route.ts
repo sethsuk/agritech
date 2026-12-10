@@ -4,7 +4,7 @@ import { fetchAll } from "@/lib/supabase/fetchAll";
 import { actionableTodos } from "@/lib/derived/todos";
 import { loadCatalog } from "@/lib/server/taskDefs";
 import { personName } from "@/lib/personName";
-import { addDays, bkkDate, todayBkk } from "@/lib/time";
+import { addDays, bkkDate, isRealDate, todayBkk } from "@/lib/time";
 import { zoneKey } from "@/lib/treeId";
 import type { CaseTodo } from "@/types/database";
 import type { WorkReport } from "@/lib/client/queries";
@@ -40,7 +40,7 @@ export async function GET(request: Request) {
   const params = new URL(request.url).searchParams;
   const today = todayBkk();
   const asked = params.get("date") ?? "";
-  const date = /^\d{4}-\d{2}-\d{2}$/.test(asked) && !Number.isNaN(Date.parse(asked)) && asked <= today ? asked : today;
+  const date = isRealDate(asked) && asked <= today ? asked : today;
   const span = params.get("span") === "week" ? "week" : "day";
   const from = span === "week" ? mondayOf(date) : date;
   const to = span === "week" ? addDays(from, 6) : date;

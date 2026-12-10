@@ -13,7 +13,7 @@ import { PhotoZoom } from "./PhotoZoom";
 export function ProductThumb({ option, size = "md" }: { option: TaskFieldOption; size?: "sm" | "md" }) {
   const { lang } = useT();
   const [zoom, setZoom] = useState(false);
-  const box = size === "sm" ? "h-10 w-10 text-lg" : "h-14 w-14 text-2xl";
+  const box = size === "sm" ? "h-11 w-11 text-lg" : "h-14 w-14 text-2xl";
   if (!option.image) {
     return <span aria-hidden className={`flex flex-shrink-0 items-center justify-center rounded-md bg-surface ${box}`}>{option.icon}</span>;
   }

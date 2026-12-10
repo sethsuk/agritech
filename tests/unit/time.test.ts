@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addDays, bkkDate, formatDate, formatDateTime, plantedDateProblem, rangeStart } from "@/lib/time";
+import { addDays, bkkDate, formatDate, formatDateTime, isRealDate, plantedDateProblem, rangeStart } from "@/lib/time";
 
 describe("lib/time — always Bangkok", () => {
   // 2026-11-17 18:30 UTC = 2026-11-18 01:30 Bangkok (a Wednesday).
@@ -41,5 +41,19 @@ describe("lib/time — always Bangkok", () => {
     expect(plantedDateProblem("2999-01-01", "2026-11-18")).toBe("dateInFuture");
     expect(plantedDateProblem("1949-12-31")).toBe("dateTooOld");
     expect(plantedDateProblem("2020-02-29")).toBeNull();
+  });
+});
+
+describe("isRealDate", () => {
+  it("accepts real dates, including 29 Feb in a leap year", () => {
+    expect(isRealDate("2026-12-10")).toBe(true);
+    expect(isRealDate("2028-02-29")).toBe(true);
+  });
+  it("refuses impossible or malformed dates (the work report used to 500 on them)", () => {
+    expect(isRealDate("2026-02-30")).toBe(false);
+    expect(isRealDate("2026-02-29")).toBe(false);
+    expect(isRealDate("2026-13-01")).toBe(false);
+    expect(isRealDate("2026-1-1")).toBe(false);
+    expect(isRealDate("")).toBe(false);
   });
 });

@@ -6,6 +6,7 @@ import { createClient } from "@/lib/supabase/client";
 import { RECENT_TREES_KEY, clearScan } from "@/lib/client/scanContext";
 import { forgetUser } from "@/lib/i18n/LanguageContext";
 import { clearDrafts } from "@/lib/client/drafts";
+import { clearShareReport } from "@/lib/client/shareReport";
 
 /**
  * Sign out AND forget everything cached for this user. Farm phones are shared: without
@@ -19,6 +20,7 @@ export function useSignOut() {
     queryClient.clear();
     clearDrafts();
     clearScan();
+    clearShareReport();
     forgetUser();
     try { localStorage.removeItem(RECENT_TREES_KEY); } catch { /* storage blocked */ }
     await createClient().auth.signOut();
