@@ -443,6 +443,9 @@ the dashboard, desktop nav tab) shows per zone side, for a day or a Monday–Sun
 zone sprays (a spray that treats no case writes no `task_log`, so this is the only supervisor
 screen that shows it), tree records grouped by task (each opens `/logs/[logId]`), and what is
 outstanding *now* (`case_todos` via `actionableTodos`, visible `care_todos`). Read-only.
+A summary card on top (`summarizeWork`, `lib/derived/workSummary.ts`) totals it — done in the
+period, outstanding now, zones not watered, who did what — and the dashboard's link to `/work`
+shows today's totals from the same query.
 After a problem report the tree page offers "send the photos to the LINE group"
 (`components/worker/ShareToLine.tsx`, phone share sheet; LINE share link as a fallback).
 

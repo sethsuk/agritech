@@ -13,6 +13,8 @@ import { addDays, formatDate, formatDateTime, formatTime, formatWeekdayDay, toda
 import { sprayKindIcon } from "@/lib/zoneSprayKinds";
 import { ErrorState, RefreshBar } from "@/components/QueryState";
 import { PeriodBar, ZonePills } from "@/components/manager/FilterGroups";
+import { WorkSummaryCard } from "@/components/manager/WorkSummaryCard";
+import { summarizeWork } from "@/lib/derived/workSummary";
 import type { DictKey } from "@/lib/i18n/dictionary";
 
 type Span = "day" | "week";
@@ -112,6 +114,7 @@ function Work() {
 
       {data && (
         <div className={`space-y-4 ${report.isPlaceholderData ? "opacity-60" : ""}`}>
+          {zones.length > 0 && <WorkSummaryCard summary={summarizeWork(data, zone)} span={data.span} />}
           {zones.map((z) => (
             <ZoneCard key={zoneKey(z.zone, z.side)} zone={z} report={data} defs={taskDefs.data} lang={lang} tr={tr} />
           ))}
