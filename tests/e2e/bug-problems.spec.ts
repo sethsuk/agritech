@@ -157,6 +157,45 @@ test.describe("problems", () => {
     for (const l of logs ?? []) expect((l.form_data as { photo_spot: string[] }).photo_spot).toHaveLength(3);
   });
 
+  test("two problems on a tree: after treating one, the saved banner leads straight to the next", async ({ page }) => {
+    // Farm report (Dec 2026): with several problems on AL4-14, every treatment sent the worker
+    // back to hunt for the tree on the list again.
+    const tree = await freshTree();
+    await openTask(page, tree, "problem_report_v1");
+    const problem = field(page, "ปัญหาที่พบ");
+    await problem.getByRole("tab", { name: th("problemGroup_disease"), exact: true }).click();
+    await problem.getByRole("checkbox", { name: "รากเน่า" }).click();
+    await problem.getByRole("tab", { name: th("problemGroup_pest"), exact: true }).click();
+    await problem.getByRole("checkbox", { name: "เพลี้ยไฟ" }).click();
+    await field(page, "พบที่ส่วนไหน").getByRole("checkbox", { name: "ราก", exact: true }).click();
+    await field(page, "ความรุนแรง").getByRole("radio", { name: /2 ปานกลาง/ }).click();
+    await addPhoto(page, "รูปจุดที่เป็น");
+    await submitTask(page);
+
+    const treatFirst = async () => {
+      const next = page.getByTestId("saved-next-here");
+      await expect(next).toContainText(th("moreWorkHere", { n: 2 }));
+      await next.getByRole("link", { name: new RegExp(th("todoTreat")) }).click();
+      await field(page, "ผลิตภัณฑ์ที่ใช้").getByRole("checkbox", { name: "ไม่ใช้ผลิตภัณฑ์" }).click();
+      await addPhoto(page, "รูปผลิตภัณฑ์และอัตราผสม");
+      await submitTask(page);
+      await expect(page).toHaveURL(new RegExp(`/tree/${tree}\\?saved=1$`));
+    };
+    await treatFirst();
+    // The other problem's treatment is now the one big tap — no trip back to the list.
+    const next = page.getByTestId("saved-next-here");
+    await expect(next).toContainText(th("moreWorkHere", { n: 1 }));
+    await next.getByRole("link", { name: new RegExp(th("todoTreat")) }).click();
+    await field(page, "ผลิตภัณฑ์ที่ใช้").getByRole("checkbox", { name: "ไม่ใช้ผลิตภัณฑ์" }).click();
+    await addPhoto(page, "รูปผลิตภัณฑ์และอัตราผสม");
+    await submitTask(page);
+    // Nothing left: back to the usual "scan the next tree".
+    await expect(page.getByTestId("saved-next-here")).toHaveCount(0);
+    await expect(page.getByRole("button", { name: th("scanNextTree") })).toBeVisible();
+    const { data: cases } = await admin.from("problem_case_state").select("treat_count").eq("tree_id", tree);
+    expect(cases?.map((c) => c.treat_count)).toEqual([1, 1]);
+  });
+
   test("today's zone watering is logged once, by whoever does it", async ({ page }) => {
     // Each device project runs this spec: start from "not watered yet" for zone ZL.
     await admin.from("zone_routine_logs").delete().eq("zone", "Z").eq("side", "L");

@@ -476,6 +476,8 @@ export const dict = {
   discardDraft: { th: "เริ่มใหม่", my: "အသစ်ပြန်စ", en: "Start over" },
   savedBannerTitle: { th: "บันทึกแล้ว ✓", my: "သိမ်းပြီးပါပြီ ✓", en: "Saved ✓" },
   scanNextTree: { th: "📷 สแกนต้นถัดไป", my: "📷 နောက်ပင်ကို စကင်ဖတ်ရန်", en: "📷 Scan the next tree" },
+  moreWorkHere: { th: "ต้นนี้ยังมีงานอีก {n} อย่าง — ทำต่อได้เลย", my: "ဤပင်တွင် လုပ်ရန် {n} ခု ကျန်သေးသည် — ဆက်လုပ်ပါ", en: "{n} more to do on this tree — carry on:" },
+  restOfWorkBelow: { th: "งานที่เหลืออยู่ด้านล่าง", my: "ကျန်သည့်အလုပ်များ အောက်တွင် ရှိသည်", en: "The rest are listed below" },
   orAnotherTaskHere: { th: "หรือเลือกงานอื่นของต้นนี้ด้านล่าง", my: "သို့မဟုတ် ဤပင်အတွက် အခြားအလုပ်ကို အောက်တွင် ရွေးပါ", en: "Or pick another task for this tree below" },
   closeSetFailed: { th: "ปิดชุดนี้ (เสียหาย)", my: "ဤအစုကို ပိတ်ရန် (ပျက်စီး)", en: "Close set (failed)" },
   reopenSet: { th: "เปิดชุดอีกครั้ง", my: "အစုကို ပြန်ဖွင့်ရန်", en: "Reopen set" },

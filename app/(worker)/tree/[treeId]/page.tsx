@@ -87,6 +87,21 @@ function TreeDetail() {
   const defs = (defsQuery.data ?? []).filter((d) => d.active);
   const tasks = sortTaskDefs(defs.filter((d) => !PROBLEM_TASKS.has(d.task_type)));
 
+  // Work still waiting on this tree, for the saved banner. Farm report (Dec 2026): a tree with
+  // three problems — after treating the first, workers went back to the scanner and hunted
+  // for the tree again on /today. Problem to-dos first (as the section below lists them),
+  // then care-plan steps the worker may log.
+  const treatDef = defs.find((d) => d.task_type === "problem_treat")?.task_def_id;
+  const checkDef = defs.find((d) => d.task_type === "problem_check")?.task_def_id;
+  const caseName = (caseId: string) => {
+    const c = cases.find((x) => x.case_id === caseId);
+    return c ? `${c.icon} ${t({ th: c.name_th, my: c.name_my, en: c.name_en }, lang)}` : undefined;
+  };
+  const openCases = new Set(cases.filter((c) => c.status !== "ready_to_close").map((c) => c.case_id));
+  const caseLeft = treatDef && checkDef ? actionableTodos(todos).filter((td) => openCases.has(td.case_id)) : [];
+  const planLeft = planTodos.filter((td) => td.visible && !td.done && !td.awaiting_confirmation && !(td.staff_only && !staff));
+  const workLeft = caseLeft.length + planLeft.length;
+
   return (
     <div className="flex min-h-dvh flex-col">
       <WorkerHeader variant="back" title={`${tr("treeTitlePrefix")} ${tree.tree_id}`} onBack={backToScan} showLanguageToggle />
@@ -96,10 +111,30 @@ function TreeDetail() {
           // After a submit: the usual next step is the next tree, so make it one big tap.
           <div role="status" className="mb-6 rounded-lg border-2 border-primary bg-primary-tint p-4">
             <p className="text-lg font-bold text-primary-ink">{tr("savedBannerTitle")}</p>
-            <button onClick={backToScan} className="mt-3 h-15 w-full rounded-lg bg-primary text-lg font-semibold text-white active:bg-primary-press">
-              {tr("scanNextTree")}
-            </button>
-            <p className="mt-2 text-sm text-primary-ink">{tr("orAnotherTaskHere")}</p>
+            {workLeft > 0 ? (
+              // More due here (e.g. the next problem's treatment): that is the next step, one tap.
+              <div data-testid="saved-next-here">
+                <p className="mt-2 text-base font-semibold text-primary-ink">{tr("moreWorkHere", { n: workLeft })}</p>
+                <div className="mt-2">
+                  {caseLeft.length > 0 ? (
+                    <CaseTodoLink todo={caseLeft[0]} href={caseTodoHref(caseLeft[0], { treat: treatDef!, check: checkDef! })} title={caseName(caseLeft[0].case_id)} />
+                  ) : (
+                    <PlanTodoLink todo={planLeft[0]} />
+                  )}
+                </div>
+                {workLeft > 1 && <p className="mt-2 text-sm text-primary-ink">{tr("restOfWorkBelow")}</p>}
+                <button onClick={backToScan} className="mt-3 h-15 w-full rounded-lg border-2 border-primary bg-surface text-lg font-semibold text-primary-ink active:bg-primary-tint">
+                  {tr("scanNextTree")}
+                </button>
+              </div>
+            ) : (
+              <>
+                <button onClick={backToScan} className="mt-3 h-15 w-full rounded-lg bg-primary text-lg font-semibold text-white active:bg-primary-press">
+                  {tr("scanNextTree")}
+                </button>
+                <p className="mt-2 text-sm text-primary-ink">{tr("orAnotherTaskHere")}</p>
+              </>
+            )}
             <ShareToLine treeId={tree.tree_id} />
           </div>
         )}
