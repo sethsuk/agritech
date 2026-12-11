@@ -7,7 +7,8 @@ import { replaceQuery } from "@/lib/client/replaceQuery";
 import { useT } from "@/lib/i18n/LanguageContext";
 import { t } from "@/lib/i18n/t";
 import { alertSubtypeLabel, colorName, COLOR_ICON, flagLabel, taskLabel } from "@/lib/i18n/labels";
-import { useOverview, usePlans, useTaskDefs, type Overview } from "@/lib/client/queries";
+import { useOverview, usePlans, useTaskDefs, useWorkReport, type Overview } from "@/lib/client/queries";
+import { summarizeWork } from "@/lib/derived/workSummary";
 import { parseZoneKey, zoneKey } from "@/lib/treeId";
 import { daysBetween, daysSince, formatDate, formatDateTime, RANGE_KEYS, todayBkk, type RangeKey } from "@/lib/time";
 import { ALERT_CATEGORY_ICON, ALERT_TIER, validationBadgeClass } from "@/lib/ui/badges";
@@ -81,7 +82,7 @@ function Dashboard() {
         <span aria-hidden className="text-2xl">📋</span>
         <span className="min-w-0 flex-1">
           <span className="block text-base font-semibold text-primary-ink">{tr("navWork")}</span>
-          <span className="block text-sm text-muted">{tr("workDashLink")}</span>
+          <TodayWorkLine />
         </span>
         <span aria-hidden className="text-lg text-primary-ink">›</span>
       </Link>
@@ -360,5 +361,27 @@ function Row({
       </div>
       {children}
     </Link>
+  );
+}
+
+/**
+ * Today's work in one line under the dashboard's "Daily work" link: done, outstanding, overdue,
+ * zones not watered (farm request, Dec 2026). Same query as /work's default view, so opening
+ * the report is instant. Until it loads, the link's plain description.
+ */
+function TodayWorkLine() {
+  const { tr } = useT();
+  const work = useWorkReport(todayBkk(), "day");
+  if (!work.data) return <span className="block text-sm text-muted">{tr("workDashLink")}</span>;
+  const s = summarizeWork(work.data);
+  return (
+    <span className="mt-0.5 flex flex-wrap gap-x-3 text-sm" data-testid="dashboard-work-today">
+      <span className="font-semibold text-primary-ink">✓ {tr("workSummaryDone", { n: s.done })}</span>
+      <span className={s.pending > 0 ? "font-semibold text-caution-ink" : "text-muted"}>⏳ {tr("workSummaryPending", { n: s.pending })}</span>
+      {s.overdue > 0 && <span className="font-semibold text-warning-ink">⏰ {tr("workOverdueCount", { n: s.overdue })}</span>}
+      {s.notWateredZones.length > 0 && (
+        <span className="font-semibold text-warning-ink">💧 {tr("workSummaryNotWateredShort", { n: s.notWateredZones.length })}</span>
+      )}
+    </span>
   );
 }
