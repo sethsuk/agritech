@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { requireStaff } from "@/lib/auth/gate";
 import { STALE_TREE_DAYS } from "@/lib/server/config";
+import { rangeStart } from "@/lib/time";
 
 /**
  * GET /api/manager/overview
@@ -19,10 +20,19 @@ export async function GET() {
   const gate = await requireStaff();
   if (!gate.ok) return gate.response;
 
-  const { data, error } = await gate.admin.rpc("dashboard_snapshot", { p_stale_days: STALE_TREE_DAYS });
-  if (error) {
-    console.error("dashboard_snapshot failed:", error);
+  const [snap, fresh] = await Promise.all([
+    gate.admin.rpc("dashboard_snapshot", { p_stale_days: STALE_TREE_DAYS }),
+    // Problems reported today and still live, for the "new today" tile (farm, Dec 2026). A
+    // handful of rows by date; loading the whole Problems list here doubled the dashboard's
+    // database work (and timed out on the dev project).
+    gate.admin.from("problem_cases").select("trees(zone, side)")
+      .in("status", ["open", "ready_to_close"]).gte("opened_at", rangeStart("today")!.toISOString())
+      .returns<{ trees: { zone: string; side: string } | null }[]>(),
+  ]);
+  if (snap.error || fresh.error) {
+    console.error("dashboard_snapshot failed:", snap.error ?? fresh.error);
     return NextResponse.json({ error: "server_error" }, { status: 500 });
   }
-  return NextResponse.json(data);
+  const newProblems = (fresh.data ?? []).flatMap((r) => (r.trees ? [r.trees] : []));
+  return NextResponse.json({ ...(snap.data as Record<string, unknown>), newProblems });
 }

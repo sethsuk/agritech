@@ -1,7 +1,7 @@
 "use client";
 
 import { useParams, useRouter, useSearchParams } from "next/navigation";
-import { Suspense } from "react";
+import { Suspense, useEffect } from "react";
 import Link from "next/link";
 import { taskDisplayName } from "@/lib/i18n/t";
 import { useT } from "@/lib/i18n/LanguageContext";
@@ -9,6 +9,7 @@ import { colorName, sortTaskDefs } from "@/lib/i18n/labels";
 import { varietyName } from "@/lib/i18n/varieties";
 import { useTaskDefs, useWorkerTree } from "@/lib/client/queries";
 import { clearScan } from "@/lib/client/scanContext";
+import { getWorkingTree, noteTreeOpened } from "@/lib/client/workingTree";
 import { zoneKey } from "@/lib/treeId";
 import { WorkerHeader } from "@/components/worker/WorkerHeader";
 import { ErrorState } from "@/components/QueryState";
@@ -52,6 +53,15 @@ function TreeDetail() {
   const treeQuery = useWorkerTree(treeId);
   const defsQuery = useTaskDefs();
 
+  useEffect(() => { noteTreeOpened(treeId); }, [treeId]);
+
+  // Back: to /today when the tree was opened from there (it's pinned on top while work is
+  // left, farm report Dec 2026), otherwise to the scanner for the next tree.
+  const goBack = () => {
+    clearScan();
+    const w = getWorkingTree();
+    router.push(w?.treeId === treeId && w.fromToday ? "/today" : "/scan");
+  };
   const backToScan = () => {
     clearScan();
     router.push("/scan");
@@ -60,7 +70,7 @@ function TreeDetail() {
   if (treeQuery.isPending || defsQuery.isPending) {
     return (
       <div className="flex min-h-dvh flex-col">
-        <WorkerHeader variant="back" title="…" onBack={backToScan} />
+        <WorkerHeader variant="back" title="…" onBack={goBack} />
         <main className="mx-auto w-full max-w-md px-4 py-6" aria-busy>
           <div className="space-y-3">{[1, 2, 3].map((i) => <div key={i} className="h-20 animate-pulse rounded-lg bg-surface-alt" />)}</div>
         </main>
@@ -72,7 +82,7 @@ function TreeDetail() {
     // Distinguish "no such tree" from "no signal" — both used to read "tree not found".
     return (
       <div className="flex min-h-dvh flex-col">
-        <WorkerHeader variant="back" title={tr("treeNotFound")} onBack={backToScan} />
+        <WorkerHeader variant="back" title={tr("treeNotFound")} onBack={goBack} />
         <main className="mx-auto w-full max-w-md px-4 py-6">
           <ErrorState error={treeQuery.error ?? defsQuery.error} onRetry={() => { treeQuery.refetch(); defsQuery.refetch(); }} />
           <button onClick={backToScan} className="mt-4 h-15 w-full rounded-lg border-2 border-line text-lg font-semibold text-body">
@@ -104,7 +114,7 @@ function TreeDetail() {
 
   return (
     <div className="flex min-h-dvh flex-col">
-      <WorkerHeader variant="back" title={`${tr("treeTitlePrefix")} ${tree.tree_id}`} onBack={backToScan} showLanguageToggle />
+      <WorkerHeader variant="back" title={`${tr("treeTitlePrefix")} ${tree.tree_id}`} onBack={goBack} showLanguageToggle />
 
       <main className="mx-auto w-full max-w-md flex-1 px-4 py-6">
         {justSaved && (

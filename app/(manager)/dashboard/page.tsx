@@ -145,8 +145,9 @@ function Dashboard() {
 
       {/* Problems (crew lead's work): not period-filtered — these are live states. */}
       {view && (
-        <div className="mb-6 grid grid-cols-3 gap-3" data-testid="problem-tiles">
+        <div className="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-4" data-testid="problem-tiles">
           {[
+            { label: tr("statNewProblems"), help: tr("help_newProblems"), value: view.problemsNew, color: "text-status-ink", href: `/problems?show=new${zone ? `&zone=${zone}` : ""}` },
             { label: tr("statOpenProblems"), help: tr("help_openProblems"), value: view.problemsOpen, color: "text-caution-ink", href: `/problems${zone ? `?zone=${zone}` : ""}` },
             { label: tr("statReadyToClose"), help: tr("help_readyToClose"), value: view.problemsReady, color: "text-primary-ink", href: `/problems?show=ready${zone ? `&zone=${zone}` : ""}` },
             { label: tr("statOverdueProblems"), help: tr("help_overdueProblems"), value: view.problemsOverdue, color: "text-warning-ink", href: `/problems?show=overdue${zone ? `&zone=${zone}` : ""}` },
@@ -322,6 +323,7 @@ function select(o: Overview, zone: string | null, range: RangeKey) {
     overdueSets: o.overdueSets.filter(inZone),
     problemsOpen: problems.reduce((n, p) => n + p.open + p.ready, 0),
     problemsReady: problems.reduce((n, p) => n + p.ready, 0),
+    problemsNew: (o.newProblems ?? []).filter(inZone).length,
     problemsOverdue: problems.reduce((n, p) => n + p.overdue, 0),
     overdueProblems: (o.overdueProblems ?? []).filter(inZone),
     recentLogs: o.recentLogs

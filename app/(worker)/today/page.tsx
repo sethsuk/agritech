@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -19,6 +19,8 @@ import type { TodayPlanTree } from "@/types/database";
 import { sprayKindIcon, sprayKindsOf } from "@/lib/zoneSprayKinds";
 import { todayBkk, bkkDate } from "@/lib/time";
 import { ErrorState } from "@/components/QueryState";
+import { getWorkingTree, setWorkingTree } from "@/lib/client/workingTree";
+import { groupByTree, type TreeGroup } from "@/lib/derived/todayGroups";
 
 /**
  * Worker home. Scanning stays the main action (every tree task starts with a scan); below
@@ -32,6 +34,12 @@ export default function TodayPage() {
   const data = today.data;
   const assigned = data ? data.todos.filter((td) => td.assignedToMe) : [];
   const others = data ? data.todos.filter((td) => !td.assignedToMe) : [];
+  // The tree this tab was last working on (read after mount: sessionStorage isn't there on
+  // the server). It goes to the top while it still has work, so going back after treating
+  // one of its problems lands on the next one (farm report, Dec 2026: AL4-14, 4 problems).
+  const [working, setWorking] = useState<string | null>(null);
+  useEffect(() => { setWorking(getWorkingTree()?.treeId ?? null); }, []);
+  const treeGroups = groupByTree(others, working);
 
   return (
     <div className="flex min-h-dvh flex-col">
@@ -76,7 +84,7 @@ export default function TodayPage() {
             </Section>
 
             <Section title={tr("todayProblemsTitle")}>
-              {others.map((td) => <ProblemTodoRow key={td.todo_key} todo={td} />)}
+              {treeGroups.map((g) => <TreeTodosRow key={g.treeId} group={g} pinned={g.treeId === working} />)}
               {others.length === 0 && <p className="text-base text-muted">✓ {tr("todayNoProblemTodos")}</p>}
             </Section>
 
@@ -114,6 +122,7 @@ function ProblemTodoRow({ todo }: { todo: TodayTodo }) {
   return (
     <Link
       href={`/tree/${todo.tree_id}`}
+      onClick={() => setWorkingTree({ treeId: todo.tree_id, fromToday: true })}
       data-testid="today-problem-todo"
       className={`flex min-h-15 items-start gap-3 rounded-lg border px-4 py-3 active:bg-surface-alt ${
         todo.overdue ? "border-warning bg-warning-tint" : "border-line bg-surface"
@@ -138,6 +147,46 @@ function ProblemTodoRow({ todo }: { todo: TodayTodo }) {
   );
 }
 
+/** A problem tree with work due: every problem's next step on it. Tapping opens the tree. */
+function TreeTodosRow({ group: g, pinned }: { group: TreeGroup<TodayTodo>; pinned: boolean }) {
+  const { lang, tr } = useT();
+  return (
+    <Link
+      href={`/tree/${g.treeId}`}
+      onClick={() => setWorkingTree({ treeId: g.treeId, fromToday: true })}
+      data-testid="today-problem-tree"
+      data-pinned={pinned || undefined}
+      className={`block min-h-15 rounded-lg px-4 py-3 active:bg-surface-alt ${
+        pinned ? "border-2 border-primary" : "border"
+      } ${g.overdue ? `${pinned ? "" : "border-warning "}bg-warning-tint` : `${pinned ? "" : "border-line "}bg-surface`}`}
+    >
+      {pinned && <span className="mb-1 block text-sm font-bold text-primary-ink">▶ {tr("todayContinueTree")}</span>}
+      <span className="flex flex-wrap items-baseline gap-x-3">
+        <span className="text-lg font-bold text-ink">🌳 {g.treeId}</span>
+        {g.todos.length > 1 && <span className="text-sm font-semibold text-body">{tr("todayTreeTodoCount", { n: g.todos.length })}</span>}
+        {g.severity && <span className="text-sm text-warning-ink">{tr("severityLevel", { n: g.severity })}</span>}
+      </span>
+      <ul className="mt-1 space-y-1">
+        {g.todos.map((td) => (
+          <li key={td.todo_key} className="flex items-start gap-2">
+            <span aria-hidden className="text-xl">{td.kind === "treat" ? "💊" : "🔍"}</span>
+            <span className="min-w-0 flex-1">
+              <span className="block text-base font-semibold text-ink">
+                {td.problem.icon} {t({ th: td.problem.name_th, my: td.problem.name_my, en: td.problem.name_en }, lang)}
+              </span>
+              <span className="block text-sm text-body">
+                {tr(td.kind === "treat" ? "todoTreat" : "todoCheck")}: {t({ th: td.action_th, my: td.action_my, en: td.action_en }, lang)}
+              </span>
+              <span className="text-sm"><DueLabel todo={td} /></span>
+            </span>
+          </li>
+        ))}
+      </ul>
+      <span className="mt-1 block text-sm text-muted">👉 {tr("openTreeTodo", { tree: g.treeId })}</span>
+    </Link>
+  );
+}
+
 /** A tree on a care plan with a step open: the most urgent step, how many more. Opens the tree. */
 function PlanTreeRow({ row }: { row: TodayPlanTree }) {
   const { lang, tr } = useT();
@@ -147,6 +196,7 @@ function PlanTreeRow({ row }: { row: TodayPlanTree }) {
       // A "gone" waiting for confirmation (shown to supervisors only) is confirmed on the
       // supervisor tree page; everything else opens the worker tree page.
       href={td.awaiting_confirmation ? `/trees/${row.tree_id}` : `/tree/${row.tree_id}`}
+      onClick={() => setWorkingTree({ treeId: row.tree_id, fromToday: true })}
       data-testid="today-plan-todo"
       className={`flex min-h-15 items-start gap-3 rounded-lg border px-4 py-3 active:bg-surface-alt ${
         row.overdue ? "border-warning bg-warning-tint" : "border-line bg-surface"
