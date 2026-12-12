@@ -21,14 +21,17 @@ const GROUPS: { group: ProblemGroup; icon: string }[] = [
  * server), each tagged with its group.
  */
 export function ProblemPicker({
-  options, value, onChange, labelledBy, disabled = [],
+  options, value, onChange, labelledBy, disabled = [], reportedBy = {},
 }: {
   options: TaskFieldOption[];
   value: string[];
   onChange: (v: string[]) => void;
   labelledBy?: string;
-  /** Problems already open on this tree: shown, but can't be picked (it has a case already). */
+  /** Problems this person already reported, still open: shown, can't be picked again. */
   disabled?: string[];
+  /** Problems open on this tree that someone else reported (value → their name): pickable —
+   *  this report is added to that case (035) — with a note saying so. */
+  reportedBy?: Record<string, string>;
 }) {
   const { lang, tr } = useT();
   const selectedGroup = options.find((o) => value.includes(o.value))?.group ?? null;
@@ -98,7 +101,12 @@ export function ProblemPicker({
                 <span aria-hidden className="text-xl">{opt.icon}</span>
                 <span className="min-w-0">
                   <span className="block text-lg font-semibold">{t(opt.label, lang)}</span>
-                  {off && <span className="block text-sm">{tr("problemAlreadyOpenShort")}</span>}
+                  {off && <span className="block text-sm">{tr("problemReportedByYouShort")}</span>}
+                  {!off && reportedBy[opt.value] !== undefined && (
+                    <span className="block text-sm text-status-ink" data-testid="problem-reported-by">
+                      {tr("problemReportedByOtherShort", { name: reportedBy[opt.value] || "—" })}
+                    </span>
+                  )}
                 </span>
               </button>
             );

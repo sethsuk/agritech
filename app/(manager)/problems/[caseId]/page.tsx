@@ -363,6 +363,12 @@ function Timeline({ d, defs }: { d: ProblemDetail; defs: DbTaskDefinition[] | un
               <Link href={`/logs/${it.l.log_id}`} className="text-sm font-semibold text-primary-ink hover:underline">
                 {taskLabel(it.l.task_def_id, defs, lang)}{it.l.latest_correction_id ? ` · ${tr("correctedBadge")}` : ""}
               </Link>
+              {/* Another worker's report of the same problem, added to this case (035). */}
+              {it.l.task_type === "problem_report" && it.l.log_id !== d.case.report_log_id && (
+                <span className="rounded-full bg-status-tint px-2 py-0.5 text-xs font-semibold text-status-ink" data-testid="added-report">
+                  {tr("addedReportBadge")}
+                </span>
+              )}
               <span className="text-xs text-muted">{formatDateTime(it.l.submitted_at, lang)}{it.l.worker_name ? ` · ${it.l.worker_name}` : ""}</span>
             </div>
             <dl className="mt-2 grid grid-cols-2 gap-x-4 gap-y-1 sm:grid-cols-3">

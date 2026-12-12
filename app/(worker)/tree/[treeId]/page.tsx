@@ -112,6 +112,17 @@ function TreeDetail() {
   const planLeft = planTodos.filter((td) => td.visible && !td.done && !td.awaiting_confirmation && !(td.staff_only && !staff));
   const workLeft = caseLeft.length + planLeft.length;
 
+  // Nothing due now: what's next on this tree, and when (farm, Dec 2026) — the earliest
+  // upcoming step of a live problem or a care-plan step whose window hasn't opened yet.
+  const nextCase = [...openCases].map((id) => nextUpcomingTodo(todos, id))
+    .filter((td): td is CaseTodo => td !== null).sort((a, b) => a.due_date.localeCompare(b.due_date))[0];
+  const nextPlan = planTodos.filter((td) => !td.done && !td.visible && !(td.staff_only && !staff))
+    .sort((a, b) => a.start_date.localeCompare(b.start_date))[0];
+  const nextUp = nextCase && (!nextPlan || nextCase.due_date <= nextPlan.start_date)
+    ? { date: nextCase.due_date, what: `${nextCase.kind === "treat" ? "💊" : "🔍"} ${tr(nextCase.kind === "treat" ? "todoTreat" : "todoCheck")} · ${caseName(nextCase.case_id) ?? ""}` }
+    : nextPlan ? { date: nextPlan.start_date, what: `🗓️ ${nextPlan.step_id} · ${t({ th: nextPlan.title_th, my: nextPlan.title_my, en: nextPlan.title_en }, lang)}` }
+    : null;
+
   return (
     <div className="flex min-h-dvh flex-col">
       <WorkerHeader variant="back" title={`${tr("treeTitlePrefix")} ${tree.tree_id}`} onBack={goBack} showLanguageToggle />
@@ -139,6 +150,12 @@ function TreeDetail() {
               </div>
             ) : (
               <>
+                {nextUp && (
+                  <p className="mt-2 text-base text-primary-ink" data-testid="saved-next-later">
+                    ✓ {tr("noWorkDueHere")}<br />
+                    <span className="font-semibold">{tr("nextWorkHere", { what: nextUp.what, date: formatDate(nextUp.date, lang) })}</span>
+                  </p>
+                )}
                 <button onClick={backToScan} className="mt-3 h-15 w-full rounded-lg bg-primary text-lg font-semibold text-white active:bg-primary-press">
                   {tr("scanNextTree")}
                 </button>
@@ -278,7 +295,9 @@ function ProblemsSection({
                   ))}
                   {caseDue.length === 0 && (
                     <p className="text-base text-muted">
-                      {next ? tr("nextTodoOn", { date: formatDate(next.due_date, lang) }) : tr("noTodosLeft")}
+                      {next
+                        ? `${tr("nextTodoOn", { date: formatDate(next.due_date, lang) })}: ${tr(next.kind === "treat" ? "todoTreat" : "todoCheck")} — ${t({ th: next.action_th, my: next.action_my, en: next.action_en }, lang)}`
+                        : tr("noTodosLeft")}
                     </p>
                   )}
                 </div>

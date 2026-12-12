@@ -122,6 +122,7 @@ function Problems() {
                   {isNewToday(c) && <span className="font-semibold text-status-ink">🆕 </span>}
                   {zoneKey(c.zone, c.side)} · {tr("problemOpenedOn", { date: isNewToday(c) ? formatDateTime(c.opened_at, lang) : formatDate(c.opened_at, lang) })}
                   {c.reported_by_name ? ` · ${c.reported_by_name}` : ""}
+                  {(c.report_count ?? 1) > 1 && <span className="font-semibold text-status-ink"> · 👥 {tr("reportedByCount", { n: c.report_count! })}</span>}
                 </p>
               </div>
               <div className="flex flex-shrink-0 flex-col items-end gap-1">

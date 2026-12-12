@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { getSession } from "@/lib/auth/gate";
 import { createAdminClient } from "@/lib/supabase/admin";
-import type { CarePlanState, CareTodo, CaseTodo, DbTree, ProblemCaseState, SetState } from "@/types/database";
+import type { CarePlanState, CareTodo, CaseTodo, DbTree, ProblemCaseReporters, ProblemCaseState, SetState } from "@/types/database";
 
 // GET /api/trees/:id — look up an active tree by tree_id OR qr_code, plus its OPEN sets
 // with live counts (remaining fruit etc. from the set_state view). The worker's harvest
@@ -44,8 +44,17 @@ export async function GET(_req: Request, ctx: { params: Promise<{ id: string }> 
       .order("sort_order").returns<CareTodo[]>(),
   ]);
 
+  // Which live cases the viewer has reported: the report form greys those out (the same
+  // person can't report a live problem twice); anyone else's report is added to the case (035).
+  const caseIds = (cases ?? []).map((c) => c.case_id);
+  const { data: reporters } = caseIds.length
+    ? await admin.from("problem_case_reporters").select("case_id, reporter_ids").in("case_id", caseIds)
+        .returns<Pick<ProblemCaseReporters, "case_id" | "reporter_ids">[]>()
+    : { data: [] };
+  const mine = new Set((reporters ?? []).filter((r) => r.reporter_ids.includes(session.userId)).map((r) => r.case_id));
+
   return NextResponse.json({
-    tree, sets: sets ?? [], cases: cases ?? [], todos: todos ?? [],
+    tree, sets: sets ?? [], cases: (cases ?? []).map((c) => ({ ...c, reported_by_me: mine.has(c.case_id) })), todos: todos ?? [],
     plans: plans ?? [], planTodos: planTodos ?? [], staff: session.role !== "worker",
   });
 }
