@@ -781,6 +781,14 @@ export const dict = {
   // --- Supervisors doing field work ---
   myWorkLink: { th: "งานของฉัน", my: "ကျွန်ုပ်၏ အလုပ်", en: "My work" },
   supervisorDashboardLink: { th: "ไปหน้าภาพรวมของหัวหน้าคนงาน", my: "ကြီးကြပ်သူ ဒက်ရှ်ဘုတ်သို့", en: "Go to the supervisor dashboard" },
+  // --- Zone A problem map (/map) ---
+  mapTitle: { th: "แผนที่โซน A", my: "ဇုန် A မြေပုံ", en: "Zone A map" },
+  mapLink: { th: "ดูบนแผนที่", my: "မြေပုံပေါ်တွင် ကြည့်ရန်", en: "See on the map" },
+  mapLegendProblem: { th: "มีปัญหา ({n} ต้น)", my: "ပြဿနာရှိ (ပင် {n})", en: "Problem ({n} trees)" },
+  mapLegendOk: { th: "ไม่มีปัญหา", my: "ပြဿနာမရှိ", en: "No problem" },
+  mapProblemTrees: { th: "ต้นที่มีปัญหา (เรียงตามแถว)", my: "ပြဿနာရှိသော အပင်များ (တန်းအလိုက်)", en: "Problem trees (row by row)" },
+  mapNoProblems: { th: "ไม่มีต้นที่มีปัญหาในโซน A", my: "ဇုန် A တွင် ပြဿနာရှိသော အပင် မရှိပါ", en: "No problem trees in zone A" },
+  help_map: { th: "จุดแดง = ต้นที่มีปัญหาที่ยังไม่ปิด แตะจุดเพื่อเปิดดู ใช้สองนิ้วซูม และเลื่อนแผนที่ไปด้านข้างได้", my: "အနီစက် = မပိတ်ရသေးသော ပြဿနာရှိအပင်။ ဖွင့်ရန် စက်ကို နှိပ်ပါ။ လက်နှစ်ချောင်းဖြင့် ချဲ့ပြီး ဘေးသို့ ရွှေ့နိုင်သည်", en: "Red dot = a tree with an open problem. Tap a dot to open it; pinch to zoom and swipe the map sideways." },
 } as const satisfies Record<string, I18nString>;
 
 export type DictKey = keyof typeof dict;

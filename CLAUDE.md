@@ -456,6 +456,10 @@ outstanding *now* (`case_todos` via `actionableTodos`, visible `care_todos`). Re
 A summary card on top (`summarizeWork`, `lib/derived/workSummary.ts`) totals it — done in the
 period, outstanding now, zones not watered, who did what — and the dashboard's link to `/work`
 shows today's totals from the same query.
+The **zone A map** (`/map`, linked from `/problems` and the desktop nav) draws every active
+zone A tree as a dot, red when it has a live problem case, so the crew lead can walk to it.
+It is a schematic from `row_num` / `position` laid out like the farm's drawn map
+(`lib/derived/zoneMap.ts`), never from GPS; it reuses the Trees and Problems queries.
 After a problem report the tree page offers "send the photos to the LINE group"
 (`components/worker/ShareToLine.tsx`, phone share sheet; LINE share link as a fallback).
 
