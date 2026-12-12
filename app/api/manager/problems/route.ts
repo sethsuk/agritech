@@ -24,5 +24,10 @@ export async function GET() {
     console.error("problems load failed:", live.error ?? closed.error);
     return NextResponse.json({ error: "server_error" }, { status: 500 });
   }
-  return NextResponse.json({ cases: [...(live.data ?? []), ...(closed.data ?? [])] });
+  // Cases more than one worker reported (035): "reported by 2" on the list. Only live ones.
+  const { data: multi, error: repErr } = await admin.from("problem_case_reporters").select("case_id, report_count").gt("report_count", 1);
+  if (repErr) console.error("problem reporters load failed:", repErr);
+  const counts = new Map((multi ?? []).map((r) => [r.case_id as string, r.report_count as number]));
+  const withCount = <T extends { case_id: string }>(rows: T[]) => rows.map((r) => ({ ...r, report_count: counts.get(r.case_id) ?? 1 }));
+  return NextResponse.json({ cases: [...withCount(live.data ?? []), ...withCount(closed.data ?? [])] });
 }

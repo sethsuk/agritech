@@ -59,7 +59,8 @@ export function useTaskDefs() {
 export interface WorkerTree {
   tree: DbTree;
   sets: SetState[];
-  cases: ProblemCaseState[];
+  /** `reported_by_me`: the viewer has a live report on the case — they can't report it again (035). */
+  cases: (ProblemCaseState & { reported_by_me: boolean })[];
   todos: CaseTodo[];
   /** Open care plans (030) and every step of them; `staff` may log staff-only steps. */
   plans: CarePlanState[];
@@ -139,6 +140,8 @@ export interface Overview {
     case_id: string; tree_id: string; zone: string; side: string; name_th: string; name_my: string;
     name_en: string; icon: string; severity: number | null; oldest_overdue: string;
   }[];
+  /** One entry per live case reported today (Bangkok), for the "new today" tile. */
+  newProblems: { zone: string; side: string }[];
 }
 
 export function useOverview() {

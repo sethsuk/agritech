@@ -195,6 +195,8 @@ DECLARE
   v_fraud      TEXT;
   v_case_id    UUID;
   v_case       RECORD; -- a problem_cases row (RECORD: 014 runs before 024 creates the table)
+  v_new_case   BOOLEAN := FALSE; -- a report that opened its case (not one merged into a live case)
+  v_mine_at    TIMESTAMPTZ;
   v_step       TEXT := NULLIF(p->>'step_id', '');
   v_plan_id    UUID; -- care plans (030): the plan and step a care_* log belongs to
   v_plan_step  TEXT := NULLIF(p->>'plan_step_id', '');
@@ -219,6 +221,9 @@ BEGIN
         'validation_flags', to_jsonb(v_existing.validation_flags),
         'set_id', public.set_of_log(v_existing.log_id),
         'case_id', (SELECT case_id FROM public.task_logs WHERE log_id = v_existing.log_id),
+        'merged', EXISTS (SELECT 1 FROM public.task_logs l JOIN public.problem_cases c ON c.case_id = l.case_id
+                          WHERE l.log_id = v_existing.log_id AND l.task_type = 'problem_report'
+                            AND c.report_log_id IS DISTINCT FROM l.log_id),
         'duplicate', true
       );
     END IF;
@@ -277,14 +282,28 @@ BEGIN
                    WHERE problem_type_id = v_form->>'problem_type' AND active) THEN
       RETURN jsonb_build_object('error', 'invalid_problem_type');
     END IF;
-    IF EXISTS (SELECT 1 FROM public.problem_cases
-               WHERE tree_id = v_tree AND problem_type_id = v_form->>'problem_type'
-                 AND status IN ('open', 'ready_to_close')) THEN
-      RETURN jsonb_build_object('error', 'problem_already_open', 'problem_type', v_form->>'problem_type');
+    -- Already open on this tree (035, farm request Dec 2026): another worker's report is
+    -- ADDED to that case — one plan, one set of to-dos — rather than refused; they can't know
+    -- someone else reported it. The same worker can't report it again while it's live (a
+    -- check is how they update it). The tree lock above serializes two simultaneous reports.
+    SELECT * INTO v_case FROM public.problem_cases
+    WHERE tree_id = v_tree AND problem_type_id = v_form->>'problem_type'
+      AND status IN ('open', 'ready_to_close');
+    IF FOUND THEN
+      SELECT l.submitted_at INTO v_mine_at FROM public.problem_case_logs l
+      WHERE l.case_id = v_case.case_id AND l.task_type = 'problem_report' AND l.worker_id = v_worker
+      ORDER BY l.submitted_at DESC LIMIT 1;
+      IF FOUND THEN
+        RETURN jsonb_build_object('error', 'problem_already_reported', 'problem_type', v_form->>'problem_type',
+                                  'reported_at', v_mine_at);
+      END IF;
+      v_case_id := v_case.case_id;
+    ELSE
+      INSERT INTO public.problem_cases (tree_id, problem_type_id, opened_at, plan_started_at)
+      VALUES (v_tree, v_form->>'problem_type', v_at, v_at)
+      RETURNING case_id INTO v_case_id;
+      v_new_case := TRUE;
     END IF;
-    INSERT INTO public.problem_cases (tree_id, problem_type_id, opened_at, plan_started_at)
-    VALUES (v_tree, v_form->>'problem_type', v_at, v_at)
-    RETURNING case_id INTO v_case_id;
     v_step := NULL;
 
   ELSIF v_type IN ('problem_treat', 'problem_check') THEN
@@ -362,7 +381,7 @@ BEGIN
     PERFORM public.sync_pest_alert(v_log_id, v_form->>'severity', v_tree, v_worker);
   END IF;
 
-  IF v_type = 'problem_report' THEN
+  IF v_type = 'problem_report' AND v_new_case THEN
     UPDATE public.problem_cases SET report_log_id = v_log_id WHERE case_id = v_case_id;
   END IF;
   IF v_type LIKE 'problem\_%' THEN
@@ -408,7 +427,8 @@ BEGIN
     'validation_flags', to_jsonb(v_flags),
     'set_id', v_set_id,
     'case_id', v_case_id,
-    'plan_id', v_plan_id
+    'plan_id', v_plan_id,
+    'merged', v_type = 'problem_report' AND NOT v_new_case
   );
 END
 $$;
@@ -608,10 +628,11 @@ BEGIN
   ) THEN
     RETURN jsonb_build_object('error', 'set_has_activity');
   END IF;
-  -- Likewise a problem report once its case has treatments or checks.
-  IF v_root.task_type = 'problem_report' AND EXISTS (
-    SELECT 1 FROM public.problem_case_logs WHERE case_id = v_root.case_id AND log_id <> v_root.log_id
-  ) THEN
+  -- Likewise the report that opened a case, once the case has anything else (treatments,
+  -- checks, another worker's report). A report added to a live case (035) can always go.
+  IF v_root.task_type = 'problem_report'
+     AND EXISTS (SELECT 1 FROM public.problem_cases WHERE case_id = v_root.case_id AND report_log_id = v_root.log_id)
+     AND EXISTS (SELECT 1 FROM public.problem_case_logs WHERE case_id = v_root.case_id AND log_id <> v_root.log_id) THEN
     RETURN jsonb_build_object('error', 'case_has_activity');
   END IF;
 

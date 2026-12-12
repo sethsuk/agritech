@@ -33,7 +33,7 @@ BEGIN
   ASSERT pg_temp.alert_tier('problem_reported') = 'tier_2', 'severity 2 → tier 2 alert';
 
   -- One live case per problem per tree; unknown problems refused.
-  ASSERT pg_temp.psubmit('problem_report', report_form, 20)->>'error' = 'problem_already_open', 'duplicate refused';
+  ASSERT pg_temp.psubmit('problem_report', report_form, 20)->>'error' = 'problem_already_reported', 'the same worker can''t report it twice (035)';
   ASSERT pg_temp.psubmit('problem_report', '{"problem_type":"nope","severity":"1"}', 20)->>'error' = 'invalid_problem_type', 'bad type refused';
 
   -- Treatments / checks need a live case on this tree and a step of the right problem + kind.

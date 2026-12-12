@@ -39,10 +39,10 @@ BEGIN
   ASSERT (again->>'duplicate')::boolean, 'retry flagged duplicate';
   ASSERT pg_temp.live_cases() = 2, 'retry adds no case';
 
-  -- A list where one problem is already open saves none of it.
+  -- A list where one problem is already open and this worker reported it saves none of it.
   r := pg_temp.report(jsonb_build_object('problem_type', '["leaf_spot","thrips"]'::jsonb,
          'location', '["leaf"]'::jsonb, 'severity', '1', 'photo_spot', photos), 30, gen_random_uuid());
-  ASSERT r->>'error' = 'problem_already_open' AND r->>'problem_type' = 'thrips', 'refused: ' || r;
+  ASSERT r->>'error' = 'problem_already_reported' AND r->>'problem_type' = 'thrips', 'refused: ' || r::text;
   ASSERT NOT EXISTS (SELECT 1 FROM public.problem_cases WHERE tree_id = 'ZQ1-1' AND problem_type_id = 'leaf_spot'),
     'leaf_spot rolled back';
   ASSERT pg_temp.live_cases() = 2, 'nothing added';

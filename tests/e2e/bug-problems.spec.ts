@@ -1,5 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
-import { admin, field, fillQuickTask, freshTree, go, loginAs, openTask, QUICK_TASK, submitTask, th, workerId } from "./helpers";
+import { admin, field, fillQuickTask, freshTree, go, loginAs, openTask, QUICK_TASK, rpcSubmit, submitTask, th, workerId } from "./helpers";
 
 /**
  * Problems on a phone (024): report root rot with a photo → it shows on the tree page and on
@@ -65,7 +65,7 @@ test.describe("problems", () => {
 
     // The day-0 treatment is on the worker's home list.
     await go(page, "/today");
-    const todo = page.getByTestId("today-problem-todo").filter({ hasText: treeId });
+    const todo = page.getByTestId("today-problem-tree").filter({ hasText: treeId });
     await expect(todo).toContainText(th("todoTreat"));
     // Tapping it opens the tree straight away — no scan needed (owner's ruling, Dec 2026).
     await todo.click();
@@ -155,6 +155,122 @@ test.describe("problems", () => {
     const { data: logs } = await admin.from("task_logs").select("form_data")
       .in("log_id", cases!.map((c) => c.report_log_id));
     for (const l of logs ?? []) expect((l.form_data as { photo_spot: string[] }).photo_spot).toHaveLength(3);
+  });
+
+  test("two problems on a tree: after treating one, the saved banner leads straight to the next", async ({ page }) => {
+    // Farm report (Dec 2026): with several problems on AL4-14, every treatment sent the worker
+    // back to hunt for the tree on the list again.
+    const tree = await freshTree();
+    await openTask(page, tree, "problem_report_v1");
+    const problem = field(page, "ปัญหาที่พบ");
+    await problem.getByRole("tab", { name: th("problemGroup_disease"), exact: true }).click();
+    await problem.getByRole("checkbox", { name: "รากเน่า" }).click();
+    await problem.getByRole("tab", { name: th("problemGroup_pest"), exact: true }).click();
+    await problem.getByRole("checkbox", { name: "เพลี้ยไฟ" }).click();
+    await field(page, "พบที่ส่วนไหน").getByRole("checkbox", { name: "ราก", exact: true }).click();
+    await field(page, "ความรุนแรง").getByRole("radio", { name: /2 ปานกลาง/ }).click();
+    await addPhoto(page, "รูปจุดที่เป็น");
+    await submitTask(page);
+
+    const treatFirst = async () => {
+      const next = page.getByTestId("saved-next-here");
+      await expect(next).toContainText(th("moreWorkHere", { n: 2 }));
+      await next.getByRole("link", { name: new RegExp(th("todoTreat")) }).click();
+      await field(page, "ผลิตภัณฑ์ที่ใช้").getByRole("checkbox", { name: "ไม่ใช้ผลิตภัณฑ์" }).click();
+      await addPhoto(page, "รูปผลิตภัณฑ์และอัตราผสม");
+      await submitTask(page);
+      await expect(page).toHaveURL(new RegExp(`/tree/${tree}\\?saved=1$`));
+    };
+    await treatFirst();
+    // The other problem's treatment is now the one big tap — no trip back to the list.
+    const next = page.getByTestId("saved-next-here");
+    await expect(next).toContainText(th("moreWorkHere", { n: 1 }));
+    await next.getByRole("link", { name: new RegExp(th("todoTreat")) }).click();
+    await field(page, "ผลิตภัณฑ์ที่ใช้").getByRole("checkbox", { name: "ไม่ใช้ผลิตภัณฑ์" }).click();
+    await addPhoto(page, "รูปผลิตภัณฑ์และอัตราผสม");
+    await submitTask(page);
+    // Nothing left: back to the usual "scan the next tree" — and it says what's next, and when.
+    await expect(page.getByTestId("saved-next-here")).toHaveCount(0);
+    await expect(page.getByTestId("saved-next-later")).toContainText(th("noWorkDueHere"));
+    await expect(page.getByRole("button", { name: th("scanNextTree") })).toBeVisible();
+    const { data: cases } = await admin.from("problem_case_state").select("treat_count").eq("tree_id", tree);
+    expect(cases?.map((c) => c.treat_count)).toEqual([1, 1]);
+  });
+
+  test("/today lists a tree once with all its problems; back after treating one, it's on top", async ({ page }) => {
+    // Farm report (Dec 2026, AL4-14 with 4 problems): after treating the first and going
+    // back, the tree "disappeared" — its other to-dos were scattered through a long list.
+    const tree = await freshTree();
+    await openTask(page, tree, "problem_report_v1");
+    const problem = field(page, "ปัญหาที่พบ");
+    await problem.getByRole("tab", { name: th("problemGroup_disease"), exact: true }).click();
+    await problem.getByRole("checkbox", { name: "รากเน่า" }).click();
+    await problem.getByRole("tab", { name: th("problemGroup_pest"), exact: true }).click();
+    await problem.getByRole("checkbox", { name: "เพลี้ยไฟ" }).click();
+    await field(page, "พบที่ส่วนไหน").getByRole("checkbox", { name: "ราก", exact: true }).click();
+    await field(page, "ความรุนแรง").getByRole("radio", { name: /2 ปานกลาง/ }).click();
+    await addPhoto(page, "รูปจุดที่เป็น");
+    await submitTask(page);
+    await expect(page).toHaveURL(new RegExp(`/tree/${tree}\\?saved=1$`));
+
+    await go(page, "/today");
+    const row = page.getByTestId("today-problem-tree").filter({ hasText: tree });
+    await expect(row).toHaveCount(1);
+    await expect(row).toContainText("รากเน่า");
+    await expect(row).toContainText("เพลี้ยไฟ");
+    await expect(row).toContainText(th("todayTreeTodoCount", { n: 2 }));
+    await row.click();
+    await expect(page).toHaveURL(new RegExp(`/tree/${tree}$`));
+
+    // Treat one, then the header's Back: to /today (where the tree was opened), not the scanner.
+    await page.getByTestId("problem-case").first().getByRole("link", { name: new RegExp(`^${th("todoTreat")}:`) }).click();
+    await field(page, "ผลิตภัณฑ์ที่ใช้").getByRole("checkbox", { name: "ไม่ใช้ผลิตภัณฑ์" }).click();
+    await addPhoto(page, "รูปผลิตภัณฑ์และอัตราผสม");
+    await submitTask(page);
+    await expect(page).toHaveURL(new RegExp(`/tree/${tree}\\?saved=1$`));
+    await page.getByRole("button", { name: th("back"), exact: true }).click();
+    await expect(page).toHaveURL(/\/today$/);
+
+    const first = page.getByTestId("today-problem-tree").first();
+    await expect(first).toContainText(tree);
+    await expect(first).toContainText(th("todayContinueTree"));
+    // One problem left on it (the count only shows for two or more).
+    await expect(first.getByRole("listitem")).toHaveCount(1);
+  });
+
+  test("a problem another worker already reported: added to their case; reporting it twice is refused", async ({ page }) => {
+    // Farm (Dec 2026): a worker can't know someone else reported it, so don't refuse them —
+    // add their report to the same case. The same person can't report it twice.
+    const tree = await freshTree();
+    await rpcSubmit(tree, await workerId("worker2"), "problem_report", "problem_report_v1",
+      { problem_type: "thrips", location: ["leaf"], severity: "1", photo_spot: "https://x/a.jpg" });
+
+    await openTask(page, tree, "problem_report_v1");
+    const problem = field(page, "ปัญหาที่พบ");
+    await problem.getByRole("tab", { name: th("problemGroup_pest"), exact: true }).click();
+    const thrips = problem.getByRole("checkbox", { name: /เพลี้ยไฟ/ });
+    await expect(thrips).toBeEnabled();
+    await expect(thrips.getByTestId("problem-reported-by")).toBeVisible();
+    await thrips.click();
+    await field(page, "พบที่ส่วนไหน").getByRole("checkbox", { name: "ใบ", exact: true }).click();
+    await field(page, "ความรุนแรง").getByRole("radio", { name: /3/ }).click();
+    await addPhoto(page, "รูปจุดที่เป็น");
+    await submitTask(page);
+    await expect(page).toHaveURL(new RegExp(`/tree/${tree}\\?saved=1$`));
+    await expect(page.getByText(th("reportMergedToast", { problems: "" }).trim(), { exact: false })).toBeVisible();
+
+    const { data: cases } = await admin.from("problem_case_state").select("case_id, severity").eq("tree_id", tree);
+    expect(cases).toHaveLength(1);
+    expect(cases![0].severity).toBe(3); // a higher second report raises it
+    const { data: reps } = await admin.from("problem_case_reporters").select("report_count").eq("case_id", cases![0].case_id);
+    expect(reps![0].report_count).toBe(2);
+
+    // Now it's mine too: greyed out, with the "log a check" hint.
+    await openTask(page, tree, "problem_report_v1");
+    await field(page, "ปัญหาที่พบ").getByRole("tab", { name: th("problemGroup_pest"), exact: true }).click();
+    const again = field(page, "ปัญหาที่พบ").getByRole("checkbox", { name: /เพลี้ยไฟ/ });
+    await expect(again).toBeDisabled();
+    await expect(again).toContainText(th("problemReportedByYouShort"));
   });
 
   test("today's zone watering is logged once, by whoever does it", async ({ page }) => {

@@ -464,6 +464,15 @@ export interface ProblemCaseListRow extends ProblemCaseState {
   overdue_count: number;
   oldest_overdue: string | null;
   next_due: string | null;
+  /** Live reports on the case (035: other workers' reports are added to it); from the API. */
+  report_count?: number;
+}
+
+/** problem_case_reporters (035) — who has reported a case: the first report and added ones. */
+export interface ProblemCaseReporters {
+  case_id: string;
+  report_count: number;
+  reporter_ids: string[];
 }
 
 /** A manager's action on a case (problem_case_actions). */
@@ -667,6 +676,7 @@ export interface Database {
       zone_todos: { Row: Flatten<ZoneTodo>; Relationships: [] };
       problem_case_list: { Row: Flatten<ProblemCaseListRow>; Relationships: [] };
       problem_case_logs: { Row: Flatten<ProblemCaseLog>; Relationships: [] };
+      problem_case_reporters: { Row: Flatten<ProblemCaseReporters>; Relationships: [] };
       worker_problem_timeliness: { Row: Flatten<WorkerProblemTimeliness>; Relationships: [] };
       care_plan_state: { Row: Flatten<CarePlanState>; Relationships: [] };
       care_todos: { Row: Flatten<CareTodo>; Relationships: [] };

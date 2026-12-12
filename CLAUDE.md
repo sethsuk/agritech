@@ -32,7 +32,8 @@ ENV_FILE=.env.prod npm run seed:demo   # test_ accounts (random creds, printed o
 ENV_FILE=.env.prod npm run seed:demo -- --reset --remove-accounts   # remove ALL test_ data before real use
 ALLOW_DB_RESET=true npm run db:reset:dev   # DEV ONLY: wipe public schema → migrate → both seeds
 
-npm run test:e2e        # Playwright: starts `dev:test`, runs phone (Pixel 7, iPhone 14) + desktop projects
+npm run test:e2e        # full suite before merging: starts `dev:test`, runs desktop + Pixel 7 + iPhone 14
+npm run test:e2e:quick  # while working: desktop + Pixel only (iPhone is ~40% of the tests; run the full suite at merge)
 npx playwright test --project=pixel tests/e2e/bug-02-sets.spec.ts   # one spec, one device
 ```
 
@@ -60,6 +61,11 @@ Specs create their own trees in the e2e-only zone `Z` (`helpers.freshTree()`) an
 `e2e_` username prefix; `global-teardown.ts` deletes both and everything they logged. UI text in
 tests comes from the dictionary (`th("key")`), not hardcoded Thai. `loginWith()` pins the UI to
 Thai, because a worker's first sign-in otherwise switches to the language their manager set.
+`playwright.config.ts` refuses to start if `.env.local` points at the same Supabase project
+as `.env.prod` (`tests/e2e/dev-db-guard.ts`). Judge a run by Playwright's own exit code — piping it through `tail` hides failures (a `bug-14` failure slipped through that way). A production build (`next build` + `next start`)
+was tried for speed and shelved (Dec 2026): it prefetches links as they scroll into view, and the
+extra requests made the small dev database time out (`dashboard_snapshot`, 8 s); tests that count
+requests already ignore `next-router-prefetch` ones.
 
 `scripts/*.ts` are standalone Node scripts (not Next.js runtime), so they must polyfill
 `globalThis.WebSocket` with `ws` before constructing a Supabase client — supabase-js builds a
@@ -334,7 +340,11 @@ lifecycle in `problem_cases`, everything else derived. At most one live case per
   1–2 tier 2). One report may name **several problems** (`problem_picker` holds a list):
   `submit_problem_report` (`029`) splits it into one report log + case + alert per problem in
   one transaction (all or nothing), sharing the photos/location/severity, so every other rule
-  stays per problem. The spot photo takes 1–4 photos (`max_photos`; such a field stores a
+  stays per problem. **A problem already open on the tree** (`035`): another worker's report is
+  *added* to that case (`merged`; not its `report_log_id`) — it can only raise severity
+  (`case_severity_at`, then a `problem_worsening` alert), ticks off no to-do, and can always be
+  voided; the same worker gets `problem_already_reported` until the case closes (a check is how
+  they update it). `problem_case_reporters` lists who reported a case. The spot photo takes 1–4 photos (`max_photos`; such a field stores a
   `string[]`, read through `photoUrls()` in `lib/photoValue.ts`). The crew lead (หัวหน้าคนงาน) is a **supervisor** (the `manager` role); there is no lead role.
 - **Burmese** for problem names/symptoms/steps lives in `supabase/seed/04_problems_my.sql`
   (runs after `03`, which fills `_my` with Thai); machine-translated, a fix is a seed edit.
@@ -443,6 +453,9 @@ the dashboard, desktop nav tab) shows per zone side, for a day or a Monday–Sun
 zone sprays (a spray that treats no case writes no `task_log`, so this is the only supervisor
 screen that shows it), tree records grouped by task (each opens `/logs/[logId]`), and what is
 outstanding *now* (`case_todos` via `actionableTodos`, visible `care_todos`). Read-only.
+A summary card on top (`summarizeWork`, `lib/derived/workSummary.ts`) totals it — done in the
+period, outstanding now, zones not watered, who did what — and the dashboard's link to `/work`
+shows today's totals from the same query.
 After a problem report the tree page offers "send the photos to the LINE group"
 (`components/worker/ShareToLine.tsx`, phone share sheet; LINE share link as a fallback).
 

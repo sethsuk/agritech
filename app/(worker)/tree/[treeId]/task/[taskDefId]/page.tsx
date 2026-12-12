@@ -73,8 +73,11 @@ function TaskForm() {
   const step = stepId ? treeQuery.data?.todos.find((td) => td.case_id === caseId && td.step_id === stepId) ?? null : null;
   /** A level-4 (critical) problem is open: the farm stops fertiliser and flowering work. */
   const critical = treeQuery.data?.cases.some((c) => c.severity === 4) ?? false;
-  /** Problems already open on this tree — greyed out in the report's picker. */
-  const openProblems = treeQuery.data?.cases.map((c) => c.problem_type_id) ?? [];
+  /** Problems open on this tree that I reported — greyed out in the report's picker. Ones
+   *  someone else reported stay pickable: my report is added to that case (035). */
+  const openProblems = treeQuery.data?.cases.filter((c) => c.reported_by_me).map((c) => c.problem_type_id) ?? [];
+  const problemsReportedBy = Object.fromEntries((treeQuery.data?.cases ?? [])
+    .filter((c) => !c.reported_by_me).map((c) => [c.problem_type_id, c.reported_by_name ?? ""]));
   /** This form has its own photo fields (problem forms) instead of the generic photo box. */
   const hasPhotoFields = taskDef?.fields.some((f) => f.type === "photo") ?? false;
 
@@ -198,7 +201,7 @@ function TaskForm() {
     setSubmitting(true);
     const fix = await settledGps();
     try {
-      const data = await api<{ validationFlags: string[] }>("/api/submit-log", {
+      const data = await api<{ validationFlags: string[]; mergedProblems?: string[] }>("/api/submit-log", {
         method: "POST",
         json: {
           logToken: startLog.logToken,
@@ -221,6 +224,16 @@ function TaskForm() {
       if (taskDef.task_type === "problem_report") rememberReportForShare();
       else clearShareReport();
       if (data.validationFlags?.length) toast.success(tr("submitFlagged"));
+      // Added to a problem someone else had already reported (035): say so, by name.
+      if (data.mergedProblems?.length) {
+        const picker = taskDef.fields.find((f) => f.type === "problem_picker");
+        const names = data.mergedProblems.map((v) => {
+          const o = picker?.options?.find((x) => x.value === v);
+          const who = problemsReportedBy[v];
+          return `${o ? t(o.label, lang) : v}${who ? ` (${tr("reportedByName", { name: who })})` : ""}`;
+        });
+        toast.success(tr("reportMergedToast", { problems: names.join(", ") }), { duration: 8000 });
+      }
       queryClient.invalidateQueries({ queryKey: qk.workerTree(treeId) });
       queryClient.invalidateQueries({ queryKey: qk.myLogs });
       queryClient.invalidateQueries({ queryKey: qk.today });
@@ -242,13 +255,13 @@ function TaskForm() {
         // Closed or retracted meanwhile: nothing to log against any more.
         toast.error(errorMessage(body, lang), { duration: 6000 });
         queryClient.invalidateQueries({ queryKey: qk.workerTree(treeId) });
-      } else if (["ribbon_in_use", "set_not_open", "fruit_count_exceeds_remaining", "empty_harvest", "problem_already_open"].includes(body.error)) {
+      } else if (["ribbon_in_use", "set_not_open", "fruit_count_exceeds_remaining", "empty_harvest", "problem_already_open", "problem_already_reported"].includes(body.error)) {
         const field = body.error === "ribbon_in_use" ? "color"
           : body.error === "fruit_count_exceeds_remaining" ? "fruit_count"
           : body.error === "empty_harvest" ? "grade_counts"
-          : body.error === "problem_already_open" ? "problem_type" : "set_id";
+          : body.error === "problem_already_open" || body.error === "problem_already_reported" ? "problem_type" : "set_id";
         showFieldError(field, errorMessage(body, lang));
-        if (body.error === "set_not_open") queryClient.invalidateQueries({ queryKey: qk.workerTree(treeId) });
+        if (body.error === "set_not_open" || body.error === "problem_already_reported") queryClient.invalidateQueries({ queryKey: qk.workerTree(treeId) });
       } else {
         toast.error(errorMessage(body, lang), { duration: 6000 });
       }
@@ -374,6 +387,7 @@ function TaskForm() {
             openSets={treeQuery.data?.sets ?? []}
             suggestedProducts={step?.suggested_products}
             disabledProblems={openProblems}
+            problemsReportedBy={problemsReportedBy}
             errorField={fieldError?.field}
             errorMessage={fieldError?.message}
             onChange={(field, value) => {

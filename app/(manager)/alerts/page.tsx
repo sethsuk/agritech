@@ -120,6 +120,12 @@ function Alerts() {
         <RefreshBar updatedAt={alerts.dataUpdatedAt || undefined} fetching={alerts.isFetching} onRefresh={() => alerts.refetch()} />
       </div>
 
+      {/* Zone first (as on the dashboard), so the status tabs sit right above the list. */}
+      <div className="mb-4">
+        <ZonePills label={tr("zoneLabel")} allLabel={tr("filterZoneAll")} zones={zones} value={zone}
+          onChange={(z) => setParam("zone", z)} />
+      </div>
+
       <div className="mb-4 flex flex-wrap gap-2" role="tablist">
         {TABS.map((t) => (
           <button
@@ -141,11 +147,6 @@ function Alerts() {
         >
           {tr("filterUrgentOnly")}
         </button>
-      </div>
-
-      <div className="mb-4">
-        <ZonePills label={tr("zoneLabel")} allLabel={tr("filterZoneAll")} zones={zones} value={zone}
-          onChange={(z) => setParam("zone", z)} />
       </div>
 
       {alerts.isError && !alerts.data && <ErrorState error={alerts.error} onRetry={() => alerts.refetch()} />}

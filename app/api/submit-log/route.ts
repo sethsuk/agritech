@@ -31,6 +31,7 @@ const RPC_ERROR_STATUS: Record<string, number> = {
   empty_harvest: 422,
   invalid_problem_type: 422,
   problem_already_open: 409,
+  problem_already_reported: 409,
   case_not_open: 409,
   invalid_step: 422,
   plan_not_open: 409,
@@ -167,5 +168,8 @@ export async function POST(request: Request) {
     validationStatus: result.validation_status,
     validationFlags: result.validation_flags,
     caseId: result.case_id ?? null,
+    /** Problems this report was added to, because they were already open on the tree (035). */
+    mergedProblems: Array.isArray(result.merged_types) ? result.merged_types
+      : result.merged ? [formData.problem_type].flat().filter(Boolean) : [],
   });
 }

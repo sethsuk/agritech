@@ -204,9 +204,42 @@ FROM public.task_logs r
 JOIN public.effective_task_logs e ON e.log_id = r.log_id
 WHERE r.case_id IS NOT NULL AND r.correction_of_log_id IS NULL;
 
+-- case_severity_at — a case's severity as of p_at (1 mild … 4 critical), leaving out one
+-- log (p_exclude: "before this log"). The latest of: the report that opened the case, each
+-- check's "severity now", a manager's set_severity / open. A report another worker ADDED to
+-- the live case (035) can only RAISE it: a lower number may just be a second opinion, while
+-- a higher one is news. It counts until a later check or manager action sets the severity.
+-- Used for the added report's alert; problem_case_state writes the same rule out as joins.
+CREATE OR REPLACE FUNCTION public.case_severity_at(p_case UUID, p_at TIMESTAMPTZ, p_exclude UUID DEFAULT NULL)
+RETURNS SMALLINT LANGUAGE sql STABLE SET search_path = public, pg_temp AS $$
+  WITH c AS (SELECT report_log_id FROM public.problem_cases WHERE case_id = p_case),
+  base AS (
+    SELECT s.severity, s.at FROM (
+      SELECT (l.form_data->>'severity')::smallint AS severity, l.submitted_at AS at
+      FROM public.problem_case_logs l CROSS JOIN c
+      WHERE l.case_id = p_case
+        AND (l.task_type = 'problem_check' OR (l.task_type = 'problem_report' AND l.log_id = c.report_log_id))
+        AND (l.form_data->>'severity') ~ '^[1-4]$'
+        AND l.submitted_at <= p_at AND l.log_id IS DISTINCT FROM p_exclude
+      UNION ALL
+      SELECT a.severity, a.at FROM public.problem_case_actions a
+      WHERE a.case_id = p_case AND a.action IN ('set_severity', 'open') AND a.severity IS NOT NULL AND a.at <= p_at
+    ) s ORDER BY s.at DESC LIMIT 1
+  ),
+  added AS (
+    SELECT MAX((l.form_data->>'severity')::smallint) AS severity
+    FROM public.problem_case_logs l CROSS JOIN c
+    WHERE l.case_id = p_case AND l.task_type = 'problem_report' AND l.log_id IS DISTINCT FROM c.report_log_id
+      AND (l.form_data->>'severity') ~ '^[1-4]$'
+      AND l.submitted_at <= p_at AND l.log_id IS DISTINCT FROM p_exclude
+      AND l.submitted_at > COALESCE((SELECT at FROM base), '-infinity'::timestamptz)
+  )
+  SELECT GREATEST((SELECT severity FROM base), (SELECT severity FROM added))::smallint
+$$;
+REVOKE EXECUTE ON FUNCTION public.case_severity_at(UUID, TIMESTAMPTZ, UUID) FROM PUBLIC, anon, authenticated;
+
 -- problem_case_state — a case plus what is derived from its logs and manager actions:
---   severity      the latest of: the report's, each check's "severity now", a manager's
---                 set_severity (1 mild … 4 critical)
+--   severity      case_severity_at's rule (above), now
 --   last_outcome  the latest check's better/same/worse
 --   treat_count / check_count, last_activity_at
 CREATE OR REPLACE VIEW public.problem_case_state WITH (security_invoker = true) AS
@@ -216,7 +249,7 @@ SELECT
   t.side,
   pt.problem_group,
   pt.name_th, pt.name_my, pt.name_en, pt.icon,
-  sev.severity,
+  GREATEST(sev.severity, added.severity)::smallint AS severity,
   chk.outcome AS last_outcome,
   chk.submitted_at AS last_check_at,
   COALESCE(n.treat_count, 0) AS treat_count,
@@ -228,17 +261,26 @@ FROM public.problem_cases c
 JOIN public.trees t ON t.tree_id = c.tree_id
 JOIN public.problem_types pt ON pt.problem_type_id = c.problem_type_id
 LEFT JOIN public.problem_case_logs rep ON rep.log_id = c.report_log_id
+-- Severity: case_severity_at's rule, written out as joins — a function call per case made
+-- the dashboard ~60% slower. tests/sql/24 asserts the two agree.
 LEFT JOIN LATERAL (
-  SELECT s.severity FROM (
+  SELECT s.severity, s.at FROM (
     SELECT (l.form_data->>'severity')::smallint AS severity, l.submitted_at AS at
     FROM public.problem_case_logs l
-    WHERE l.case_id = c.case_id AND l.task_type IN ('problem_report', 'problem_check')
+    WHERE l.case_id = c.case_id AND (l.task_type = 'problem_check' OR l.log_id = c.report_log_id)
       AND (l.form_data->>'severity') ~ '^[1-4]$'
     UNION ALL
     SELECT a.severity, a.at FROM public.problem_case_actions a
     WHERE a.case_id = c.case_id AND a.action IN ('set_severity', 'open') AND a.severity IS NOT NULL
   ) s ORDER BY s.at DESC LIMIT 1
 ) sev ON TRUE
+LEFT JOIN LATERAL (
+  SELECT MAX((l.form_data->>'severity')::smallint) AS severity
+  FROM public.problem_case_logs l
+  WHERE l.case_id = c.case_id AND l.task_type = 'problem_report' AND l.log_id IS DISTINCT FROM c.report_log_id
+    AND (l.form_data->>'severity') ~ '^[1-4]$'
+    AND l.submitted_at > COALESCE(sev.at, '-infinity'::timestamptz)
+) added ON TRUE
 LEFT JOIN LATERAL (
   SELECT l.form_data->>'outcome' AS outcome, l.submitted_at
   FROM public.problem_case_logs l
@@ -388,13 +430,28 @@ $$;
 
 -- The alerts a problem log raises, from its (current) values. Called on submit and on
 -- correction, so changing a severity re-tiers the report's alert.
---   report: problem_reported — severity 3–4 urgent (tier 1), 1–2 needs review (tier 2)
+--   report: problem_reported — severity 3–4 urgent (tier 1), 1–2 needs review (tier 2).
+--           A report ADDED to a live case (035) raises problem_worsening instead, and only
+--           when it raises the case's severity (tier 1 at 3–4).
 --   check:  problem_worsening (outcome worse), problem_ready_to_close (proposes closing)
 CREATE OR REPLACE FUNCTION public.sync_problem_alerts(
   p_root UUID, p_type TEXT, p_form JSONB, p_tree TEXT, p_worker UUID
 ) RETURNS VOID LANGUAGE plpgsql SET search_path = public, pg_temp AS $$
+DECLARE
+  v_log   public.task_logs;
+  v_first UUID;
+  v_sev   INTEGER := CASE WHEN p_form->>'severity' ~ '^[1-4]$' THEN (p_form->>'severity')::int END;
+  v_prev  INTEGER;
 BEGIN
   IF p_type = 'problem_report' THEN
+    SELECT * INTO v_log FROM public.task_logs WHERE log_id = p_root;
+    SELECT report_log_id INTO v_first FROM public.problem_cases WHERE case_id = v_log.case_id;
+    IF v_log.case_id IS NOT NULL AND v_first IS DISTINCT FROM p_root THEN
+      v_prev := public.case_severity_at(v_log.case_id, v_log.submitted_at, p_root);
+      PERFORM public.sync_log_alert(p_root, 'problem_worsening', v_sev IS NOT NULL AND (v_prev IS NULL OR v_sev > v_prev),
+        CASE WHEN v_sev >= 3 THEN 'tier_1' ELSE 'tier_2' END::alert_tier, p_tree, p_worker);
+      RETURN;
+    END IF;
     PERFORM public.sync_log_alert(p_root, 'problem_reported', TRUE,
       CASE WHEN p_form->>'severity' IN ('3', '4') THEN 'tier_1' ELSE 'tier_2' END::alert_tier, p_tree, p_worker);
   ELSIF p_type = 'problem_check' THEN

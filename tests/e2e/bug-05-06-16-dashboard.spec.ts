@@ -1,5 +1,8 @@
 import { test, expect } from "@playwright/test";
+import type { Request } from "@playwright/test";
 import { admin, freshTree, loginAs, th } from "./helpers";
+
+const isPrefetch = (r: Request) => r.headers()["next-router-prefetch"] === "1";
 
 test.beforeEach(async ({ page }) => {
   await loginAs(page, "manager");
@@ -12,7 +15,9 @@ test.beforeEach(async ({ page }) => {
 // payload (`?_rsc=…`) on every tap, which made the filters lag on a phone.
 test("bug 5 — switching time range and zone makes no requests of any kind", async ({ page }) => {
   const requests: string[] = [];
-  page.on("request", (r) => requests.push(`${r.method()} ${r.url()}`));
+  // Link prefetches (production builds fetch a link's page as it scrolls into view) aren't
+  // what the filter does — a filter tap itself must make none.
+  page.on("request", (r) => { if (!isPrefetch(r)) requests.push(`${r.method()} ${r.url()}`); });
 
   for (const key of ["rangeToday", "rangeMonth", "rangeYear", "rangeAll", "rangeWeek"] as const) {
     await page.getByRole("button", { name: th(key), exact: true }).click();
@@ -38,7 +43,9 @@ test("bug 5 — Trees filters are instant and survive opening a tree and going B
   await page.waitForLoadState("networkidle");
 
   const requests: string[] = [];
-  page.on("request", (r) => requests.push(`${r.method()} ${r.url()}`));
+  // Link prefetches (production builds fetch a link's page as it scrolls into view) aren't
+  // what the filter does — a filter tap itself must make none.
+  page.on("request", (r) => { if (!isPrefetch(r)) requests.push(`${r.method()} ${r.url()}`); });
   await page.getByRole("button", { name: "AR", exact: true }).click();
   await expect(page.getByRole("button", { name: "AR", exact: true })).toHaveAttribute("aria-pressed", "true");
   await expect(page).toHaveURL(/\/trees\?zone=AR/);

@@ -26,10 +26,18 @@ test.describe("daily work report", () => {
 
     await loginAs(page, "manager");
     await go(page, "/dashboard");
+    // The dashboard's link sums up today's work (done / outstanding).
+    await expect(page.getByTestId("dashboard-work-today")).toContainText("✓");
     await page.getByTestId("dashboard-work-link").click();
     await expect(page).toHaveURL(/\/work$/);
     await page.getByRole("button", { name: "ZL", exact: true }).click();
     await expect(page).toHaveURL(/zone=ZL/);
+
+    // The summary card narrows to the zone: watered, at least this record, and who did it.
+    const summary = page.getByTestId("work-summary");
+    await expect(summary.getByTestId("work-summary-watered")).toContainText("1/1");
+    await expect(summary.getByTestId("work-summary-not-watered")).toHaveCount(0);
+    await expect(summary.getByTestId("work-summary-workers")).toContainText("💧 1");
 
     const card = page.getByTestId("work-zone-ZL");
     await expect(card).toContainText(th("workMinutes", { n: 45 }));

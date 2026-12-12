@@ -1,7 +1,7 @@
 "use client";
 
 import { useParams, useRouter, useSearchParams } from "next/navigation";
-import { Suspense } from "react";
+import { Suspense, useEffect } from "react";
 import Link from "next/link";
 import { taskDisplayName } from "@/lib/i18n/t";
 import { useT } from "@/lib/i18n/LanguageContext";
@@ -9,6 +9,7 @@ import { colorName, sortTaskDefs } from "@/lib/i18n/labels";
 import { varietyName } from "@/lib/i18n/varieties";
 import { useTaskDefs, useWorkerTree } from "@/lib/client/queries";
 import { clearScan } from "@/lib/client/scanContext";
+import { getWorkingTree, noteTreeOpened } from "@/lib/client/workingTree";
 import { zoneKey } from "@/lib/treeId";
 import { WorkerHeader } from "@/components/worker/WorkerHeader";
 import { ErrorState } from "@/components/QueryState";
@@ -52,6 +53,15 @@ function TreeDetail() {
   const treeQuery = useWorkerTree(treeId);
   const defsQuery = useTaskDefs();
 
+  useEffect(() => { noteTreeOpened(treeId); }, [treeId]);
+
+  // Back: to /today when the tree was opened from there (it's pinned on top while work is
+  // left, farm report Dec 2026), otherwise to the scanner for the next tree.
+  const goBack = () => {
+    clearScan();
+    const w = getWorkingTree();
+    router.push(w?.treeId === treeId && w.fromToday ? "/today" : "/scan");
+  };
   const backToScan = () => {
     clearScan();
     router.push("/scan");
@@ -60,7 +70,7 @@ function TreeDetail() {
   if (treeQuery.isPending || defsQuery.isPending) {
     return (
       <div className="flex min-h-dvh flex-col">
-        <WorkerHeader variant="back" title="…" onBack={backToScan} />
+        <WorkerHeader variant="back" title="…" onBack={goBack} />
         <main className="mx-auto w-full max-w-md px-4 py-6" aria-busy>
           <div className="space-y-3">{[1, 2, 3].map((i) => <div key={i} className="h-20 animate-pulse rounded-lg bg-surface-alt" />)}</div>
         </main>
@@ -72,7 +82,7 @@ function TreeDetail() {
     // Distinguish "no such tree" from "no signal" — both used to read "tree not found".
     return (
       <div className="flex min-h-dvh flex-col">
-        <WorkerHeader variant="back" title={tr("treeNotFound")} onBack={backToScan} />
+        <WorkerHeader variant="back" title={tr("treeNotFound")} onBack={goBack} />
         <main className="mx-auto w-full max-w-md px-4 py-6">
           <ErrorState error={treeQuery.error ?? defsQuery.error} onRetry={() => { treeQuery.refetch(); defsQuery.refetch(); }} />
           <button onClick={backToScan} className="mt-4 h-15 w-full rounded-lg border-2 border-line text-lg font-semibold text-body">
@@ -87,19 +97,71 @@ function TreeDetail() {
   const defs = (defsQuery.data ?? []).filter((d) => d.active);
   const tasks = sortTaskDefs(defs.filter((d) => !PROBLEM_TASKS.has(d.task_type)));
 
+  // Work still waiting on this tree, for the saved banner. Farm report (Dec 2026): a tree with
+  // three problems — after treating the first, workers went back to the scanner and hunted
+  // for the tree again on /today. Problem to-dos first (as the section below lists them),
+  // then care-plan steps the worker may log.
+  const treatDef = defs.find((d) => d.task_type === "problem_treat")?.task_def_id;
+  const checkDef = defs.find((d) => d.task_type === "problem_check")?.task_def_id;
+  const caseName = (caseId: string) => {
+    const c = cases.find((x) => x.case_id === caseId);
+    return c ? `${c.icon} ${t({ th: c.name_th, my: c.name_my, en: c.name_en }, lang)}` : undefined;
+  };
+  const openCases = new Set(cases.filter((c) => c.status !== "ready_to_close").map((c) => c.case_id));
+  const caseLeft = treatDef && checkDef ? actionableTodos(todos).filter((td) => openCases.has(td.case_id)) : [];
+  const planLeft = planTodos.filter((td) => td.visible && !td.done && !td.awaiting_confirmation && !(td.staff_only && !staff));
+  const workLeft = caseLeft.length + planLeft.length;
+
+  // Nothing due now: what's next on this tree, and when (farm, Dec 2026) — the earliest
+  // upcoming step of a live problem or a care-plan step whose window hasn't opened yet.
+  const nextCase = [...openCases].map((id) => nextUpcomingTodo(todos, id))
+    .filter((td): td is CaseTodo => td !== null).sort((a, b) => a.due_date.localeCompare(b.due_date))[0];
+  const nextPlan = planTodos.filter((td) => !td.done && !td.visible && !(td.staff_only && !staff))
+    .sort((a, b) => a.start_date.localeCompare(b.start_date))[0];
+  const nextUp = nextCase && (!nextPlan || nextCase.due_date <= nextPlan.start_date)
+    ? { date: nextCase.due_date, what: `${nextCase.kind === "treat" ? "💊" : "🔍"} ${tr(nextCase.kind === "treat" ? "todoTreat" : "todoCheck")} · ${caseName(nextCase.case_id) ?? ""}` }
+    : nextPlan ? { date: nextPlan.start_date, what: `🗓️ ${nextPlan.step_id} · ${t({ th: nextPlan.title_th, my: nextPlan.title_my, en: nextPlan.title_en }, lang)}` }
+    : null;
+
   return (
     <div className="flex min-h-dvh flex-col">
-      <WorkerHeader variant="back" title={`${tr("treeTitlePrefix")} ${tree.tree_id}`} onBack={backToScan} showLanguageToggle />
+      <WorkerHeader variant="back" title={`${tr("treeTitlePrefix")} ${tree.tree_id}`} onBack={goBack} showLanguageToggle />
 
       <main className="mx-auto w-full max-w-md flex-1 px-4 py-6">
         {justSaved && (
           // After a submit: the usual next step is the next tree, so make it one big tap.
           <div role="status" className="mb-6 rounded-lg border-2 border-primary bg-primary-tint p-4">
             <p className="text-lg font-bold text-primary-ink">{tr("savedBannerTitle")}</p>
-            <button onClick={backToScan} className="mt-3 h-15 w-full rounded-lg bg-primary text-lg font-semibold text-white active:bg-primary-press">
-              {tr("scanNextTree")}
-            </button>
-            <p className="mt-2 text-sm text-primary-ink">{tr("orAnotherTaskHere")}</p>
+            {workLeft > 0 ? (
+              // More due here (e.g. the next problem's treatment): that is the next step, one tap.
+              <div data-testid="saved-next-here">
+                <p className="mt-2 text-base font-semibold text-primary-ink">{tr("moreWorkHere", { n: workLeft })}</p>
+                <div className="mt-2">
+                  {caseLeft.length > 0 ? (
+                    <CaseTodoLink todo={caseLeft[0]} href={caseTodoHref(caseLeft[0], { treat: treatDef!, check: checkDef! })} title={caseName(caseLeft[0].case_id)} />
+                  ) : (
+                    <PlanTodoLink todo={planLeft[0]} />
+                  )}
+                </div>
+                {workLeft > 1 && <p className="mt-2 text-sm text-primary-ink">{tr("restOfWorkBelow")}</p>}
+                <button onClick={backToScan} className="mt-3 h-15 w-full rounded-lg border-2 border-primary bg-surface text-lg font-semibold text-primary-ink active:bg-primary-tint">
+                  {tr("scanNextTree")}
+                </button>
+              </div>
+            ) : (
+              <>
+                {nextUp && (
+                  <p className="mt-2 text-base text-primary-ink" data-testid="saved-next-later">
+                    ✓ {tr("noWorkDueHere")}<br />
+                    <span className="font-semibold">{tr("nextWorkHere", { what: nextUp.what, date: formatDate(nextUp.date, lang) })}</span>
+                  </p>
+                )}
+                <button onClick={backToScan} className="mt-3 h-15 w-full rounded-lg bg-primary text-lg font-semibold text-white active:bg-primary-press">
+                  {tr("scanNextTree")}
+                </button>
+                <p className="mt-2 text-sm text-primary-ink">{tr("orAnotherTaskHere")}</p>
+              </>
+            )}
             <ShareToLine treeId={tree.tree_id} />
           </div>
         )}
@@ -233,7 +295,9 @@ function ProblemsSection({
                   ))}
                   {caseDue.length === 0 && (
                     <p className="text-base text-muted">
-                      {next ? tr("nextTodoOn", { date: formatDate(next.due_date, lang) }) : tr("noTodosLeft")}
+                      {next
+                        ? `${tr("nextTodoOn", { date: formatDate(next.due_date, lang) })}: ${tr(next.kind === "treat" ? "todoTreat" : "todoCheck")} — ${t({ th: next.action_th, my: next.action_my, en: next.action_en }, lang)}`
+                        : tr("noTodosLeft")}
                     </p>
                   )}
                 </div>

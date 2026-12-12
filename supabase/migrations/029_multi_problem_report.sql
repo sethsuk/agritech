@@ -9,7 +9,8 @@
 -- Idempotency: the first problem keeps the token's submission_id; each further problem
 -- gets a deterministic id derived from it, so a retry returns the same logs (duplicate).
 --
--- Returns the first problem's result plus `log_ids` / `case_ids` for all of them.
+-- Returns the first problem's result plus `log_ids` / `case_ids` for all of them, and
+-- `merged_types`: the problems that were added to a case already open on the tree (035).
 -- Re-runnable (CREATE OR REPLACE).
 
 CREATE OR REPLACE FUNCTION public.submit_problem_report(p JSONB)
@@ -24,6 +25,7 @@ DECLARE
   v_err     JSONB;
   v_logs    JSONB := '[]'::jsonb;
   v_cases   JSONB := '[]'::jsonb;
+  v_merged  JSONB := '[]'::jsonb;
   i         INTEGER;
 BEGIN
   IF jsonb_typeof(v_raw) = 'array' THEN
@@ -51,13 +53,14 @@ BEGIN
       IF i = 1 THEN v_first := v_r; END IF;
       v_logs := v_logs || to_jsonb(v_r->>'log_id');
       v_cases := v_cases || COALESCE(v_r->'case_id', 'null'::jsonb);
+      IF COALESCE((v_r->>'merged')::boolean, FALSE) THEN v_merged := v_merged || to_jsonb(v_types[i]); END IF;
     END LOOP;
   EXCEPTION WHEN SQLSTATE 'PR001' THEN
     -- The block's savepoint undoes the problems already saved.
     RETURN v_err;
   END;
 
-  RETURN v_first || jsonb_build_object('log_ids', v_logs, 'case_ids', v_cases);
+  RETURN v_first || jsonb_build_object('log_ids', v_logs, 'case_ids', v_cases, 'merged_types', v_merged);
 END
 $$;
 
