@@ -136,6 +136,23 @@ lead = a manager account, grouped problem list, fixed check days.
   - Blocked by: T-087 (the farm's own photos — the SOP's web images aren't usable)
 - [ ] **T-086** Richer follow-up check (lesion size, new lesions, leaf drop…) `area:worker-ui` `size:M`
   - Blocked by: the farm confirming which items they want
+- [ ] **T-094** Zone A map: every tree as a dot, problem trees in red `area:manager-ui` `size:M`
+  - Why: the crew lead (supervisor) sees where the problem trees are and walks straight to
+    them (farm request, Dec 2026, with the farm's own drawn map of zone A as the reference: `docs/features/assets/zone-a-farm-map.jpg`).
+  - Files: new `app/(manager)/map/page.tsx`, a new `components/manager/ZoneMap.tsx`, its API
+    route or a SQL view/RPC (name a migration number when claiming), `ManagerBottomNav.tsx`
+    (desktop top-nav link only — the phone bar stays at five tabs), `lib/client/queries.ts`,
+    `lib/i18n/dictionary.ts`.
+  - Blocked by: —
+  - Done when: all of zone A (AL, AR, AN) shows one dot per active tree, laid out like the
+    farm's map (AL rows left of the road, AR right, AN on its diagonal), each row labelled
+    (`AL1`…); trees with a live problem case are red, the rest neutral; tapping a dot opens
+    the tree / its case; works on a phone; zone D/E can come later.
+  - Notes: lay it out as a **schematic from `row_num` / `position`**, not from `lat`/`long` —
+    per-tree GPS is too rough (trees ~9 m apart, Dec 2026 fixes collapsed onto 70 spots) and
+    exact tree locations are on hold. Red = an open problem case (`problem_case_list`);
+    consider severity shades / overdue as a follow-up, not in this task.
+
 - [ ] **T-039** Drop the unused `assignments` table (to-do assignment is `todo_assignments`) `area:sql` `size:S`
   - Blocked by: —
 
