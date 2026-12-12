@@ -15,6 +15,7 @@
     "db:push": "supabase db push",
     "db:reset": "supabase db reset",
     "test:e2e": "playwright test",
+    "test:e2e:quick": "playwright test --project=desktop --project=pixel",
     "db:reset:dev": "tsx scripts/reset-db.ts",
     "test:sql": "tsx scripts/test-sql.ts",
     "test:unit": "vitest run",

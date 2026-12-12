@@ -1,4 +1,5 @@
 import { defineConfig, devices } from "@playwright/test";
+import { assertDevDatabase } from "./tests/e2e/dev-db-guard";
 
 // @playwright/test is pinned to exactly 1.62.0 in package.json (not ^1.62.0) — 1.63
 // dropped install support for Ubuntu 20.04, which one dev environment runs on. Bump
@@ -11,6 +12,9 @@ import { defineConfig, devices } from "@playwright/test";
 // The app is mobile-first, so the bug specs run on phone emulation: Pixel 7 (Chromium)
 // and iPhone 14 (WebKit). The older specs target the desktop manager layout (tables).
 const GEO = { latitude: 18.75, longitude: 98.95 };
+
+// Before any server starts: the tests must point at the dev database, never prod.
+assertDevDatabase();
 
 export default defineConfig({
   testDir: "./tests/e2e",

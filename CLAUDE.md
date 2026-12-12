@@ -32,7 +32,8 @@ ENV_FILE=.env.prod npm run seed:demo   # test_ accounts (random creds, printed o
 ENV_FILE=.env.prod npm run seed:demo -- --reset --remove-accounts   # remove ALL test_ data before real use
 ALLOW_DB_RESET=true npm run db:reset:dev   # DEV ONLY: wipe public schema → migrate → both seeds
 
-npm run test:e2e        # Playwright: starts `dev:test`, runs phone (Pixel 7, iPhone 14) + desktop projects
+npm run test:e2e        # full suite before merging: starts `dev:test`, runs desktop + Pixel 7 + iPhone 14
+npm run test:e2e:quick  # while working: desktop + Pixel only (iPhone is ~40% of the tests; run the full suite at merge)
 npx playwright test --project=pixel tests/e2e/bug-02-sets.spec.ts   # one spec, one device
 ```
 
@@ -60,6 +61,11 @@ Specs create their own trees in the e2e-only zone `Z` (`helpers.freshTree()`) an
 `e2e_` username prefix; `global-teardown.ts` deletes both and everything they logged. UI text in
 tests comes from the dictionary (`th("key")`), not hardcoded Thai. `loginWith()` pins the UI to
 Thai, because a worker's first sign-in otherwise switches to the language their manager set.
+`playwright.config.ts` refuses to start if `.env.local` points at the same Supabase project
+as `.env.prod` (`tests/e2e/dev-db-guard.ts`). Judge a run by Playwright's own exit code — piping it through `tail` hides failures (a `bug-14` failure slipped through that way). A production build (`next build` + `next start`)
+was tried for speed and shelved (Dec 2026): it prefetches links as they scroll into view, and the
+extra requests made the small dev database time out (`dashboard_snapshot`, 8 s); tests that count
+requests already ignore `next-router-prefetch` ones.
 
 `scripts/*.ts` are standalone Node scripts (not Next.js runtime), so they must polyfill
 `globalThis.WebSocket` with `ws` before constructing a Supabase client — supabase-js builds a
