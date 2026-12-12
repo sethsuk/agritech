@@ -13,11 +13,12 @@ import { ErrorState, RefreshBar } from "@/components/QueryState";
 import { CaseStatusBadge } from "@/components/manager/CaseStatusBadge";
 import { chipClass } from "@/lib/ui/badges";
 import { parseZoneKey, zoneKey } from "@/lib/treeId";
-import { formatDate } from "@/lib/time";
+import { formatDate, formatDateTime } from "@/lib/time";
+import { isNewToday } from "@/lib/derived/newProblems";
 import type { ProblemCaseListRow, ProblemGroup } from "@/types/database";
 
-type Show = "live" | "ready" | "overdue" | "closed";
-const SHOWS: Show[] = ["live", "ready", "overdue", "closed"];
+type Show = "live" | "new" | "ready" | "overdue" | "closed";
+const SHOWS: Show[] = ["live", "new", "ready", "overdue", "closed"];
 const GROUPS: ProblemGroup[] = ["disease", "pest", "soil_nutrient", "other"];
 
 export default function ProblemsPage() {
@@ -55,6 +56,7 @@ function Problems() {
     .filter((c) => {
       if (show === "closed") return c.status === "closed";
       if (c.status === "closed") return false;
+      if (show === "new") return isNewToday(c);
       if (show === "ready") return c.status === "ready_to_close";
       if (show === "overdue") return c.status === "open" && c.overdue_count > 0;
       return true;
@@ -62,11 +64,12 @@ function Problems() {
     .filter((c) => !zone || zoneKey(c.zone, c.side) === zone)
     .filter((c) => !group || c.problem_group === group)
     .filter((c) => !severe || (c.severity ?? 0) >= 3)
-    .sort((a, b) => show === "closed" ? 0 : rank(a) - rank(b) || (a.oldest_overdue ?? "9").localeCompare(b.oldest_overdue ?? "9")),
+    .sort((a, b) => show === "closed" ? 0 : show === "new" ? b.opened_at.localeCompare(a.opened_at) : rank(a) - rank(b) || (a.oldest_overdue ?? "9").localeCompare(b.oldest_overdue ?? "9")),
   [all, show, zone, group, severe]);
 
   const count = (s: Show) => all.filter((c) =>
     s === "closed" ? c.status === "closed"
+      : s === "new" ? isNewToday(c)
       : s === "ready" ? c.status === "ready_to_close"
       : s === "overdue" ? c.status === "open" && c.overdue_count > 0
       : c.status !== "closed").length;
@@ -116,7 +119,8 @@ function Problems() {
                   {c.tree_id} · {t({ th: c.name_th, my: c.name_my, en: c.name_en }, lang)}
                 </p>
                 <p className="truncate text-xs text-muted">
-                  {zoneKey(c.zone, c.side)} · {tr("problemOpenedOn", { date: formatDate(c.opened_at, lang) })}
+                  {isNewToday(c) && <span className="font-semibold text-status-ink">🆕 </span>}
+                  {zoneKey(c.zone, c.side)} · {tr("problemOpenedOn", { date: isNewToday(c) ? formatDateTime(c.opened_at, lang) : formatDate(c.opened_at, lang) })}
                   {c.reported_by_name ? ` · ${c.reported_by_name}` : ""}
                 </p>
               </div>

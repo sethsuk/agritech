@@ -139,6 +139,8 @@ export interface Overview {
     case_id: string; tree_id: string; zone: string; side: string; name_th: string; name_my: string;
     name_en: string; icon: string; severity: number | null; oldest_overdue: string;
   }[];
+  /** One entry per live case reported today (Bangkok), for the "new today" tile. */
+  newProblems: { zone: string; side: string }[];
 }
 
 export function useOverview() {

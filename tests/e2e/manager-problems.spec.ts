@@ -92,6 +92,26 @@ test("an assigned to-do tops the worker's list", async ({ page, browser }) => {
   await phone.context().close();
 });
 
+test("problems reported today: a dashboard tile and a 'New today' list, newest first", async ({ page }) => {
+  // Farm question (Dec 2026): where does the supervisor see the problems the crew found today?
+  const [older, newer] = [await freshTree(), await freshTree()];
+  const w = await workerId("worker1");
+  await submit(older, w, "problem_report", { problem_type: "thrips", location: ["leaf"], severity: "1", photo_spot: "https://x/a.jpg" });
+  await submit(newer, w, "problem_report", { problem_type: "thrips", location: ["leaf"], severity: "2", photo_spot: "https://x/b.jpg" });
+
+  await loginAs(page, "manager");
+  const tile = page.getByTestId("problem-tiles").getByRole("link", { name: new RegExp(th("statNewProblems")) });
+  await tile.click();
+  await expect(page).toHaveURL(/\/problems\?show=new/);
+  await expect(page.getByRole("tab", { name: new RegExp(th("problemsShow_new")) })).toHaveAttribute("aria-selected", "true");
+  const rows = page.getByTestId("problem-row");
+  await expect(rows.filter({ hasText: older })).toHaveCount(1);
+  const ids = await rows.allTextContents();
+  const pos = (t: string) => ids.findIndex((x) => x.includes(t));
+  expect(pos(newer)).toBeGreaterThanOrEqual(0);
+  expect(pos(newer)).toBeLessThan(pos(older));
+});
+
 test("the case page's Back returns to where it was opened from; opened directly, to the list", async ({ page }) => {
   const treeId = await freshTree();
   const w = await workerId("worker1");
