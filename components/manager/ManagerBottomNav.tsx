@@ -14,10 +14,11 @@ const TABS: Tab[] = [
   { href: "/logs",      labelKey: "navLogs",     icon: "📝" },
   { href: "/workers",   labelKey: "navWorkers",  icon: "👷" },
   { href: "/trees",     labelKey: "navTrees",    icon: "🌳" },
-  // Phones reach Daily work from the link at the top of the dashboard and Problems from its
-  // problem tiles: a 6th/7th bottom tab is too narrow to tap at 375 px.
+  // Phones reach Daily work from the link at the top of the dashboard, Problems from its
+  // problem tiles and the Map from the Problems page: a 6th/7th bottom tab is too narrow to tap at 375 px.
   { href: "/work",      labelKey: "navWork",     icon: "📋", desktopOnly: true },
   { href: "/problems",  labelKey: "navProblems", icon: "🩺", desktopOnly: true },
+  { href: "/map",       labelKey: "mapTitle",    icon: "🗺️", desktopOnly: true },
   { href: "/plans",     labelKey: "plansTitle",  icon: "🌱", desktopOnly: true },
 ];
 const OWNER_TAB: Tab = { href: "/managers", labelKey: "navManagers", icon: "🗂️" };

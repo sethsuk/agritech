@@ -136,6 +136,23 @@ lead = a manager account, grouped problem list, fixed check days.
   - Blocked by: T-087 (the farm's own photos — the SOP's web images aren't usable)
 - [ ] **T-086** Richer follow-up check (lesion size, new lesions, leaf drop…) `area:worker-ui` `size:M`
   - Blocked by: the farm confirming which items they want
+- [x] **T-094** Zone A map: every tree as a dot, problem trees in red `area:manager-ui` `size:M`
+  - Why: the crew lead (supervisor) sees where the problem trees are and walks straight to
+    them (farm request, Dec 2026, with the farm's own drawn map of zone A as the reference:
+    `docs/features/assets/zone-a-farm-map.jpg`).
+  - Files: `app/(manager)/map/page.tsx`, `components/manager/ZoneMap.tsx`,
+    `lib/derived/zoneMap.ts`, `app/(manager)/problems/page.tsx` (the phone's way to the map),
+    `ManagerBottomNav.tsx` (desktop tab), `lib/i18n/dictionary.ts`,
+    `tests/unit/zone-map.test.ts`, `tests/e2e/manager-map.spec.ts`.
+  - Blocked by: —
+  - Done when: all of zone A (AL, AR, AN) shows one dot per active tree, laid out like the
+    farm's map (AL rows left of the road, AR right, AN on its diagonal), each row labelled
+    (`AL1`…); trees with a live problem case are red, the rest neutral; tapping a dot opens
+    the tree / its case; works on a phone; zone D/E can come later.
+  - Notes: a **schematic from `row_num` / `position`**, not `lat`/`long` (per-tree GPS is too
+    rough). No new API: it reuses the Trees and Problems queries. Follow-ups if the farm asks:
+    severity shades / overdue, zones D and E, a "you are here" dot.
+
 - [ ] **T-039** Drop the unused `assignments` table (to-do assignment is `todo_assignments`) `area:sql` `size:S`
   - Blocked by: —
 

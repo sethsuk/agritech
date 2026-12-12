@@ -77,7 +77,13 @@ function Problems() {
   return (
     <div className="mx-auto max-w-6xl px-4 py-6">
       <div className="mb-4">
-        <h1 className="text-2xl font-bold text-ink">🩺 {tr("navProblems")}</h1>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h1 className="text-2xl font-bold text-ink">🩺 {tr("navProblems")}</h1>
+          {/* Phones have no Map tab: this is their way there. */}
+          <Link href="/map" className="flex min-h-11 items-center rounded-lg border border-line bg-surface px-3 text-sm font-semibold text-primary-ink active:bg-surface-alt" data-testid="problems-map-link">
+            🗺️ {tr("mapLink")}
+          </Link>
+        </div>
         <RefreshBar updatedAt={problems.dataUpdatedAt || undefined} fetching={problems.isFetching} onRefresh={() => problems.refetch()} />
       </div>
 
