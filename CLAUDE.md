@@ -340,7 +340,11 @@ lifecycle in `problem_cases`, everything else derived. At most one live case per
   1–2 tier 2). One report may name **several problems** (`problem_picker` holds a list):
   `submit_problem_report` (`029`) splits it into one report log + case + alert per problem in
   one transaction (all or nothing), sharing the photos/location/severity, so every other rule
-  stays per problem. The spot photo takes 1–4 photos (`max_photos`; such a field stores a
+  stays per problem. **A problem already open on the tree** (`035`): another worker's report is
+  *added* to that case (`merged`; not its `report_log_id`) — it can only raise severity
+  (`case_severity_at`, then a `problem_worsening` alert), ticks off no to-do, and can always be
+  voided; the same worker gets `problem_already_reported` until the case closes (a check is how
+  they update it). `problem_case_reporters` lists who reported a case. The spot photo takes 1–4 photos (`max_photos`; such a field stores a
   `string[]`, read through `photoUrls()` in `lib/photoValue.ts`). The crew lead (หัวหน้าคนงาน) is a **supervisor** (the `manager` role); there is no lead role.
 - **Burmese** for problem names/symptoms/steps lives in `supabase/seed/04_problems_my.sql`
   (runs after `03`, which fills `_my` with Thai); machine-translated, a fix is a seed edit.

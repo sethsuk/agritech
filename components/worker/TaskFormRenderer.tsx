@@ -33,6 +33,8 @@ type Props = {
   suggestedProducts?: string[];
   /** problem_picker: problems already open on this tree (a second report is refused). */
   disabledProblems?: string[];
+  /** Problems open on the tree that someone else reported (value → name) — see ProblemPicker. */
+  problemsReportedBy?: Record<string, string>;
 };
 
 /** DOM id of a field's card, so the page can scroll the offending field into view. */
@@ -42,7 +44,7 @@ export const fieldDomId = (fieldId: string) => `field-${fieldId}`;
  * Renders a task form generically from `task_definitions.fields`. Adding a field type
  * means a case here, a widget, and (if it needs checking) a case in lib/validation.
  */
-export function TaskFormRenderer({ fields, formData, onChange, openSets = [], errorField, errorMessage, suggestedProducts, disabledProblems }: Props) {
+export function TaskFormRenderer({ fields, formData, onChange, openSets = [], errorField, errorMessage, suggestedProducts, disabledProblems, problemsReportedBy }: Props) {
   const { lang, tr } = useT();
 
   return (
@@ -109,7 +111,7 @@ export function TaskFormRenderer({ fields, formData, onChange, openSets = [], er
           control = <Toggle labelledBy={labelId} value={raw === true} onChange={(v) => onChange(field.field_id, v)} />;
         } else if (field.type === "problem_picker") {
           control = (
-            <ProblemPicker labelledBy={labelId} options={field.options ?? []} disabled={disabledProblems}
+            <ProblemPicker labelledBy={labelId} options={field.options ?? []} disabled={disabledProblems} reportedBy={problemsReportedBy}
               // Older drafts hold one problem as a plain string.
               value={Array.isArray(raw) ? (raw as string[]) : typeof raw === "string" ? [raw] : []}
               onChange={(v) => onChange(field.field_id, v.length ? v : undefined)} />

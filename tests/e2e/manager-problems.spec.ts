@@ -112,6 +112,22 @@ test("problems reported today: a dashboard tile and a 'New today' list, newest f
   expect(pos(newer)).toBeLessThan(pos(older));
 });
 
+test("a problem two workers reported: one case, 'reported by 2' on the list, the second report marked", async ({ page }) => {
+  const treeId = await freshTree();
+  const [w1, w2] = [await workerId("worker1"), await workerId("worker2")];
+  const { case_id } = await submit(treeId, w1, "problem_report", { problem_type: "thrips", location: ["leaf"], severity: "2", photo_spot: "https://x/a.jpg" });
+  const second = await submit(treeId, w2, "problem_report", { problem_type: "thrips", location: ["leaf"], severity: "1", photo_spot: "https://x/b.jpg" });
+  expect(second.case_id).toBe(case_id);
+
+  await loginAs(page, "manager");
+  await page.goto("/problems?show=new");
+  const row = page.getByTestId("problem-row").filter({ hasText: treeId });
+  await expect(row).toContainText(th("reportedByCount", { n: 2 }));
+  await row.click();
+  await expect(page).toHaveURL(new RegExp(`/problems/${case_id}`));
+  await expect(page.getByTestId("added-report")).toHaveCount(1);
+});
+
 test("the case page's Back returns to where it was opened from; opened directly, to the list", async ({ page }) => {
   const treeId = await freshTree();
   const w = await workerId("worker1");

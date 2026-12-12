@@ -1,5 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
-import { admin, field, fillQuickTask, freshTree, go, loginAs, openTask, QUICK_TASK, submitTask, th, workerId } from "./helpers";
+import { admin, field, fillQuickTask, freshTree, go, loginAs, openTask, QUICK_TASK, rpcSubmit, submitTask, th, workerId } from "./helpers";
 
 /**
  * Problems on a phone (024): report root rot with a photo → it shows on the tree page and on
@@ -189,8 +189,9 @@ test.describe("problems", () => {
     await field(page, "ผลิตภัณฑ์ที่ใช้").getByRole("checkbox", { name: "ไม่ใช้ผลิตภัณฑ์" }).click();
     await addPhoto(page, "รูปผลิตภัณฑ์และอัตราผสม");
     await submitTask(page);
-    // Nothing left: back to the usual "scan the next tree".
+    // Nothing left: back to the usual "scan the next tree" — and it says what's next, and when.
     await expect(page.getByTestId("saved-next-here")).toHaveCount(0);
+    await expect(page.getByTestId("saved-next-later")).toContainText(th("noWorkDueHere"));
     await expect(page.getByRole("button", { name: th("scanNextTree") })).toBeVisible();
     const { data: cases } = await admin.from("problem_case_state").select("treat_count").eq("tree_id", tree);
     expect(cases?.map((c) => c.treat_count)).toEqual([1, 1]);
@@ -235,6 +236,41 @@ test.describe("problems", () => {
     await expect(first).toContainText(th("todayContinueTree"));
     // One problem left on it (the count only shows for two or more).
     await expect(first.getByRole("listitem")).toHaveCount(1);
+  });
+
+  test("a problem another worker already reported: added to their case; reporting it twice is refused", async ({ page }) => {
+    // Farm (Dec 2026): a worker can't know someone else reported it, so don't refuse them —
+    // add their report to the same case. The same person can't report it twice.
+    const tree = await freshTree();
+    await rpcSubmit(tree, await workerId("worker2"), "problem_report", "problem_report_v1",
+      { problem_type: "thrips", location: ["leaf"], severity: "1", photo_spot: "https://x/a.jpg" });
+
+    await openTask(page, tree, "problem_report_v1");
+    const problem = field(page, "ปัญหาที่พบ");
+    await problem.getByRole("tab", { name: th("problemGroup_pest"), exact: true }).click();
+    const thrips = problem.getByRole("checkbox", { name: /เพลี้ยไฟ/ });
+    await expect(thrips).toBeEnabled();
+    await expect(thrips.getByTestId("problem-reported-by")).toBeVisible();
+    await thrips.click();
+    await field(page, "พบที่ส่วนไหน").getByRole("checkbox", { name: "ใบ", exact: true }).click();
+    await field(page, "ความรุนแรง").getByRole("radio", { name: /3/ }).click();
+    await addPhoto(page, "รูปจุดที่เป็น");
+    await submitTask(page);
+    await expect(page).toHaveURL(new RegExp(`/tree/${tree}\\?saved=1$`));
+    await expect(page.getByText(th("reportMergedToast", { problems: "" }).trim(), { exact: false })).toBeVisible();
+
+    const { data: cases } = await admin.from("problem_case_state").select("case_id, severity").eq("tree_id", tree);
+    expect(cases).toHaveLength(1);
+    expect(cases![0].severity).toBe(3); // a higher second report raises it
+    const { data: reps } = await admin.from("problem_case_reporters").select("report_count").eq("case_id", cases![0].case_id);
+    expect(reps![0].report_count).toBe(2);
+
+    // Now it's mine too: greyed out, with the "log a check" hint.
+    await openTask(page, tree, "problem_report_v1");
+    await field(page, "ปัญหาที่พบ").getByRole("tab", { name: th("problemGroup_pest"), exact: true }).click();
+    const again = field(page, "ปัญหาที่พบ").getByRole("checkbox", { name: /เพลี้ยไฟ/ });
+    await expect(again).toBeDisabled();
+    await expect(again).toContainText(th("problemReportedByYouShort"));
   });
 
   test("today's zone watering is logged once, by whoever does it", async ({ page }) => {

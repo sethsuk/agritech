@@ -59,7 +59,8 @@ export function useTaskDefs() {
 export interface WorkerTree {
   tree: DbTree;
   sets: SetState[];
-  cases: ProblemCaseState[];
+  /** `reported_by_me`: the viewer has a live report on the case — they can't report it again (035). */
+  cases: (ProblemCaseState & { reported_by_me: boolean })[];
   todos: CaseTodo[];
   /** Open care plans (030) and every step of them; `staff` may log staff-only steps. */
   plans: CarePlanState[];
