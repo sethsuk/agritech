@@ -13,6 +13,8 @@ import { zoneKey } from "@/lib/treeId";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { formatDateTime } from "@/lib/time";
 import { WorkerHeader } from "@/components/worker/WorkerHeader";
+import { TreeIdForm } from "@/components/worker/TreeIdForm";
+import { useOpenTree } from "@/lib/client/useOpenTree";
 import { DueLabel } from "@/components/worker/CaseTodoLink";
 import { PlanDueLabel } from "@/components/worker/PlanTodoLink";
 import type { TodayPlanTree } from "@/types/database";
@@ -29,6 +31,7 @@ import { ErrorState } from "@/components/QueryState";
 export default function TodayPage() {
   const { tr } = useT();
   const today = useToday();
+  const { openTree, checking } = useOpenTree();
   const data = today.data;
   const assigned = data ? data.todos.filter((td) => td.assignedToMe) : [];
   const others = data ? data.todos.filter((td) => !td.assignedToMe) : [];
@@ -43,6 +46,9 @@ export default function TodayPage() {
         >
           <span aria-hidden>📷</span>{tr("scanTreeButton")}
         </Link>
+
+        {/* Supervisors asked for this here: one step less than /scan when the label won't scan. */}
+        <TreeIdForm onSubmit={(id) => openTree(id, new Date().toISOString())} checking={checking} />
 
         {data?.staff && (
           // A supervisor/owner doing field work: the way back to their own screens.

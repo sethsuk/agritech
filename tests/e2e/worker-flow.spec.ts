@@ -24,6 +24,13 @@ test.describe.serial("worker submission, correction, and void flow", () => {
     await expect(page).toHaveURL(new RegExp(`/tree/${TREE_ID}(\\?saved=1)?$`));
   });
 
+  test("a tree ID typed on /today opens that tree", async ({ page }) => {
+    await page.goto("/today");
+    await page.getByLabel(th("treeIdLabel")).fill(TREE_ID.toLowerCase());
+    await page.getByRole("button", { name: th("scanSearch") }).click();
+    await expect(page).toHaveURL(new RegExp(`/tree/${TREE_ID}$`));
+  });
+
   test("submitted log appears in my-logs with the right value", async ({ page }) => {
     await page.goto("/my-logs");
     const firstEntry = page.locator("main li a").first();
