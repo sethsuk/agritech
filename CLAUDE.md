@@ -518,11 +518,12 @@ Three languages (`th` default, `my` Burmese, `en`). `lib/i18n/t.ts` resolves an 
   `varietyName()`. Never store a translated variety. A tree whose variety nobody has recorded
   stores `UNSPECIFIED_VARIETY` ("Unspecified", shown as ไม่ระบุ) — never a guessed cultivar.
 - **The tree list** comes from the field team's surveys: `data/trees_zone_a.csv` (made by
-  `scripts/normalize-tree-sheet.ts`) and `data/trees_zone_de.csv` (zones D and E, from the
-  farm's "ZONE D+E" sheet, Dec 2026 — no ages or varieties yet) are read by the QR labels and
+  `scripts/normalize-tree-sheet.ts`), `data/trees_zone_bc.csv` (zones B and C) and
+  `data/trees_zone_de.csv` (zones D and E) — B to E from the farm's sheets, Dec 2026, no ages
+  or varieties yet; the B/C sheets' GPS is not imported (stale fixes) — are read by the QR labels and
   `trees:sync` (every `data/trees_*.csv`); the dev tree seed reads zone A. Zone A has three
   sections: `AL`, `AR` and the newer `AN` (side `N`, migration `020`); zone E has `EL`/`ER`.
-  **Zone D has no sides**: its trees are coded `D1-1` and stored with side `''` (empty string,
+  **Zones B, C and D have no sides**: their trees are coded `D1-1` and stored with side `''` (empty string,
   not NULL, so zone/side joins and keys keep working; `028`). `trees.planted_date` is
   nullable (`028`) — a tree nobody has dated stays blank.
   The sheet records only ages, so `planted_date` is 1 January of the planting year
