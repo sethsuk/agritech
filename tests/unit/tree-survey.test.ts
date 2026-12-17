@@ -26,15 +26,17 @@ describe("field survey rules", () => {
   });
 });
 
-describe("zones D and E (the farm's sheet 'ZONE D+E', Dec 2026)", () => {
+describe("zones B to E (the farm's sheets, Dec 2026)", () => {
   it("lists every tree once, with the sheet's counts per section", async () => {
     const { readAllTreeCsvs } = await import("@/scripts/treeCsv");
     const trees = readAllTreeCsvs(); // throws on a duplicate across files
     const count = (key: string) => trees.filter((t) => `${t.parsed.zone}${t.parsed.side}` === key).length;
+    expect(count("B")).toBe(52);
+    expect(count("C")).toBe(78);
     expect(count("D")).toBe(256);
     expect(count("EL")).toBe(89);
     expect(count("ER")).toBe(291);
-    // No age or variety in the sheet: left blank, never guessed.
+    // No age or variety in the sheets: left blank, never guessed.
     expect(trees.filter((t) => t.parsed.zone !== "A").every((t) => !t.planted_date && !t.variety)).toBe(true);
   });
 });
