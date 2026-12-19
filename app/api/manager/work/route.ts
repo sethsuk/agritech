@@ -6,6 +6,7 @@ import { loadCatalog } from "@/lib/server/taskDefs";
 import { personName } from "@/lib/personName";
 import { addDays, bkkDate, isRealDate, todayBkk } from "@/lib/time";
 import { zoneKey } from "@/lib/treeId";
+import { withScope } from "@/lib/auth/scope";
 import type { CaseTodo } from "@/types/database";
 import type { WorkReport } from "@/lib/client/queries";
 
@@ -30,12 +31,14 @@ function mondayOf(day: string): string {
  *   pending    what is still outstanding NOW (not as of the chosen day — the to-do views are
  *              current state): problem-case to-dos due or overdue (collapsed like /today)
  *              and care-plan steps whose window has started
- * Reads only; every table and view here already exists.
+ * Reads only; every table and view here already exists. A supervisor gets only their zones
+ * (every source has zone + side; gate.scope).
  */
 export async function GET(request: Request) {
   const gate = await requireStaff();
   if (!gate.ok) return gate.response;
-  const { admin } = gate;
+  const { admin, scope } = gate;
+  const sc = <Q,>(q: Q) => withScope(q, scope);
 
   const params = new URL(request.url).searchParams;
   const today = todayBkk();
@@ -46,23 +49,23 @@ export async function GET(request: Request) {
   const to = span === "week" ? addDays(from, 6) : date;
 
   const [trees, watering, sprays, logs, caseDue, care, problemTypes, catalog] = await Promise.all([
-    fetchAll<{ zone: string; side: string }>((a, b) => admin.from("trees").select("zone, side")
-      .eq("status", "active").order("tree_id").range(a, b)),
-    admin.from("zone_routine_logs").select("routine_log_id, zone, side, day, worker_id, duration_minutes, note, created_at")
-      .eq("routine", "watering").gte("day", from).lte("day", to).order("day"),
+    fetchAll<{ zone: string; side: string }>((a, b) => sc(admin.from("trees").select("zone, side")
+      .eq("status", "active")).order("tree_id").range(a, b)),
+    sc(admin.from("zone_routine_logs").select("routine_log_id, zone, side, day, worker_id, duration_minutes, note, created_at")
+      .eq("routine", "watering").gte("day", from).lte("day", to)).order("day"),
     // "*": picks up spray_kinds (several kinds in one tank) once migration 032 is applied,
     // without failing on a database that doesn't have it yet.
-    admin.from("zone_sprays").select("*")
-      .gte("sprayed_at", dayStart(from)).lt("sprayed_at", dayStart(addDays(to, 1))).order("sprayed_at"),
-    fetchAll<WorkReport["logs"][number]>((a, b) => admin.from("effective_task_logs")
+    sc(admin.from("zone_sprays").select("*")
+      .gte("sprayed_at", dayStart(from)).lt("sprayed_at", dayStart(addDays(to, 1)))).order("sprayed_at"),
+    fetchAll<WorkReport["logs"][number]>((a, b) => sc(admin.from("effective_task_logs")
       .select("log_id, tree_id, zone, side, task_def_id, task_type, worker_id, worker_name, submitted_at, validation_status, qr_value")
-      .gte("submitted_at", dayStart(from)).lt("submitted_at", dayStart(addDays(to, 1)))
+      .gte("submitted_at", dayStart(from)).lt("submitted_at", dayStart(addDays(to, 1))))
       .order("submitted_at").order("log_id").range(a, b)),
-    fetchAll<CaseTodo>((a, b) => admin.from("case_todos").select("*").eq("done", false).lte("due_date", today)
+    fetchAll<CaseTodo>((a, b) => sc(admin.from("case_todos").select("*").eq("done", false).lte("due_date", today))
       .order("due_date").order("todo_key").range(a, b)),
-    fetchAll<WorkReport["careTodos"][number]>((a, b) => admin.from("care_todos")
+    fetchAll<WorkReport["careTodos"][number]>((a, b) => sc(admin.from("care_todos")
       .select("todo_key, plan_id, tree_id, zone, side, step_id, title_th, title_my, title_en, end_date, overdue, staff_only")
-      .eq("visible", true).eq("done", false).order("end_date").order("todo_key").range(a, b)),
+      .eq("visible", true).eq("done", false)).order("end_date").order("todo_key").range(a, b)),
     admin.from("problem_types").select("problem_type_id, name_th, name_my, name_en, icon"),
     loadCatalog(admin),
   ]);

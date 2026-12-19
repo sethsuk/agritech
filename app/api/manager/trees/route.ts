@@ -4,6 +4,7 @@ import { requireStaff } from "@/lib/auth/gate";
 import { parseTreeId, qrCodeForTreeId } from "@/lib/treeId";
 import { plantedDateProblem } from "@/lib/time";
 import { fetchAll } from "@/lib/supabase/fetchAll";
+import { inScope, withScope } from "@/lib/auth/scope";
 import { canonicalVariety } from "@/lib/i18n/varieties";
 import { TREE_LOCATION_MAX_ACCURACY_M } from "@/lib/geo";
 import type { DbTree, TreeSummary } from "@/types/database";
@@ -11,16 +12,17 @@ import type { DbTree, TreeSummary } from "@/types/database";
 // GET  /api/manager/trees — EVERY tree (active and retired) with its live status from
 //      the tree_summary view, in one compact response. The page searches, filters and
 //      paginates client-side — previously it silently showed only the first 200 trees.
+//      A supervisor gets only their zones (gate.scope) — this also limits /map.
 // POST /api/manager/trees — create a new tree.
 
 export async function GET() {
   const gate = await requireStaff();
   if (!gate.ok) return gate.response;
-  const { admin } = gate;
+  const { admin, scope } = gate;
 
   const [trees, summary] = await Promise.all([
-    fetchAll((from, to) => admin.from("trees")
-      .select("tree_id, qr_code, zone, side, row_num, position, variety, status")
+    fetchAll((from, to) => withScope(admin.from("trees")
+      .select("tree_id, qr_code, zone, side, row_num, position, variety, status"), scope)
       .order("zone").order("side").order("row_num").order("position")
       .range(from, to)),
     fetchAll((from, to) => admin.from("tree_summary").select("*").order("tree_id").range(from, to)),
@@ -72,6 +74,7 @@ export async function POST(request: Request) {
   const treeId = rawTreeId.trim().toUpperCase();
   const parsedId = parseTreeId(treeId);
   if (!parsedId) return NextResponse.json({ error: "bad_request" }, { status: 400 });
+  if (!inScope(parsedId, gate.scope)) return NextResponse.json({ error: "forbidden" }, { status: 403 });
   if (plantedDateProblem(plantedDate)) return NextResponse.json({ error: "invalid_date" }, { status: 400 });
 
   const { data: existing } = await admin.from("trees").select("tree_id").eq("tree_id", treeId).maybeSingle();

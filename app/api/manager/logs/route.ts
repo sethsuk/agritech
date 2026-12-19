@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { requireStaff } from "@/lib/auth/gate";
 import { parseZoneKey } from "@/lib/treeId";
+import { withScope } from "@/lib/auth/scope";
 import { bkkDate, rangeStart, RANGE_KEYS, type RangeKey } from "@/lib/time";
 import type { ValidationStatus } from "@/types/database";
 
@@ -13,6 +14,8 @@ import type { ValidationStatus } from "@/types/database";
 // GET /api/manager/logs?…&grades=1 returns only the fruit-by-grade totals for the same
 // filters, aggregated in SQL from the daily_fruit rollup — fetched under its own cache key
 // so paging through logs doesn't recompute it.
+//
+// A supervisor gets only their zones (gate.scope): the rows, the total and the grades.
 
 const PAGE_SIZE = 50;
 
@@ -32,7 +35,7 @@ function parseFilters(p: URLSearchParams) {
 export async function GET(request: Request) {
   const gate = await requireStaff();
   if (!gate.ok) return gate.response;
-  const { admin } = gate;
+  const { admin, scope } = gate;
 
   const params = new URL(request.url).searchParams;
   const f = parseFilters(params);
@@ -44,6 +47,7 @@ export async function GET(request: Request) {
       p_side: f.zone?.side ?? null,
       p_worker: f.worker,
       p_status: f.status,
+      p_sides: scope,
     });
     if (error) {
       console.error("fruit_by_grade failed:", error);
@@ -52,8 +56,8 @@ export async function GET(request: Request) {
     return NextResponse.json({ fruitByGrade: data ?? {} });
   }
 
-  let q = admin.from("effective_task_logs")
-    .select("log_id, tree_id, zone, side, task_def_id, task_type, worker_id, worker_name, submitted_at, validation_status, validation_flags, form_data, latest_correction_id, qr_value"); // no exact count: see log_total below
+  let q = withScope(admin.from("effective_task_logs")
+    .select("log_id, tree_id, zone, side, task_def_id, task_type, worker_id, worker_name, submitted_at, validation_status, validation_flags, form_data, latest_correction_id, qr_value"), scope); // no exact count: see log_total below
   if (f.since) q = q.gte("submitted_at", f.since.toISOString());
   if (f.zone) q = q.eq("zone", f.zone.zone).eq("side", f.zone.side);
   if (f.task) q = q.eq("task_type", f.task);
@@ -73,6 +77,7 @@ export async function GET(request: Request) {
       p_task: f.task,
       p_worker: f.worker,
       p_status: f.status,
+      p_sides: scope,
     }),
   ]);
   const { data, error } = rows;

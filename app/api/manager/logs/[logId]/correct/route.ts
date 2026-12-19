@@ -1,4 +1,6 @@
+import { NextResponse } from "next/server";
 import { requireStaff } from "@/lib/auth/gate";
+import { itemInScope } from "@/lib/auth/scope";
 import { correctLog } from "@/lib/server/amendLog";
 
 // POST /api/manager/logs/:logId/correct — a manager/owner fixes ANY record, any day.
@@ -6,5 +8,7 @@ import { correctLog } from "@/lib/server/amendLog";
 export async function POST(request: Request, ctx: { params: Promise<{ logId: string }> }) {
   const gate = await requireStaff();
   if (!gate.ok) return gate.response;
-  return correctLog(request, (await ctx.params).logId, { admin: gate.admin, userId: gate.userId, staff: true });
+  const { logId } = await ctx.params;
+  if (!(await itemInScope(gate.admin, "task_logs", logId, gate.scope))) return NextResponse.json({ error: "not_found" }, { status: 404 });
+  return correctLog(request, logId, { admin: gate.admin, userId: gate.userId, staff: true });
 }

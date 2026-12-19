@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { requireRole } from "@/lib/auth/gate";
+import { requireFieldWork } from "@/lib/auth/gate";
 import { PHOTO_BUCKET } from "@/lib/server/photos";
 
 const MAX_BYTES = 10 * 1024 * 1024; // 10 MB
@@ -15,7 +15,7 @@ const ALLOWED_TYPES = ["image/jpeg", "image/jpg", "image/png", "image/webp"];
  * photo_too_large, server_error) mapped to translated text by the client.
  */
 export async function POST(request: Request) {
-  const gate = await requireRole("worker", "manager", "owner");
+  const gate = await requireFieldWork();
   if (!gate.ok) return gate.response;
   const { admin, userId } = gate;
 

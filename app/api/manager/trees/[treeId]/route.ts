@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireStaff } from "@/lib/auth/gate";
+import { treeInScope } from "@/lib/auth/scope";
 import { plantedDateProblem, todayBkk } from "@/lib/time";
 import { canonicalVariety } from "@/lib/i18n/varieties";
 import { TREE_LOCATION_MAX_ACCURACY_M } from "@/lib/geo";
@@ -16,6 +17,7 @@ export async function GET(_request: Request, ctx: { params: Promise<{ treeId: st
   const gate = await requireStaff();
   if (!gate.ok) return gate.response;
   const { admin } = gate;
+  if (!(await treeInScope(admin, treeId, gate.scope))) return NextResponse.json({ error: "not_found" }, { status: 404 });
 
   const [tree, summary, sets, recentLogs, openAlerts, cases, plans, planTodos] = await Promise.all([
     admin.from("trees").select("*").eq("tree_id", treeId).maybeSingle(),
@@ -45,7 +47,7 @@ export async function GET(_request: Request, ctx: { params: Promise<{ treeId: st
 
   // Zone sprays (031) whose row range covered this tree.
   const { data: zoneSprays } = await admin.from("zone_sprays")
-    .select("spray_id, row_from, row_to, whole_zone, spray_kind, spray_kinds, problem_type_id, products, note, sprayed_at, workers(users(display_name, display_name_en))")
+    .select("spray_id, row_from, row_to, whole_zone, spray_kind, spray_kinds, problem_type_id, products, note, sprayed_at, workers(users!worker_id(display_name, display_name_en))")
     .eq("zone", tree.data.zone).eq("side", tree.data.side).is("voided_at", null)
     .lte("row_from", tree.data.row_num).gte("row_to", tree.data.row_num)
     .order("sprayed_at", { ascending: false }).limit(10);
@@ -81,6 +83,7 @@ export async function PATCH(request: Request, ctx: { params: Promise<{ treeId: s
   const gate = await requireStaff();
   if (!gate.ok) return gate.response;
   const { admin } = gate;
+  if (!(await treeInScope(admin, treeId, gate.scope))) return NextResponse.json({ error: "not_found" }, { status: 404 });
 
   const body = await request.json().catch(() => null);
   const parsed = PatchSchema.safeParse(body);

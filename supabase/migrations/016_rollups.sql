@@ -115,10 +115,12 @@ END
 $$;
 
 -- Fruit by grade for the Logs page filters, aggregated in SQL (it used to fetch every
--- harvest row on each page change and sum in JS).
+-- harvest row on each page change and sum in JS). p_sides (zone-side keys, NULL = all)
+-- limits it to a supervisor's zones (039); the old signature is dropped first.
+DROP FUNCTION IF EXISTS public.fruit_by_grade(DATE, TEXT, TEXT, UUID, validation_status);
 CREATE OR REPLACE FUNCTION public.fruit_by_grade(
   p_since DATE DEFAULT NULL, p_zone TEXT DEFAULT NULL, p_side TEXT DEFAULT NULL,
-  p_worker UUID DEFAULT NULL, p_status validation_status DEFAULT NULL
+  p_worker UUID DEFAULT NULL, p_status validation_status DEFAULT NULL, p_sides TEXT[] DEFAULT NULL
 ) RETURNS JSONB LANGUAGE sql STABLE AS $$
   SELECT COALESCE(jsonb_object_agg(grade, n), '{}'::jsonb)
   FROM (
@@ -127,6 +129,7 @@ CREATE OR REPLACE FUNCTION public.fruit_by_grade(
       AND (p_zone IS NULL OR (zone = p_zone AND side = p_side))
       AND (p_worker IS NULL OR worker_id = p_worker)
       AND (p_status IS NULL OR validation_status = p_status)
+      AND (p_sides IS NULL OR zone || side = ANY(p_sides))
     GROUP BY grade HAVING SUM(n) > 0
   ) t
 $$;
@@ -134,9 +137,11 @@ $$;
 -- How many live records match the Logs page's filters — from the rollups, so paging
 -- through "all time" no longer runs an exact COUNT over every log. Same filters as the
 -- page (since = a Bangkok calendar day; the rollup day is the record's Bangkok date).
+DROP FUNCTION IF EXISTS public.log_total(DATE, TEXT, TEXT, TEXT, UUID, validation_status);
 CREATE OR REPLACE FUNCTION public.log_total(
   p_since DATE DEFAULT NULL, p_zone TEXT DEFAULT NULL, p_side TEXT DEFAULT NULL,
-  p_task TEXT DEFAULT NULL, p_worker UUID DEFAULT NULL, p_status validation_status DEFAULT NULL
+  p_task TEXT DEFAULT NULL, p_worker UUID DEFAULT NULL, p_status validation_status DEFAULT NULL,
+  p_sides TEXT[] DEFAULT NULL
 ) RETURNS INTEGER LANGUAGE sql STABLE AS $$
   SELECT COALESCE(SUM(n), 0)::int FROM public.daily_log_counts
   WHERE (p_since IS NULL OR day >= p_since)
@@ -144,6 +149,7 @@ CREATE OR REPLACE FUNCTION public.log_total(
     AND (p_task IS NULL OR task_type = p_task)
     AND (p_worker IS NULL OR worker_id = p_worker)
     AND (p_status IS NULL OR validation_status = p_status)
+    AND (p_sides IS NULL OR zone || side = ANY(p_sides))
 $$;
 
 -- ---------------------------------------------------------------------------------
@@ -231,8 +237,8 @@ LEFT JOIN (
 
 REVOKE EXECUTE ON FUNCTION public.rollup_apply(UUID, INTEGER) FROM PUBLIC, anon, authenticated;
 REVOKE EXECUTE ON FUNCTION public.rollup_rebuild() FROM PUBLIC, anon, authenticated;
-REVOKE EXECUTE ON FUNCTION public.fruit_by_grade(DATE, TEXT, TEXT, UUID, validation_status) FROM PUBLIC, anon, authenticated;
-REVOKE EXECUTE ON FUNCTION public.log_total(DATE, TEXT, TEXT, TEXT, UUID, validation_status) FROM PUBLIC, anon, authenticated;
+REVOKE EXECUTE ON FUNCTION public.fruit_by_grade(DATE, TEXT, TEXT, UUID, validation_status, TEXT[]) FROM PUBLIC, anon, authenticated;
+REVOKE EXECUTE ON FUNCTION public.log_total(DATE, TEXT, TEXT, TEXT, UUID, validation_status, TEXT[]) FROM PUBLIC, anon, authenticated;
 
 -- Backfill once (a fresh or newly-upgraded database has empty rollups).
 DO $$

@@ -3,13 +3,17 @@ import { z } from "zod";
 import { requireStaff } from "@/lib/auth/gate";
 import { toAuthPassword } from "@/lib/auth/pin";
 import { reliabilityFor } from "@/lib/derived";
+import { canEditAccount } from "@/lib/auth/hierarchy";
+import { isSupervisorId } from "@/lib/server/staff";
 import type { DbUser, DbWorker } from "@/types/database";
 
 // GET   /api/manager/workers/:workerId — worker + live reliability + recent logs.
-// PATCH /api/manager/workers/:workerId — edit name/language/trust tier, deactivate or
+// PATCH /api/manager/workers/:workerId — edit name/language/trust tier/team, deactivate or
 //       reactivate (soft delete — history is kept), or reset the PIN.
+// Who may see / edit whom: lib/auth/hierarchy.ts. A supervisor sees only their own team
+// (and themselves); everyone else answers 404 to them.
 
-const WORKER_SELECT = "*, users(id, display_name, display_name_en, role)";
+const WORKER_SELECT = "*, users!worker_id(id, display_name, display_name_en, role, zone_sides)";
 
 export async function GET(_request: Request, ctx: { params: Promise<{ workerId: string }> }) {
   const { workerId } = await ctx.params;
@@ -31,6 +35,9 @@ export async function GET(_request: Request, ctx: { params: Promise<{ workerId: 
     admin.from("worker_problem_load").select("assigned_live, overdue_cases").eq("worker_id", workerId).maybeSingle(),
   ]);
   if (!worker) return NextResponse.json({ error: "not_found" }, { status: 404 });
+  if (gate.role === "manager" && worker.worker_id !== gate.userId && worker.supervisor_id !== gate.userId) {
+    return NextResponse.json({ error: "not_found" }, { status: 404 });
+  }
 
   return NextResponse.json({
     worker, recentLogs: recentLogs ?? [], reliability,
@@ -47,6 +54,8 @@ const PatchSchema = z.object({
   active: z.boolean().optional(),
   trustTier: z.enum(["trusted", "standard", "audit"]).optional(),
   pin: z.string().regex(/^\d{4,6}$/).optional(),
+  /** The worker's team (a supervisor's user id, or null). Admins and owners only. */
+  supervisorId: z.string().uuid().nullable().optional(),
 });
 
 export async function PATCH(request: Request, ctx: { params: Promise<{ workerId: string }> }) {
@@ -61,20 +70,28 @@ export async function PATCH(request: Request, ctx: { params: Promise<{ workerId:
     const pinBad = parsed.error.issues.some((i) => i.path[0] === "pin");
     return NextResponse.json({ error: pinBad ? "weak_pin" : "bad_request" }, { status: 400 });
   }
-  const { displayName, displayNameEn, language, active, trustTier, pin } = parsed.data;
-  if ([displayName, displayNameEn, language, active, trustTier, pin].every((v) => v === undefined)) {
+  const { displayName, displayNameEn, language, active, trustTier, pin, supervisorId } = parsed.data;
+  if ([displayName, displayNameEn, language, active, trustTier, pin, supervisorId].every((v) => v === undefined)) {
     return NextResponse.json({ error: "bad_request" }, { status: 400 });
   }
 
-  // Every staff account has a workers row too (027), so check WHOSE account this is: a
-  // supervisor may only change workers; the owner may also change supervisors; nobody
-  // changes the owner here. (Otherwise a supervisor could reset the owner's PIN and sign in
-  // as them, or ban them.)
+  // Every staff account has a workers row too (027), so check WHOSE account this is
+  // (lib/auth/hierarchy.ts): a supervisor may only change their own team; an admin also
+  // supervisors; an owner also admins; nobody changes an owner here. (Otherwise a
+  // supervisor could reset the owner's PIN and sign in as them, or ban them.)
   const { data: target } = await admin.from("users").select("role")
     .eq("id", workerId).maybeSingle<Pick<DbUser, "role">>();
-  const { data: exists } = await admin.from("workers").select("worker_id").eq("worker_id", workerId).maybeSingle();
-  const allowed = target?.role === "worker" || (target?.role === "manager" && gate.role === "owner");
-  if (!exists || !allowed) return NextResponse.json({ error: "not_found" }, { status: 404 });
+  const { data: exists } = await admin.from("workers").select("worker_id, supervisor_id").eq("worker_id", workerId).maybeSingle();
+  const allowed = !!target && !!exists && canEditAccount(
+    { userId: gate.userId, role: gate.role },
+    { id: workerId, role: target.role, supervisorId: exists.supervisor_id },
+  );
+  if (!allowed) return NextResponse.json({ error: "not_found" }, { status: 404 });
+  // Moving someone between teams is an admin's / owner's job, and only workers have a team.
+  if (supervisorId !== undefined) {
+    if (gate.role === "manager" || target.role !== "worker") return NextResponse.json({ error: "forbidden" }, { status: 403 });
+    if (supervisorId && !(await isSupervisorId(admin, supervisorId))) return NextResponse.json({ error: "bad_request" }, { status: 400 });
+  }
 
   if (displayName !== undefined || displayNameEn !== undefined) {
     const names: Partial<DbUser> = {};
@@ -101,6 +118,7 @@ export async function PATCH(request: Request, ctx: { params: Promise<{ workerId:
 
   const workerUpdate: Partial<DbWorker> = {};
   if (language !== undefined) workerUpdate.language = language;
+  if (supervisorId !== undefined) workerUpdate.supervisor_id = supervisorId;
   if (active !== undefined) workerUpdate.active = active;
   if (trustTier !== undefined) {
     workerUpdate.trust_tier = trustTier;

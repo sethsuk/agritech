@@ -157,7 +157,24 @@ so JSONB bought no real flexibility there.
 
 ### Auth & role routing
 
-Three roles: `worker`, `manager`, `owner` (stored in `users.role`). **The UI calls `manager`
+Four roles: `worker`, `manager`, `admin`, `owner` (stored in `users.role`; `admin` is `038`).
+**Hierarchy (owner, Dec 2026):** owners edit everyone (nobody edits an owner in the app); admins
+see the whole farm and manage supervisors and workers; a supervisor sees only their zones and
+team; rules in `lib/auth/hierarchy.ts` (`canEditAccount`, `canAssignTo`, `creatableRoles`).
+- **Zones:** `users.zone_sides` (`039`, zoneKey list like `{AL,AR}` / `{D,EL,ER}`). `getSession()` /
+  every `require*` gate returns `scope` — null (owner/admin = whole farm) or the supervisor's
+  list (`[]` = sees nothing). Every manager list API filters with `withScope()` /
+  `scopeOrFilter()` (`lib/auth/scope.ts`); routes taking an id check `itemInScope()` /
+  `treeInScope()` and answer **404** out of scope. `dashboard_snapshot`, `fruit_by_grade`,
+  `log_total` take `p_sides` (NULL = all). A new manager API must apply the scope.
+- **Teams:** `workers.supervisor_id`. A supervisor's Workers list and case-assignee picker are
+  their team (+ themselves; `not_your_team` 403); workers still scan/do/take problems anywhere.
+- **Staff page** (`/managers`, owners + admins): create/edit admins and supervisors, roles
+  (owner only), zones. `workers` has TWO FKs to `users` now, so embeds must name the column:
+  `users!worker_id(...)`, `workers!worker_id(...)`.
+- SQL role checks use `role <> 'worker'` for "staff" (migrations before `038` can't name 'admin').
+
+**The UI calls `manager`
 "supervisor"** (Thai: หัวหน้าคนงาน, the farm's own word; Burmese: ကြီးကြပ်သူ) — only on-screen
 words were renamed; the role value, `/api/manager/*`, `(manager)` and `requireStaff` keep
 their names. A supervisor is a worker who also gets the supervisor screens: every staff

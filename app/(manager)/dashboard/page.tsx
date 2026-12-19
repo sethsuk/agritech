@@ -16,6 +16,7 @@ import { ALERT_CATEGORY_ICON, ALERT_TIER, validationBadgeClass } from "@/lib/ui/
 import { InfoTip } from "@/components/InfoTip";
 import { ErrorState, RefreshBar } from "@/components/QueryState";
 import { PeriodBar, ZonePills } from "@/components/manager/FilterGroups";
+import { useStaffViewer } from "@/components/manager/StaffContext";
 import type { DictKey } from "@/lib/i18n/dictionary";
 
 const RANGE_LABEL: Record<RangeKey, DictKey> = {
@@ -75,6 +76,7 @@ function Dashboard() {
           onRefresh={() => overview.refetch()}
         />
       </div>
+      <ScopeNote />
 
       {/* Daily work report: the owner's "did every zone get its work done?" — one tap from here
           on a phone (the bottom bar has no room for it). */}
@@ -414,5 +416,17 @@ function TodayWorkLine() {
         <span className="font-semibold text-warning-ink">💧 {tr("workSummaryNotWateredShort", { n: s.notWateredZones.length })}</span>
       )}
     </span>
+  );
+}
+
+/** A supervisor sees only their zones (owner, Dec 2026) — say which, so a short list isn't a surprise. */
+function ScopeNote() {
+  const { tr } = useT();
+  const scope = useStaffViewer()?.scope;
+  if (!scope) return null;
+  return (
+    <p data-testid="scope-note" className={`-mt-2 mb-4 text-sm font-semibold ${scope.length ? "text-body" : "text-warning-ink"}`}>
+      {scope.length ? tr("yourZonesNote", { zones: scope.join(" · ") }) : `⚠️ ${tr("noZonesYetNote")}`}
+    </p>
   );
 }

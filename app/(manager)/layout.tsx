@@ -1,10 +1,11 @@
 import type { ReactNode } from "react";
 import { redirect } from "next/navigation";
-import { getSession, isStaff } from "@/lib/auth/gate";
+import { getSession, isAccountAdmin, isStaff } from "@/lib/auth/gate";
 import { ManagerBottomNav, ManagerTopNavLinks } from "@/components/manager/ManagerBottomNav";
 import { LogoutButton } from "@/components/manager/LogoutButton";
 import { MyWorkLink } from "@/components/manager/MyWorkLink";
 import { HomeLogo } from "@/components/manager/HomeLogo";
+import { StaffProvider } from "@/components/manager/StaffContext";
 import { LanguageMenu } from "@/components/LanguageMenu";
 import { LanguageToggle } from "@/components/LanguageToggle";
 
@@ -20,7 +21,7 @@ export default async function ManagerLayout({ children }: { children: ReactNode 
       <nav className="sticky top-0 z-10 border-b border-line bg-surface px-4 py-3">
         <div className="mx-auto flex max-w-6xl items-center gap-2 sm:gap-6">
           <HomeLogo />
-          <ManagerTopNavLinks isOwner={me.role === "owner"} />
+          <ManagerTopNavLinks canManageStaff={isAccountAdmin(me.role)} />
           <div className="ml-auto flex items-center gap-2 sm:gap-4">
             <MyWorkLink />
             {/* Phones: one compact language button, so "My work" fits on the row. */}
@@ -38,9 +39,11 @@ export default async function ManagerLayout({ children }: { children: ReactNode 
 
       {/* Extra bottom padding on mobile so content clears the bottom tab bar */}
       {/* Bottom padding clears the fixed mobile tab bar plus the iPhone home-indicator inset. */}
-      <main className="flex-1 pb-[calc(5rem+env(safe-area-inset-bottom))] sm:pb-0">{children}</main>
+      <main className="flex-1 pb-[calc(5rem+env(safe-area-inset-bottom))] sm:pb-0">
+        <StaffProvider viewer={{ userId: me.userId, role: me.role, scope: me.scope }}>{children}</StaffProvider>
+      </main>
 
-      <ManagerBottomNav isOwner={me.role === "owner"} />
+      <ManagerBottomNav canManageStaff={isAccountAdmin(me.role)} />
     </div>
   );
 }

@@ -723,8 +723,14 @@ $$;
 -- zone/range locally, so switching filters needs no further requests.
 --
 -- Ranges are Bangkok calendar periods: today, this week (Mon–), this month, this year.
+--
+-- p_sides limits every list to those zone sides (zoneKey: 'AL', 'D', …) — a supervisor
+-- sees only their zones (owner, Dec 2026; users.zone_sides, 039). NULL = the whole farm
+-- (owners, admins). Alerts without a tree only reach the whole-farm view.
+-- The old one-argument signature is dropped first so no ambiguous overload remains.
 -- ---------------------------------------------------------------------------------
-CREATE OR REPLACE FUNCTION public.dashboard_snapshot(p_stale_days INTEGER DEFAULT 3)
+DROP FUNCTION IF EXISTS public.dashboard_snapshot(INTEGER);
+CREATE OR REPLACE FUNCTION public.dashboard_snapshot(p_stale_days INTEGER DEFAULT 3, p_sides TEXT[] DEFAULT NULL)
 RETURNS JSONB LANGUAGE plpgsql STABLE AS $$
 DECLARE
   v_local TIMESTAMP := NOW() AT TIME ZONE 'Asia/Bangkok';
@@ -749,7 +755,9 @@ BEGIN
       SUM(n) FILTER (WHERE day >= d_month) AS month,
       SUM(n) FILTER (WHERE day >= d_year)  AS year,
       SUM(n)                               AS "all"
-    FROM public.daily_log_counts GROUP BY zone, side
+    FROM public.daily_log_counts
+    WHERE p_sides IS NULL OR zone || side = ANY(p_sides)
+    GROUP BY zone, side
   ),
   fruit AS (
     SELECT zone, side, grade,
@@ -758,16 +766,21 @@ BEGIN
       COALESCE(SUM(n) FILTER (WHERE day >= d_month), 0) AS month,
       COALESCE(SUM(n) FILTER (WHERE day >= d_year),  0) AS year,
       COALESCE(SUM(n), 0)                               AS "all"
-    FROM public.daily_fruit GROUP BY zone, side, grade
+    FROM public.daily_fruit
+    WHERE p_sides IS NULL OR zone || side = ANY(p_sides)
+    GROUP BY zone, side, grade
   ),
   zones AS (
-    SELECT zone, side, COUNT(*) AS n FROM public.trees WHERE status = 'active' GROUP BY zone, side
+    SELECT zone, side, COUNT(*) AS n FROM public.trees
+    WHERE status = 'active' AND (p_sides IS NULL OR zone || side = ANY(p_sides))
+    GROUP BY zone, side
   ),
   stale AS (
     SELECT tree_id, zone, side, last_log_at,
       ROW_NUMBER() OVER (PARTITION BY zone, side ORDER BY last_log_at ASC NULLS FIRST, tree_id) AS rn
     FROM public.tree_summary
     WHERE status = 'active' AND (last_log_at IS NULL OR last_log_at < v_stale)
+      AND (p_sides IS NULL OR zone || side = ANY(p_sides))
   )
   SELECT jsonb_build_object(
     'generatedAt', NOW(),
@@ -785,6 +798,7 @@ BEGIN
       ) ORDER BY a.created_at DESC)
       FROM public.alerts a LEFT JOIN public.trees t ON t.tree_id = a.tree_id
       WHERE a.status IN ('open', 'reviewed')
+        AND (p_sides IS NULL OR t.zone || t.side = ANY(p_sides))
     ), '[]'::jsonb),
     'staleCounts', COALESCE((
       SELECT jsonb_agg(jsonb_build_object('zone', zone, 'side', side, 'count', n))
@@ -803,6 +817,7 @@ BEGIN
       ) ORDER BY s.harvest_window_end)
       FROM public.set_state s JOIN public.trees t ON t.tree_id = s.tree_id
       WHERE s.closed_at IS NULL AND s.harvest_window_end < d_today
+        AND (p_sides IS NULL OR t.zone || t.side = ANY(p_sides))
     ), '[]'::jsonb),
     -- Live problem cases per zone (024/025) AND per assigned worker (036; worker_id NULL =
     -- unassigned): open, waiting for a manager to close, and with to-dos overdue. Summing
@@ -824,6 +839,7 @@ BEGIN
         LEFT JOIN public.problem_case_assignments a ON a.case_id = l.case_id
         LEFT JOIN public.users u ON u.id = a.worker_id
         WHERE l.status IN ('open', 'ready_to_close')
+          AND (p_sides IS NULL OR l.zone || l.side = ANY(p_sides))
         GROUP BY l.zone, l.side, a.worker_id, u.display_name, u.display_name_en
       ) pz
     ), '[]'::jsonb),
@@ -842,6 +858,7 @@ BEGIN
         LEFT JOIN public.problem_case_assignments a ON a.case_id = l.case_id
         LEFT JOIN public.users u ON u.id = a.worker_id
         WHERE l.status = 'open' AND l.overdue_count > 0
+          AND (p_sides IS NULL OR l.zone || l.side = ANY(p_sides))
         ORDER BY l.oldest_overdue, l.tree_id LIMIT 100
       ) op
     ), '[]'::jsonb),
@@ -876,7 +893,7 @@ REVOKE EXECUTE ON FUNCTION public.correct_task_log(UUID, UUID, BOOLEAN, JSONB, T
 REVOKE EXECUTE ON FUNCTION public.void_task_log(UUID, UUID, BOOLEAN, TEXT) FROM PUBLIC, anon, authenticated;
 REVOKE EXECUTE ON FUNCTION public.lock_log_root(UUID, UUID, BOOLEAN) FROM PUBLIC, anon, authenticated;
 REVOKE EXECUTE ON FUNCTION public.sync_set(UUID) FROM PUBLIC, anon, authenticated;
-REVOKE EXECUTE ON FUNCTION public.dashboard_snapshot(INTEGER) FROM PUBLIC, anon, authenticated;
+REVOKE EXECUTE ON FUNCTION public.dashboard_snapshot(INTEGER, TEXT[]) FROM PUBLIC, anon, authenticated;
 REVOKE EXECUTE ON FUNCTION public.set_available_at(UUID, TIMESTAMPTZ, UUID) FROM PUBLIC, anon, authenticated;
 REVOKE EXECUTE ON FUNCTION public.sync_pest_alert(UUID, TEXT, TEXT, UUID) FROM PUBLIC, anon, authenticated;
 REVOKE EXECUTE ON FUNCTION public.sync_over_harvest_alert(UUID, BOOLEAN, TEXT, UUID) FROM PUBLIC, anon, authenticated;
