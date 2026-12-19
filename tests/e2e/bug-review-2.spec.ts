@@ -57,17 +57,18 @@ test("amend window — a worker can't change an earlier day's record; a manager 
   expect(row?.amended_by).not.toBe(row?.worker_id);       // …voided by the manager
 });
 
-test("alerts — a manager can mark an alert as seen", async ({ page }) => {
+test("alerts — an open alert offers Resolve and Dismiss (no 'Seen', owner Dec 2026)", async ({ page }) => {
   const treeId = await freshTree();
   await rpcSubmit(treeId, await workerId("worker1"), "pest_inspection", "pest_inspection_v1", { severity: "severe" });
 
   await loginAs(page, "manager");
   await page.goto("/alerts");
   const card = page.getByRole("listitem").filter({ hasText: treeId });
-  await card.getByRole("button", { name: th("seenAction") }).click();
-  await expect(card.getByText(th("seenBadge"))).toBeVisible();
+  await expect(card.getByRole("button", { name: th("dismissAction") })).toBeVisible();
+  await expect(card.getByRole("button")).toHaveCount(2); // Resolved + Dismiss
+  await card.getByRole("button", { name: th("statusResolved") }).click();
   await expect.poll(async () => (await admin.from("alerts").select("status").eq("tree_id", treeId).single()).data?.status)
-    .toBe("reviewed");
+    .toBe("resolved");
 });
 
 test("H4 — a tree's location is only saved from a precise GPS fix", async ({ page }) => {

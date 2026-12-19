@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { getSession } from "@/lib/auth/gate";
 import { createAdminClient } from "@/lib/supabase/admin";
-import type { CarePlanState, CareTodo, CaseTodo, DbTree, ProblemCaseReporters, ProblemCaseState, SetState } from "@/types/database";
+import type { CaseAssignee, CarePlanState, CareTodo, CaseTodo, DbTree, ProblemCaseReporters, ProblemCaseState, SetState } from "@/types/database";
 
 // GET /api/trees/:id — look up an active tree by tree_id OR qr_code, plus its OPEN sets
 // with live counts (remaining fruit etc. from the set_state view). The worker's harvest
@@ -47,14 +47,25 @@ export async function GET(_req: Request, ctx: { params: Promise<{ id: string }> 
   // Which live cases the viewer has reported: the report form greys those out (the same
   // person can't report a live problem twice); anyone else's report is added to the case (035).
   const caseIds = (cases ?? []).map((c) => c.case_id);
-  const { data: reporters } = caseIds.length
-    ? await admin.from("problem_case_reporters").select("case_id, reporter_ids").in("case_id", caseIds)
-        .returns<Pick<ProblemCaseReporters, "case_id" | "reporter_ids">[]>()
-    : { data: [] };
+  // And who has each case (036): the card offers "take this problem" when nobody does.
+  const [{ data: reporters }, { data: assigned }] = caseIds.length
+    ? await Promise.all([
+        admin.from("problem_case_reporters").select("case_id, reporter_ids").in("case_id", caseIds)
+          .returns<Pick<ProblemCaseReporters, "case_id" | "reporter_ids">[]>(),
+        admin.from("problem_case_assignments").select("case_id, worker_id, workers(users(display_name, display_name_en))").in("case_id", caseIds),
+      ])
+    : [{ data: [] }, { data: [] }];
   const mine = new Set((reporters ?? []).filter((r) => r.reporter_ids.includes(session.userId)).map((r) => r.case_id));
+  const assigneeOf = new Map((assigned ?? []).map((a) => [a.case_id as string, {
+    worker_id: a.worker_id as string,
+    users: (a.workers as unknown as { users: CaseAssignee["users"] } | null)?.users ?? null,
+  } satisfies CaseAssignee]));
 
   return NextResponse.json({
-    tree, sets: sets ?? [], cases: (cases ?? []).map((c) => ({ ...c, reported_by_me: mine.has(c.case_id) })), todos: todos ?? [],
+    tree, sets: sets ?? [], cases: (cases ?? []).map((c) => {
+      const assignee = assigneeOf.get(c.case_id) ?? null;
+      return { ...c, reported_by_me: mine.has(c.case_id), assignee, assigned_to_me: assignee?.worker_id === session.userId };
+    }), todos: todos ?? [],
     plans: plans ?? [], planTodos: planTodos ?? [], staff: session.role !== "worker",
   });
 }

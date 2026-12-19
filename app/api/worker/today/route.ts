@@ -11,6 +11,8 @@ const PLAN_TREES_SHOWN = 30;
 export type TodayCaseTodo = CaseTodo & {
   problem: Pick<ProblemCaseState, "name_th" | "name_my" | "name_en" | "icon" | "severity">;
   assignedToMe: boolean;
+  /** Nobody has the to-do's problem yet (036): /today tags it so a worker takes it. */
+  unclaimed: boolean;
   /** In one of the worker's assigned zones (workers.assigned_zones) — listed before others. */
   ownZone: boolean;
 };
@@ -41,8 +43,9 @@ export async function GET() {
     fetchAll<CaseTodo>((from, to) => admin.from("case_todos").select("*").eq("done", false).lte("due_date", today)
       .order("due_date").order("todo_key").range(from, to).returns<CaseTodo[]>()),
     admin.from("todo_assignments").select("todo_key").eq("worker_id", userId).returns<{ todo_key: string }[]>(),
-    // Whole problem cases assigned to this worker (036): every to-do of them is theirs.
-    admin.from("problem_case_assignments").select("case_id").eq("worker_id", userId).returns<{ case_id: string }[]>(),
+    // Every case someone has (036; a small table): mine are listed first, and a case nobody
+    // has is tagged "no one has it yet" so a worker takes it (owner, Dec 2026).
+    admin.from("problem_case_assignments").select("case_id, worker_id").returns<{ case_id: string; worker_id: string }[]>(),
     // One row per tree, built in SQL (030 today_plan_trees) so it never truncates at the
     // 1000-row cap; a worker doesn't see supervisor steps nor a "gone" awaiting confirmation.
     admin.rpc("today_plan_trees", { p_staff: role !== "worker", p_zones: worker?.assigned_zones ?? [], p_limit: PLAN_TREES_SHOWN }),
@@ -68,12 +71,13 @@ export async function GET() {
     : { data: [] };
   const caseById = new Map((cases ?? []).map((c) => [c.case_id, c]));
   const mine = new Set((assigned ?? []).map((a) => a.todo_key));
-  const myCases = new Set((myCasesQ.data ?? []).map((a) => a.case_id));
+  const myCases = new Set((myCasesQ.data ?? []).filter((a) => a.worker_id === userId).map((a) => a.case_id));
+  const owned = new Set((myCasesQ.data ?? []).map((a) => a.case_id));
 
   // actionableTodos already orders overdue → due date; a stable sort keeps that within a group.
   const result: TodayCaseTodo[] = todos.flatMap((t) => {
     const c = caseById.get(t.case_id);
-    return c ? [{ ...t, problem: c, assignedToMe: myCases.has(t.case_id), ownZone: ownZone(t.zone) }] : [];
+    return c ? [{ ...t, problem: c, assignedToMe: myCases.has(t.case_id), unclaimed: !owned.has(t.case_id), ownZone: ownZone(t.zone) }] : [];
   }).sort((a, b) => rank(a) - rank(b));
 
   const plan = planQ.data as unknown as { total: number; rows: TodayPlanTree[] };

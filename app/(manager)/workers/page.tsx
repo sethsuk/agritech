@@ -86,6 +86,7 @@ function Workers() {
                   <Metric label={tr("avgPrefix")} value={secs(w.reliability.recent, tr("secondsUnit"))} sub={secs(w.reliability.allTime, tr("secondsUnit"))} />
                 </dl>
               )}
+              {w.problemLoad.assigned > 0 && <ProblemLoad w={w} />}
             </Link>
           </li>
         ))}
@@ -106,6 +107,7 @@ function Workers() {
                 <Th label={tr("colTotalLogs")} />
                 <Th label={tr("colFlagRate")} help={tr("help_flagRate")} />
                 <Th label={tr("colAvgTime")} help={tr("help_avgTime")} />
+                <th className="px-4 py-3 font-semibold">🩺 {tr("navProblems")}</th>
                 <th className="px-4 py-3 font-semibold">
                   <span className="inline-flex items-center gap-1">{tr("colTrustTier")} <InfoTip text={tr("help_trustTier")} /></span>
                 </th>
@@ -120,6 +122,11 @@ function Workers() {
                   <Pair a={String(w.reliability.recent.logsTotal)} b={String(w.reliability.allTime.logsTotal)} />
                   <Pair a={formatFlagRate(w.reliability.recent)} b={formatFlagRate(w.reliability.allTime)} />
                   <Pair a={secs(w.reliability.recent, tr("secondsUnit"))} b={secs(w.reliability.allTime, tr("secondsUnit"))} />
+                  <td className="px-4 py-3">
+                    {w.problemLoad.assigned > 0
+                      ? <Link href={`/problems?worker=${w.worker_id}`} className="hover:underline"><ProblemLoad w={w} /></Link>
+                      : <span className="text-muted">—</span>}
+                  </td>
                   <td className="px-4 py-3"><TierBadge w={w} /></td>
                 </tr>
               ))}
@@ -128,6 +135,16 @@ function Workers() {
         </div>
       )}
     </div>
+  );
+}
+
+/** "📋 3 problems · ⏰ 1 overdue" — the live problems assigned to the worker (037). */
+function ProblemLoad({ w }: { w: WorkerRow }) {
+  const { tr } = useT();
+  return (
+    <p data-testid="worker-problem-load" className={`mt-2 text-xs font-semibold sm:mt-0 ${w.problemLoad.overdue > 0 ? "text-warning-ink" : "text-body"}`}>
+      {tr("workerProblemLoad", { n: w.problemLoad.assigned, m: w.problemLoad.overdue })}
+    </p>
   );
 }
 
