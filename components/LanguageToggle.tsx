@@ -3,7 +3,7 @@
 import { useLang } from "@/lib/i18n/LanguageContext";
 import type { Lang } from "@/lib/i18n/t";
 
-const LANGS: { code: Lang; label: string }[] = [
+export const LANGS: { code: Lang; label: string }[] = [
   { code: "th", label: "ไทย" },
   { code: "my", label: "မြန်မာ" },
   { code: "en", label: "EN" },

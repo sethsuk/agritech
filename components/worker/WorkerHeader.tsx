@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useSignOut } from "@/lib/client/useSignOut";
+import { AppLogo } from "@/components/AppLogo";
 import { LanguageToggle } from "@/components/LanguageToggle";
 import { useLang } from "@/lib/i18n/LanguageContext";
 import { t } from "@/lib/i18n/t";
@@ -43,7 +44,7 @@ export function WorkerHeader(props: Props) {
         {(() => {
           const identity = (
             <>
-              <span className="text-xl" aria-hidden>🌳</span>
+              <AppLogo className="h-7 w-7" />
               <div className="min-w-0">
                 <div className="truncate text-base font-bold text-primary-ink">{t(dict.appName, lang)}</div>
                 {me && (
