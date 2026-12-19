@@ -216,6 +216,10 @@ export function useTreeDetail(treeId: string) {
   return useQuery({
     queryKey: qk.tree(treeId),
     queryFn: () => api<TreeDetail>(`/api/manager/trees/${encodeURIComponent(treeId)}`),
+    // Workers report problems on this tree from their own phones; with the Infinity default
+    // a supervisor who had opened the tree earlier never saw them (AL2-4, Dec 2026).
+    staleTime: 30_000,
+    refetchOnWindowFocus: true,
   });
 }
 

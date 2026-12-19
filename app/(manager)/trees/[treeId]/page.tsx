@@ -19,7 +19,7 @@ import type { DateInputState } from "@/components/DateInputDMY";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { RequiredLegend } from "@/components/FormField";
 import { InfoTip } from "@/components/InfoTip";
-import { ErrorState } from "@/components/QueryState";
+import { ErrorState, RefreshBar } from "@/components/QueryState";
 import { TreeHealthBadge } from "@/components/manager/TreeHealthBadge";
 import { CaseStatusBadge } from "@/components/manager/CaseStatusBadge";
 import { t } from "@/lib/i18n/t";
@@ -124,6 +124,7 @@ export default function ManagerTreeDetailPage() {
             <InfoTip text={tr("help_health")} />
           </span>
         </div>
+        <RefreshBar updatedAt={detail.dataUpdatedAt || undefined} fetching={detail.isFetching} onRefresh={() => detail.refetch()} />
 
         {openAlerts.length > 0 && (
           <div className="mt-3 flex flex-wrap gap-2 border-t border-line pt-3">
