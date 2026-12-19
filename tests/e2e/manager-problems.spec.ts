@@ -128,6 +128,19 @@ test("a problem two workers reported: one case, 'reported by 2' on the list, the
   await expect(page.getByTestId("added-report")).toHaveCount(1);
 });
 
+test("a problem reported from another phone shows on an already-open tree page", async ({ page }) => {
+  // Farm report (AL2-4): the supervisor tree page was cached forever, so a worker's new report
+  // never appeared on it. Refresh, coming back to the app, or reopening after 30 s refetches.
+  const treeId = await freshTree();
+  await loginAs(page, "manager");
+  await page.goto(`/trees/${treeId}`);
+  await expect(page.getByTestId("tree-problems")).toContainText(th("noProblemsOnTree"));
+
+  const { case_id } = await submit(treeId, await workerId("worker1"), "problem_report", { problem_type: "thrips", location: ["leaf"], severity: "2", photo_spot: "https://x/a.jpg" });
+  await page.getByRole("button", { name: th("refreshButton") }).click();
+  await expect(page.getByTestId("tree-problems").getByRole("link")).toHaveAttribute("href", `/problems/${case_id}`);
+});
+
 test("the case page's Back returns to where it was opened from; opened directly, to the list", async ({ page }) => {
   const treeId = await freshTree();
   const w = await workerId("worker1");
