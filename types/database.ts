@@ -466,6 +466,14 @@ export interface ProblemCaseListRow extends ProblemCaseState {
   next_due: string | null;
   /** Live reports on the case (035: other workers' reports are added to it); from the API. */
   report_count?: number;
+  /** Who the whole case is assigned to (036), from the API; null = anyone. */
+  assignee?: CaseAssignee | null;
+}
+
+/** problem_case_assignments (036) as the screens get it: the worker and their names. */
+export interface CaseAssignee {
+  worker_id: string;
+  users: { display_name: string; display_name_en: string | null } | null;
 }
 
 /** problem_case_reporters (035) — who has reported a case: the first report and added ones. */
@@ -661,6 +669,7 @@ export interface Database {
         worker_id: string; duration_minutes: number | null; note: string | null; created_at: string;
       }>;
       todo_assignments: Table<{ todo_key: string; worker_id: string; assigned_by: string; assigned_at: string }>;
+      problem_case_assignments: Table<{ case_id: string; worker_id: string; assigned_by: string; assigned_at: string }>;
       care_plan_types: Table<{ plan_type_id: string; name_th: string; name_my: string; name_en: string; icon: string; length_days: number; active: boolean }>;
       care_plan_steps: Table<Omit<CareTodo, "todo_key" | "plan_id" | "tree_id" | "zone" | "side" | "start_date" | "end_date" | "done_log_id" | "done" | "visible" | "overdue"> & { active: boolean }>;
       care_plans: Table<DbCarePlan>;

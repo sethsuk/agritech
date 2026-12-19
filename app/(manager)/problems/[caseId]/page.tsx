@@ -207,13 +207,12 @@ function ReopenButton({ act }: { act: (a: Action) => Promise<boolean> }) {
 
 // ---------------------------------------------------------------------------------------
 
-/** The plan's to-dos: due / done, and who it's assigned to (anyone, or one worker). */
+/** The plan's to-dos (due / done) and who the whole case is assigned to (anyone, or one worker; 036). */
 function Todos({ d, defs, live, onChanged }: { d: ProblemDetail; defs: DbTaskDefinition[] | undefined; live: boolean; onChanged: () => void }) {
   // The treat form's product options carry the photo, name and shelf hint of each product.
   const productOptions = defs?.find((x) => x.task_type === "problem_treat")?.fields.find((f) => f.type === "product_picker")?.options ?? [];
   const { lang, tr } = useT();
   const workers = useWorkers();
-  const assigned = new Map(d.assignments.map((a) => [a.todo_key, a.worker_id]));
   // In plan order, like the plan itself (farm, Dec 2026): done steps stay in place, so the
   // finished ones read at the top and what's next follows. Same day: treat before check;
   // the severity follow-ups (no plan step) by their due date among them.
@@ -223,11 +222,16 @@ function Todos({ d, defs, live, onChanged }: { d: ProblemDetail; defs: DbTaskDef
     || Number(a.kind !== "treat") - Number(b.kind !== "treat")
     || (a.step_id ?? "").localeCompare(b.step_id ?? ""));
 
-  async function assign(todoKey: string, workerId: string) {
+  // Owner (Dec 2026): assign the whole problem, not a worker per to-do — every to-do of it,
+  // the rolling follow-ups too, then tops that worker's /today.
+  const assignable = (workers.data ?? []).filter((w) => w.active && w.users?.role !== "owner");
+  async function assign(workerId: string) {
+    const url = `/api/manager/problems/${d.case.case_id}/assignee`;
     try {
-      if (workerId) await api("/api/manager/todo-assignments", { method: "PUT", json: { todoKey, workerId } });
-      else await api("/api/manager/todo-assignments", { method: "DELETE", json: { todoKey } });
-      toast.success(tr(workerId ? "todoAssignedToast" : "todoUnassignedToast"));
+      if (workerId) await api(url, { method: "PUT", json: { workerId } });
+      else await api(url, { method: "DELETE" });
+      const who = assignable.find((w) => w.worker_id === workerId);
+      toast.success(workerId ? tr("caseAssignedToast", { name: personName(who?.users) }) : tr("todoUnassignedToast"));
       onChanged();
     } catch (err) {
       toast.error(errorMessage(errorBody(err), lang));
@@ -237,6 +241,28 @@ function Todos({ d, defs, live, onChanged }: { d: ProblemDetail; defs: DbTaskDef
   return (
     <section>
       <h2 className="mb-2 flex items-center gap-1 font-semibold text-ink">📋 {tr("casePlanTitle")} <InfoTip text={tr("help_casePlan")} /></h2>
+      {live && (
+        <div className="mb-3 flex flex-wrap items-center gap-2 rounded-lg border border-line bg-surface p-3 text-sm text-body">
+          <span aria-hidden className="font-semibold">👤 {tr("assignToLabel")}</span>
+          <select
+            aria-label={tr("assignToLabel")}
+            data-testid="case-assignee"
+            value={d.assignee?.worker_id ?? ""}
+            onChange={(e) => assign(e.target.value)}
+            className="h-11 min-w-0 flex-1 rounded-lg border border-line bg-surface px-2 text-sm text-ink sm:h-9"
+          >
+            <option value="">{tr("assignAnyone")}</option>
+            {/* A deactivated assignee still shows, so the select never claims "anyone". */}
+            {d.assignee && !assignable.some((w) => w.worker_id === d.assignee!.worker_id) && (
+              <option value={d.assignee.worker_id}>{personName(d.assignee.users)}</option>
+            )}
+            {assignable.map((w) => (
+              <option key={w.worker_id} value={w.worker_id}>{personName(w.users)}</option>
+            ))}
+          </select>
+          <InfoTip text={tr("help_caseAssignee")} />
+        </div>
+      )}
       {!live || todos.length === 0 ? (
         <p className="rounded-lg border border-line bg-surface p-4 text-sm text-muted">
           {live && d.case.status === "open" ? tr("noTodosLeft") : tr("casePlanPaused")}
@@ -260,19 +286,6 @@ function Todos({ d, defs, live, onChanged }: { d: ProblemDetail; defs: DbTaskDef
                     <div className="mt-2"><ProductChips productIds={td.suggested_products} options={productOptions} /></div>
                   )}
                 </div>
-                {!td.done && (
-                  <select
-                    aria-label={tr("assignToLabel")}
-                    value={assigned.get(td.todo_key) ?? ""}
-                    onChange={(e) => assign(td.todo_key, e.target.value)}
-                    className="h-9 max-w-[9rem] flex-shrink-0 rounded-lg border border-line bg-surface px-1 text-xs text-ink"
-                  >
-                    <option value="">{tr("assignAnyone")}</option>
-                    {(workers.data ?? []).filter((w) => w.active && w.users?.role !== "owner").map((w) => (
-                      <option key={w.worker_id} value={w.worker_id}>{personName(w.users)}</option>
-                    ))}
-                  </select>
-                )}
               </div>
             </li>
           ))}

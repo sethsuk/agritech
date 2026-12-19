@@ -4,7 +4,8 @@
 -- whether workers treated when they were supposed to.) Over the last 90 Bangkok days:
 --   on_time  a treat/check logged for a plan step on or before the step's due date
 --   late     logged after it
--- plus `assigned_overdue`: to-dos a manager assigned to the worker that are overdue now.
+-- plus `assigned_overdue`: overdue to-dos of the cases a manager assigned to the worker
+-- (problem_case_assignments, 036 — the whole case, not single to-dos).
 -- Due dates follow the case's current plan start (an "extend" moves them), and only steps
 -- logged since that start count — the same rule as case_todos.
 CREATE OR REPLACE VIEW public.worker_problem_timeliness WITH (security_invoker = true) AS
@@ -33,8 +34,8 @@ LEFT JOIN (
 ) sl ON sl.worker_id = w.worker_id
 LEFT JOIN (
   SELECT a.worker_id, COUNT(*)::int AS n
-  FROM public.todo_assignments a
-  JOIN public.case_todos t ON t.todo_key = a.todo_key
+  FROM public.problem_case_assignments a
+  JOIN public.case_todos t ON t.case_id = a.case_id
   WHERE t.overdue
   GROUP BY a.worker_id
 ) ao ON ao.worker_id = w.worker_id;

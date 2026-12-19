@@ -14,7 +14,7 @@ $$;
 DO $$
 DECLARE
   c uuid; before public.worker_problem_timeliness; after public.worker_problem_timeliness;
-  row public.problem_case_list; snap jsonb; zone_row jsonb;
+  row public.problem_case_list; snap jsonb; zone_row jsonb; n int;
 BEGIN
   SELECT * INTO before FROM public.worker_problem_timeliness WHERE worker_id = pg_temp.worker();
 
@@ -25,14 +25,17 @@ BEGIN
   -- Day-0 step done today → late; day-28 step done today → on time.
   PERFORM pg_temp.psubmit('problem_treat', '{"product":"none","photo_mix":"x"}', 20, c, 'root_rot_w1');
   PERFORM pg_temp.psubmit('problem_treat', '{"product":"R20","photo_mix":"x"}', 30, c, 'root_rot_w5');
-  -- The day-7 step (still not done) is assigned to the worker → assigned & overdue.
-  INSERT INTO public.todo_assignments (todo_key, worker_id, assigned_by)
-  VALUES ('case:' || c || ':root_rot_w2', pg_temp.worker(), pg_temp.worker());
+  -- The whole case is assigned to the worker (036) → each of its overdue to-dos (the day-7
+  -- step, checks, follow-ups) counts as assigned & overdue.
+  INSERT INTO public.problem_case_assignments (case_id, worker_id, assigned_by)
+  VALUES (c, pg_temp.worker(), pg_temp.worker());
+  SELECT count(*) INTO n FROM public.case_todos WHERE case_id = c AND overdue;
+  ASSERT n >= 1, 'the case has overdue to-dos';
 
   SELECT * INTO after FROM public.worker_problem_timeliness WHERE worker_id = pg_temp.worker();
   ASSERT after.late = before.late + 1, 'late step counted: ' || after.late || ' vs ' || before.late;
   ASSERT after.on_time = before.on_time + 1, 'on-time step counted';
-  ASSERT after.assigned_overdue = before.assigned_overdue + 1, 'assigned overdue counted';
+  ASSERT after.assigned_overdue = before.assigned_overdue + n, 'assigned overdue counted: ' || after.assigned_overdue || ' vs ' || before.assigned_overdue || ' + ' || n;
 
   SELECT * INTO row FROM public.problem_case_list WHERE case_id = c;
   ASSERT row.overdue_count >= 1 AND row.oldest_overdue < (now() AT TIME ZONE 'Asia/Bangkok')::date, 'list shows overdue';

@@ -2,6 +2,7 @@
 
 import { Suspense, useMemo } from "react";
 import Link from "next/link";
+import { personName } from "@/lib/personName";
 import { useSearchParams } from "next/navigation";
 import { replaceQuery } from "@/lib/client/replaceQuery";
 import { t } from "@/lib/i18n/t";
@@ -130,6 +131,11 @@ function Problems() {
                   {c.reported_by_name ? ` · ${c.reported_by_name}` : ""}
                   {(c.report_count ?? 1) > 1 && <span className="font-semibold text-status-ink"> · 👥 {tr("reportedByCount", { n: c.report_count! })}</span>}
                 </p>
+                {c.assignee && (
+                  <p className="truncate text-xs font-semibold text-status-ink" data-testid="problem-assignee">
+                    👤 {tr("assignedToName", { name: personName(c.assignee.users) })}
+                  </p>
+                )}
               </div>
               <div className="flex flex-shrink-0 flex-col items-end gap-1">
                 <CaseStatusBadge row={c} />

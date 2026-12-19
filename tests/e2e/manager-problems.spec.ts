@@ -1,5 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 import { admin, freshTree, loginAs, th, workerId } from "./helpers";
+import { personName } from "../../lib/personName";
 
 /**
  * The crew lead's side of problems (manager account, desktop): find a case from the
@@ -63,7 +64,7 @@ test("crew lead closes a problem a worker proposed closing", async ({ page }) =>
   await expect(page.getByRole("button", { name: new RegExp(th("reopenCaseButton")) })).toBeVisible();
 });
 
-test("an assigned to-do tops the worker's list", async ({ page, browser }) => {
+test("a problem assigned to a worker: on the list, and its to-dos top their list", async ({ page, browser }) => {
   const treeId = await freshTree();
   const w = await workerId("worker1");
   const { case_id } = await submit(treeId, w, "problem_report", { problem_type: "root_rot", location: ["root"], severity: "1", photo_spot: "https://x/a.jpg" });
@@ -75,12 +76,16 @@ test("an assigned to-do tops the worker's list", async ({ page, browser }) => {
   await expect(chips).toContainText("#46 ฟอสอีทิล-อะลูมิเนียม 80%");
   await expect(chips).toContainText("ตรากระรอกแดง");
   await expect(chips.getByTestId("product-thumb").first()).toBeVisible();
-  // The day-0 treatment (due today) → assign it to worker1.
-  const assign = page.getByRole("combobox", { name: th("assignToLabel") }).first();
-  await assign.selectOption(w);
-  await expect(page.getByText(th("todoAssignedToast"))).toBeVisible();
-  await expect.poll(async () => (await admin.from("todo_assignments").select("worker_id")
-    .eq("todo_key", `case:${case_id}:root_rot_w1`).maybeSingle()).data?.worker_id).toBe(w);
+  // The whole problem (owner, Dec 2026) — one choice for the case, none per to-do.
+  await expect(page.getByRole("combobox", { name: th("assignToLabel") })).toHaveCount(1);
+  await page.getByTestId("case-assignee").selectOption(w);
+  const { data: u } = await admin.from("users").select("display_name, display_name_en").eq("id", w).single();
+  await expect(page.getByText(th("caseAssignedToast", { name: personName(u) }))).toBeVisible();
+  await expect.poll(async () => (await admin.from("problem_case_assignments").select("worker_id")
+    .eq("case_id", case_id).maybeSingle()).data?.worker_id).toBe(w);
+  await page.goto("/problems");
+  await expect(page.getByTestId("problem-row").filter({ hasText: treeId }).getByTestId("problem-assignee"))
+    .toHaveText(`👤 ${th("assignedToName", { name: personName(u) })}`);
 
   // The worker on their own phone (a fresh browser context).
   const phone = await (await browser.newContext()).newPage();
