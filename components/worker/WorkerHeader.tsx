@@ -1,12 +1,13 @@
 "use client";
 
+import Link from "next/link";
 import { useSignOut } from "@/lib/client/useSignOut";
 import { LanguageToggle } from "@/components/LanguageToggle";
 import { useLang } from "@/lib/i18n/LanguageContext";
 import { t } from "@/lib/i18n/t";
 import { dict } from "@/lib/i18n/dictionary";
 import { tr } from "@/lib/i18n/labels";
-import { useSignedInName } from "@/components/worker/SignedInContext";
+import { useSignedInIsStaff, useSignedInName } from "@/components/worker/SignedInContext";
 
 type HomeProps = {
   variant: "home";
@@ -34,21 +35,40 @@ export function WorkerHeader(props: Props) {
 
   const handleLogout = useSignOut();
   const me = useSignedInName();
+  const staff = useSignedInIsStaff();
 
   if (props.variant === "home") {
     return (
       <header className="sticky top-0 z-20 flex items-center justify-between border-b border-line bg-surface px-4 py-3">
-        <div className="flex min-w-0 items-center gap-2">
-          <span className="text-xl">🌳</span>
-          <div className="min-w-0">
-            <div className="truncate text-base font-bold text-primary-ink">{t(dict.appName, lang)}</div>
-            {me && (
-              <div className="truncate text-sm text-muted" data-testid="signed-in-as" aria-label={tr("signedInAs", lang, { name: me })}>
-                👤 {me}
+        {(() => {
+          const identity = (
+            <>
+              <span className="text-xl" aria-hidden>🌳</span>
+              <div className="min-w-0">
+                <div className="truncate text-base font-bold text-primary-ink">{t(dict.appName, lang)}</div>
+                {me && (
+                  <div className="truncate text-sm text-muted" data-testid="signed-in-as" aria-label={tr("signedInAs", lang, { name: me })}>
+                    👤 {me}
+                  </div>
+                )}
               </div>
-            )}
-          </div>
-        </div>
+            </>
+          );
+          // A supervisor/owner doing field work: the app name + their name lead back to the
+          // supervisor dashboard (owner request), as on most apps' logo. Workers: plain text.
+          return staff ? (
+            <Link
+              href="/dashboard"
+              className="-mx-2 flex min-h-15 min-w-0 items-center gap-2 rounded-lg px-2 active:bg-surface-alt"
+              aria-label={t(dict.supervisorDashboardLink, lang)}
+              data-testid="header-dashboard-link"
+            >
+              {identity}
+            </Link>
+          ) : (
+            <div className="flex min-w-0 items-center gap-2">{identity}</div>
+          );
+        })()}
         <div className="flex items-center gap-2">
           <LanguageToggle size="worker" />
           <button

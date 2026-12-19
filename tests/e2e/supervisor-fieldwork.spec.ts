@@ -10,7 +10,12 @@ test("a supervisor can log field work and moves between both home screens", asyn
   // From the supervisor dashboard to the worker home, and back.
   await page.getByRole("link", { name: th("myWorkLink") }).click();
   await expect(page).toHaveURL(/\/today/);
-  await page.getByRole("link", { name: th("supervisorDashboardLink") }).click();
+  await page.locator("main").getByRole("link", { name: th("supervisorDashboardLink") }).click();
+  await expect(page).toHaveURL(/\/dashboard/);
+  // The app name + their name in the header lead back too (owner request).
+  await page.getByRole("link", { name: th("myWorkLink") }).click();
+  await expect(page.getByTestId("header-dashboard-link")).toContainText(th("appName"));
+  await page.getByTestId("header-dashboard-link").click();
   await expect(page).toHaveURL(/\/dashboard/);
 
   // Logs a task on a tree, like a worker.
@@ -44,4 +49,11 @@ test("a supervisor can't reset the owner's PIN or deactivate another supervisor"
   const { data: row } = await admin.from("workers").select("language").eq("worker_id", w).single();
   const res = await page.request.patch(`/api/manager/workers/${w}`, { data: { language: row!.language } });
   expect(res.status()).toBe(200);
+});
+
+test("a worker's header name is not a link to the supervisor dashboard", async ({ page }) => {
+  await loginAs(page, "worker1");
+  await expect(page).toHaveURL(/\/today/);
+  await expect(page.getByTestId("signed-in-as")).toBeVisible();
+  await expect(page.getByTestId("header-dashboard-link")).toHaveCount(0);
 });
