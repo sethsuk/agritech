@@ -781,6 +781,7 @@ export const dict = {
   timelinessAssignedOverdue: { th: "มอบหมายแล้วค้าง", my: "တာဝန်ပေး၍ ကျန်", en: "Assigned, overdue" },
   err_worker_not_found: { th: "ไม่พบคนงาน หรือถูกปิดใช้งาน", my: "အလုပ်သမား မတွေ့ပါ သို့မဟုတ် ပိတ်ထားသည်", en: "Worker not found or deactivated" },
   // --- Supervisors doing field work ---
+  languageMenuLabel: { th: "ภาษา", my: "ဘာသာစကား", en: "Language" },
   myWorkLink: { th: "งานของฉัน", my: "ကျွန်ုပ်၏ အလုပ်", en: "My work" },
   supervisorDashboardLink: { th: "ไปหน้าภาพรวมของหัวหน้าคนงาน", my: "ကြီးကြပ်သူ ဒက်ရှ်ဘုတ်သို့", en: "Go to the supervisor dashboard" },
   // --- Zone A problem map (/map) ---

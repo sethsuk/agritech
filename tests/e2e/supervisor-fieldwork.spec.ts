@@ -57,3 +57,32 @@ test("a worker's header name is not a link to the supervisor dashboard", async (
   await expect(page.getByTestId("signed-in-as")).toBeVisible();
   await expect(page.getByTestId("header-dashboard-link")).toHaveCount(0);
 });
+
+/**
+ * Farm report (Dec 2026): the header's 🌳 logo and bare 👷 "My work" icon looked like the
+ * bottom bar's Trees and Workers tabs. Now: the app's durian logo (→ overview), a labelled
+ * "My work", and on phones one compact language button so the row still fits.
+ */
+test("supervisor header on a phone: durian logo, labelled My work, compact language menu", async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 700 });
+  await loginAs(page, "manager");
+  await expect(page).toHaveURL(/\/dashboard/);
+  const nav = page.locator("nav").first();
+  await expect(nav.getByRole("link", { name: th("myWorkLink") })).toBeVisible();
+  await expect(nav.locator('img[src="/icon.svg"]')).toBeVisible();
+  // The three pills are desktop-only; one language button instead, and nothing overflows.
+  await expect(nav.getByRole("button", { name: "EN", exact: true })).toBeHidden();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
+
+  await nav.getByRole("button", { name: new RegExp(th("languageMenuLabel")) }).click();
+  await page.getByRole("menuitemradio", { name: "EN" }).click();
+  await expect(nav.getByRole("link", { name: "My work" })).toBeVisible();
+  await page.getByRole("button", { name: /Language/ }).click();
+  await page.getByRole("menuitemradio", { name: "ไทย" }).click();
+  await expect(nav.getByRole("link", { name: th("myWorkLink") })).toBeVisible();
+
+  // The logo leads to the overview from anywhere.
+  await page.goto("/trees");
+  await nav.getByRole("link", { name: th("navOverview") }).click();
+  await expect(page).toHaveURL(/\/dashboard$/);
+});
