@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireStaff } from "@/lib/auth/gate";
+import { itemInScope } from "@/lib/auth/scope";
 import { isOwnPhotoUrl } from "@/lib/server/photos";
 import type { CaseAssignee } from "@/types/database";
 
@@ -17,6 +18,7 @@ export async function GET(_request: Request, ctx: { params: Promise<{ caseId: st
   const gate = await requireStaff();
   if (!gate.ok) return gate.response;
   const { admin } = gate;
+  if (!(await itemInScope(admin, "problem_cases", caseId, gate.scope))) return NextResponse.json({ error: "not_found" }, { status: 404 });
 
   const [pcase, logs, actions, todos, problemTypes, assignee] = await Promise.all([
     admin.from("problem_case_state").select("*").eq("case_id", caseId).maybeSingle(),
@@ -28,7 +30,7 @@ export async function GET(_request: Request, ctx: { params: Promise<{ caseId: st
     admin.from("case_todos").select("*").eq("case_id", caseId).order("due_date").order("day_offset"),
     admin.from("problem_types").select("problem_type_id, problem_group, name_th, name_my, name_en, icon")
       .eq("active", true).order("sort_order"),
-    admin.from("problem_case_assignments").select("worker_id, workers(users(display_name, display_name_en))")
+    admin.from("problem_case_assignments").select("worker_id, workers(users!worker_id(display_name, display_name_en))")
       .eq("case_id", caseId).maybeSingle(),
   ]);
   if (!pcase.data) return NextResponse.json({ error: "not_found" }, { status: 404 });
@@ -70,6 +72,7 @@ export async function PATCH(request: Request, ctx: { params: Promise<{ caseId: s
   if (!parsed.success || !z.string().uuid().safeParse(caseId).success) {
     return NextResponse.json({ error: "bad_request" }, { status: 400 });
   }
+  if (!(await itemInScope(admin, "problem_cases", caseId, gate.scope))) return NextResponse.json({ error: "not_found" }, { status: 404 });
   const { action, severity, problemType, photoUrl, note } = parsed.data;
   // The closing photo must be the crew lead's own upload (upload-photo puts it in their folder).
   if (photoUrl && !isOwnPhotoUrl(photoUrl, userId)) return NextResponse.json({ error: "bad_request" }, { status: 400 });

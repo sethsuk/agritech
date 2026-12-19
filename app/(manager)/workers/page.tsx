@@ -11,6 +11,8 @@ import { chipClass, TRUST_TIER } from "@/lib/ui/badges";
 import { InfoTip } from "@/components/InfoTip";
 import { ErrorState, RefreshBar } from "@/components/QueryState";
 import { personName } from "@/lib/personName";
+import { useStaffViewer } from "@/components/manager/StaffContext";
+import { isAccountAdmin } from "@/lib/auth/hierarchy";
 
 export default function WorkersPage() {
   return (
@@ -30,11 +32,25 @@ function Workers() {
   const params = useSearchParams();
   const workers = useWorkers();
   const showInactive = params.get("inactive") === "1";
+  // Teams (owner, Dec 2026): owners and admins see everyone and can filter by team
+  // (?team=<supervisor id>|none); a supervisor's list is already just their team (the API).
+  const viewer = useStaffViewer();
+  const seesTeams = isAccountAdmin(viewer?.role);
+  const team = seesTeams ? params.get("team") : null;
+  const setParam = (key: string, value: string | null) => {
+    const next = new URLSearchParams(params.toString());
+    if (value === null) next.delete(key); else next.set(key, value);
+    replaceQuery(next);
+  };
 
   // Supervisors have a workers row too (so they can log work) but are managed on their own page.
+  const supervisors = (workers.data ?? []).filter((w) => w.users?.role === "manager" && w.active);
+  const nameOf = new Map(supervisors.map((s) => [s.worker_id, personName(s.users)]));
   const all = (workers.data ?? []).filter((w) => w.users?.role === "worker");
-  const visible = all.filter((w) => w.active !== showInactive);
-  const inactiveCount = all.filter((w) => !w.active).length;
+  const inTeam = (w: WorkerRow) => !team || (team === "none" ? !w.supervisor_id : w.supervisor_id === team);
+  const visible = all.filter((w) => w.active !== showInactive && inTeam(w));
+  const inactiveCount = all.filter((w) => !w.active && inTeam(w)).length;
+  const teamName = (w: WorkerRow) => (w.supervisor_id && nameOf.get(w.supervisor_id)) || null;
 
   return (
     <div className="mx-auto max-w-4xl px-4 py-6">
@@ -52,13 +68,24 @@ function Workers() {
       </div>
 
       <div className="mb-4 flex flex-wrap gap-2">
-        <button type="button" aria-pressed={!showInactive} onClick={() => replaceQuery("")} className={chipClass(!showInactive)}>
+        <button type="button" aria-pressed={!showInactive} onClick={() => setParam("inactive", null)} className={chipClass(!showInactive)}>
           {tr("filterActive")}
         </button>
-        <button type="button" aria-pressed={showInactive} onClick={() => replaceQuery("inactive=1")} className={chipClass(showInactive)}>
+        <button type="button" aria-pressed={showInactive} onClick={() => setParam("inactive", "1")} className={chipClass(showInactive)}>
           {tr("filterInactive")}{workers.data ? ` (${inactiveCount})` : ""}
         </button>
       </div>
+      {seesTeams && supervisors.length > 0 && (
+        <label className="mb-4 flex items-center gap-2 text-sm font-semibold text-body">
+          <span className="inline-flex items-center gap-1">👥 {tr("teamLabel")} <InfoTip text={tr("help_team")} /></span>
+          <select value={team ?? ""} onChange={(e) => setParam("team", e.target.value || null)} data-testid="workers-team-filter"
+            className="h-11 rounded-lg border border-line bg-surface px-3 text-base font-normal">
+            <option value="">{tr("teamAll")}</option>
+            {supervisors.map((s) => <option key={s.worker_id} value={s.worker_id}>{tr("teamOf", { name: personName(s.users) })}</option>)}
+            <option value="none">{tr("noTeam")}</option>
+          </select>
+        </label>
+      )}
 
       {workers.isError && !workers.data && <ErrorState error={workers.error} onRetry={() => workers.refetch()} />}
       {workers.isPending && (
@@ -77,6 +104,7 @@ function Workers() {
                 <p className="font-semibold text-ink">{personName(w.users)}</p>
                 <TierBadge w={w} />
               </div>
+              {seesTeams && <TeamLine name={teamName(w)} />}
               {w.reliability.allTime.logsTotal === 0 ? (
                 <p className="mt-2 text-xs text-muted">{tr("noDataYet")}</p>
               ) : (
@@ -104,6 +132,7 @@ function Workers() {
             <thead>
               <tr className="border-b border-line text-left text-xs text-muted">
                 <th className="px-4 py-3 font-semibold">{tr("colName")}</th>
+                {seesTeams && <th className="px-4 py-3 font-semibold">👥 {tr("teamLabel")}</th>}
                 <Th label={tr("colTotalLogs")} />
                 <Th label={tr("colFlagRate")} help={tr("help_flagRate")} />
                 <Th label={tr("colAvgTime")} help={tr("help_avgTime")} />
@@ -119,6 +148,7 @@ function Workers() {
                   <td className="px-4 py-3 font-semibold text-ink">
                     <Link href={`/workers/${w.worker_id}`} className="block hover:underline">{personName(w.users)}</Link>
                   </td>
+                  {seesTeams && <td className="px-4 py-3"><TeamLine name={teamName(w)} /></td>}
                   <Pair a={String(w.reliability.recent.logsTotal)} b={String(w.reliability.allTime.logsTotal)} />
                   <Pair a={formatFlagRate(w.reliability.recent)} b={formatFlagRate(w.reliability.allTime)} />
                   <Pair a={secs(w.reliability.recent, tr("secondsUnit"))} b={secs(w.reliability.allTime, tr("secondsUnit"))} />
@@ -144,6 +174,16 @@ function ProblemLoad({ w }: { w: WorkerRow }) {
   return (
     <p data-testid="worker-problem-load" className={`mt-2 text-xs font-semibold sm:mt-0 ${w.problemLoad.overdue > 0 ? "text-warning-ink" : "text-body"}`}>
       {tr("workerProblemLoad", { n: w.problemLoad.assigned, m: w.problemLoad.overdue })}
+    </p>
+  );
+}
+
+/** "👥 Mongkol's team", or a warning when the worker has no team yet. */
+function TeamLine({ name }: { name: string | null }) {
+  const { tr } = useT();
+  return (
+    <p data-testid="worker-team" className={`mt-1 text-xs sm:mt-0 ${name ? "text-body" : "font-semibold text-warning-ink"}`}>
+      {name ? `👥 ${tr("teamOf", { name })}` : `⚠️ ${tr("noTeam")}`}
     </p>
   );
 }

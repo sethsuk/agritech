@@ -1,23 +1,28 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { requireOwner } from "@/lib/auth/gate";
+import { requireAccountAdmin } from "@/lib/auth/gate";
 import { toAuthPassword } from "@/lib/auth/pin";
+import { creatableRoles } from "@/lib/auth/hierarchy";
 import { personName } from "@/lib/personName";
+import { ZoneSidesSchema } from "@/lib/server/staff";
+import type { UserRole } from "@/types/database";
 
-// GET /api/owner/managers — list manager accounts (with login-active status).
-// POST /api/owner/managers — create a new manager account.
-// Both require owner role.
+// GET  /api/owner/managers — the Staff page: admins and supervisors (with login-active
+//      status, role and a supervisor's zones).
+// POST /api/owner/managers — create an admin or a supervisor account.
+// Owners and admins (lib/auth/hierarchy.ts: only an owner creates admins).
 
 export async function GET() {
-  const gate = await requireOwner();
+  const gate = await requireAccountAdmin();
   if (!gate.ok) return gate.response;
   const { admin } = gate;
 
   const { data: managers, error } = await admin
     .from("users")
-    .select("id, display_name, display_name_en, created_at")
-    .eq("role", "manager")
-    .order("created_at");
+    .select("id, role, display_name, display_name_en, zone_sides, created_at")
+    .in("role", ["admin", "manager"])
+    .order("created_at")
+    .returns<{ id: string; role: UserRole; display_name: string; display_name_en: string | null; zone_sides: string[] | null; created_at: string }[]>();
 
   if (error) {
     return NextResponse.json({ error: "server_error" }, { status: 500 });
@@ -42,6 +47,8 @@ export async function GET() {
   }
   const withStatus = (managers ?? []).map((m) => ({
     id: m.id,
+    role: m.role,
+    zoneSides: m.zone_sides ?? [],
     displayName: personName(m),
     email: authById.get(m.id)?.email ?? null,
     active: authById.get(m.id)?.active ?? true,
@@ -57,10 +64,13 @@ const CreateManagerSchema = z.object({
   // Staff accounts: 8+ characters. (This used to accept 4, which Supabase Auth rejects
   // below 6 — the same bug that made "add worker" return a 500.)
   password: z.string().min(8),
+  role: z.enum(["admin", "manager"]).default("manager"),
+  /** A supervisor's zones; ignored for an admin (whole farm). */
+  zoneSides: ZoneSidesSchema.default([]),
 });
 
 export async function POST(request: Request) {
-  const gate = await requireOwner();
+  const gate = await requireAccountAdmin();
   if (!gate.ok) return gate.response;
   const { admin } = gate;
 
@@ -71,7 +81,8 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: pwBad ? "weak_password" : "bad_request" }, { status: 400 });
   }
 
-  const { displayName, displayNameEn, username, password } = parsed.data;
+  const { displayName, displayNameEn, username, password, role, zoneSides } = parsed.data;
+  if (!creatableRoles(gate.role).includes(role)) return NextResponse.json({ error: "forbidden" }, { status: 403 });
   const email = `${username}@farm.local`;
 
   const { data: authData, error: authErr } = await admin.auth.admin.createUser({
@@ -95,7 +106,10 @@ export async function POST(request: Request) {
 
   const { error: userErr } = await admin
     .from("users")
-    .insert({ id: userId, role: "manager", display_name: displayName, display_name_en: displayNameEn || null });
+    .insert({
+      id: userId, role, display_name: displayName, display_name_en: displayNameEn || null,
+      zone_sides: role === "manager" ? zoneSides : null,
+    });
 
   if (userErr) {
     console.error("users insert error:", userErr);
@@ -113,5 +127,5 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "server_error" }, { status: 500 });
   }
 
-  return NextResponse.json({ manager: { id: userId, displayName, username, email, password } });
+  return NextResponse.json({ manager: { id: userId, role, displayName, username, email, password } });
 }

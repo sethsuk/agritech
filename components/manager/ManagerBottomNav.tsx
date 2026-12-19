@@ -21,7 +21,8 @@ const TABS: Tab[] = [
   { href: "/map",       labelKey: "mapTitle",    icon: "🗺️", desktopOnly: true },
   { href: "/plans",     labelKey: "plansTitle",  icon: "🌱", desktopOnly: true },
 ];
-const OWNER_TAB: Tab = { href: "/managers", labelKey: "navManagers", icon: "🗂️" };
+/** The Staff page — owners and admins (lib/auth/hierarchy.ts). */
+const STAFF_TAB: Tab = { href: "/managers", labelKey: "navManagers", icon: "🗂️" };
 
 /** Active on the section and its sub-pages (/trees/AL1-1 highlights Trees). */
 function useActive() {
@@ -29,12 +30,12 @@ function useActive() {
   return (href: string) => pathname === href || pathname.startsWith(`${href}/`);
 }
 
-export function ManagerTopNavLinks({ isOwner }: { isOwner?: boolean }) {
+export function ManagerTopNavLinks({ canManageStaff }: { canManageStaff?: boolean }) {
   const { tr } = useT();
   const isActive = useActive();
   return (
     <div className="hidden gap-4 sm:flex">
-      {(isOwner ? [...TABS, OWNER_TAB] : TABS).map((tab) => (
+      {(canManageStaff ? [...TABS, STAFF_TAB] : TABS).map((tab) => (
         <Link
           key={tab.href}
           href={tab.href}
@@ -48,13 +49,13 @@ export function ManagerTopNavLinks({ isOwner }: { isOwner?: boolean }) {
   );
 }
 
-export function ManagerBottomNav({ isOwner }: { isOwner?: boolean }) {
+export function ManagerBottomNav({ canManageStaff }: { canManageStaff?: boolean }) {
   const { tr } = useT();
   const isActive = useActive();
   return (
     <nav className="fixed inset-x-0 bottom-0 z-10 border-t border-line bg-surface pb-[env(safe-area-inset-bottom)] sm:hidden">
       <div className="flex">
-        {(isOwner ? [...TABS, OWNER_TAB] : TABS).filter((tab) => !tab.desktopOnly).map((tab) => {
+        {(canManageStaff ? [...TABS, STAFF_TAB] : TABS).filter((tab) => !tab.desktopOnly).map((tab) => {
           const active = isActive(tab.href);
           return (
             <Link

@@ -83,7 +83,7 @@ export async function GET() {
   const { admin, userId, role } = gate;
   const since = new Date(Date.now() - 14 * 86_400_000).toISOString();
   const { data, error } = await admin.from("zone_sprays")
-    .select("spray_id, zone, side, row_from, row_to, whole_zone, spray_kind, spray_kinds, problem_type_id, products, amount, unit, photo_urls, note, worker_id, sprayed_at, voided_at, workers(users(display_name, display_name_en))")
+    .select("spray_id, zone, side, row_from, row_to, whole_zone, spray_kind, spray_kinds, problem_type_id, products, amount, unit, photo_urls, note, worker_id, sprayed_at, voided_at, workers(users!worker_id(display_name, display_name_en))")
     .gte("sprayed_at", since).order("sprayed_at", { ascending: false }).limit(100);
   if (error) {
     console.error("zone sprays load failed:", error);

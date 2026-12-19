@@ -17,7 +17,10 @@ config({ path: resolve(process.cwd(), ".env.local"), quiet: true });
 export const CREDENTIALS = {
   worker1: { username: "worker1", password: "1111", path: /\/today/ },
   worker2: { username: "worker2", password: "2222", path: /\/today/ },
+  // A supervisor (role `manager`) of zones AL/AN/AR + the e2e zone ZL/ZR; e2e workers are on
+  // their team (createE2EWorker). scripts/seed-users.ts sets both up.
   manager: { username: "manager@farm.local", password: "manager1234", path: /\/dashboard/ },
+  admin: { username: "admin@farm.local", password: "admin1234", path: /\/dashboard/ },
   owner: { username: "owner@farm.local", password: "owner1234", path: /\/dashboard/ },
 } as const;
 
@@ -147,7 +150,20 @@ export async function fillQuickTask(page: Page, moisture = 40) {
   await setNumber(page, "ความชื้น (%)", moisture);
 }
 
-/** A throwaway worker account (e2e_ prefix → deleted by global-teardown). */
+/** The dummy supervisor's user id (manager@farm.local) — e2e workers join their team. */
+let supervisorIdCache: string | null = null;
+async function dummySupervisorId(): Promise<string | null> {
+  if (supervisorIdCache) return supervisorIdCache;
+  for (let page = 1; page <= 10; page++) {
+    const { data } = await admin.auth.admin.listUsers({ page, perPage: 200 });
+    const u = data?.users.find((x) => x.email === "manager@farm.local");
+    if (u) return (supervisorIdCache = u.id);
+    if (!data || data.users.length < 200) break;
+  }
+  return null;
+}
+
+/** A throwaway worker account (e2e_ prefix → deleted by global-teardown), on the dummy supervisor's team. */
 export async function createE2EWorker(pin = "4321"): Promise<{ username: string; id: string; pin: string }> {
   const username = `e2e_w${Date.now()}${Math.floor(Math.random() * 1000)}`;
   const { data, error } = await admin.auth.admin.createUser({
@@ -155,7 +171,10 @@ export async function createE2EWorker(pin = "4321"): Promise<{ username: string;
   });
   if (error || !data.user) throw new Error(`createUser: ${error?.message}`);
   await admin.from("users").insert({ id: data.user.id, role: "worker", display_name: `E2E ${username}` });
-  await admin.from("workers").insert({ worker_id: data.user.id, language: "th", assigned_zones: ["A", "Z"], trust_tier: "audit" });
+  await admin.from("workers").insert({
+    worker_id: data.user.id, language: "th", assigned_zones: ["A", "Z"], trust_tier: "audit",
+    supervisor_id: await dummySupervisorId(),
+  });
   return { username, id: data.user.id, pin };
 }
 

@@ -3,10 +3,12 @@ import { z } from "zod";
 import { requireStaff } from "@/lib/auth/gate";
 import { toAuthPassword } from "@/lib/auth/pin";
 import { reliabilityByWorker, emptyReliability } from "@/lib/derived";
+import { isSupervisorId } from "@/lib/server/staff";
 
 // GET  /api/manager/workers — every worker (active and deactivated) with live
 //      reliability stats from the worker_stats view, and the live problems assigned to them
-//      (worker_problem_load, 037), in one response.
+//      (worker_problem_load, 037), in one response. A supervisor gets only their own team
+//      (workers.supervisor_id, 039) and themselves; admins and owners get everyone.
 // POST /api/manager/workers — create a worker account. Workers have no email access,
 //      so we mint a pseudo-email `${username}@farm.local` (same convention as
 //      scripts/seed-users.ts) and hand the manager the credentials to write down.
@@ -14,12 +16,13 @@ import { reliabilityByWorker, emptyReliability } from "@/lib/derived";
 export async function GET() {
   const gate = await requireStaff();
   if (!gate.ok) return gate.response;
-  const { admin } = gate;
+  const { admin, userId, role } = gate;
+  let workersQ = admin.from("workers")
+    .select("worker_id, language, active, trust_tier, supervisor_id, created_at, users!worker_id(display_name, display_name_en, role)");
+  if (role === "manager") workersQ = workersQ.or(`supervisor_id.eq.${userId},worker_id.eq.${userId}`);
 
   const [{ data: workers, error }, reliability, load] = await Promise.all([
-    admin.from("workers")
-      .select("worker_id, language, active, trust_tier, created_at, users(display_name, display_name_en, role)")
-      .order("created_at", { ascending: true }),
+    workersQ.order("created_at", { ascending: true }),
     reliabilityByWorker(admin),
     // Live problems assigned to each worker and how many are overdue (037).
     admin.from("worker_problem_load").select("worker_id, assigned_live, overdue_cases")
@@ -49,6 +52,9 @@ const CreateWorkerSchema = z.object({
   // prefix lib/auth/pin.ts adds — a raw 4-digit password was what made this route 500.
   password: z.string().regex(/^\d{4,6}$/),
   language: z.enum(["my", "th", "en"]),
+  /** The worker's team (a supervisor's user id). Admins/owners only; a supervisor's new
+   *  worker always joins their own team. */
+  supervisorId: z.string().uuid().nullable().optional(),
 });
 
 export async function POST(request: Request) {
@@ -64,6 +70,10 @@ export async function POST(request: Request) {
   }
 
   const { displayName, displayNameEn, username, password, language } = parsed.data;
+  const supervisorId = gate.role === "manager" ? gate.userId : parsed.data.supervisorId ?? null;
+  if (supervisorId && !(await isSupervisorId(admin, supervisorId))) {
+    return NextResponse.json({ error: "bad_request" }, { status: 400 });
+  }
   const email = `${username}@farm.local`;
 
   const { data: authData, error: authErr } = await admin.auth.admin.createUser({
@@ -100,9 +110,9 @@ export async function POST(request: Request) {
 
   const { error: workerErr } = await admin
     .from("workers")
-    // assigned_zones isn't read anywhere (workers see every zone; the RLS policy that
-    // used it is disabled) — it used to be filled by paging through every tree.
-    .insert({ worker_id: userId, language, assigned_zones: [], trust_tier: "audit" });
+    // assigned_zones only orders /today (zone letters); it used to be filled by paging
+    // through every tree. The team is supervisor_id (039).
+    .insert({ worker_id: userId, language, assigned_zones: [], trust_tier: "audit", supervisor_id: supervisorId });
   if (workerErr) {
     console.error("workers insert error:", workerErr);
     await rollback();

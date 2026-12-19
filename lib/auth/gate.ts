@@ -28,15 +28,28 @@ export interface Session {
   displayName: string;
   /** Workers only: false once a manager deactivates them. Staff are always true. */
   active: boolean;
+  /**
+   * The zone sides (zoneKey: "AL", "D", …) this person's supervisor screens are limited to:
+   * null = the whole farm (owners, admins); a supervisor gets their users.zone_sides (039),
+   * [] when none are set — they see nothing until an admin sets them. See lib/auth/scope.ts.
+   */
+  scope: string[] | null;
 }
 
 export type Gate =
-  | { ok: true; userId: string; role: UserRole; admin: Admin }
+  | { ok: true; userId: string; role: UserRole; admin: Admin; scope: string[] | null }
   | { ok: false; response: NextResponse };
 
-/** Managers and owners. The one place this comparison is written down. */
+/** Supervisors, admins and owners — everyone but workers. The one place this is written down. */
 export function isStaff(role: UserRole | null | undefined): boolean {
-  return role === "manager" || role === "owner";
+  return !!role && role !== "worker";
+}
+
+export { isAccountAdmin } from "@/lib/auth/hierarchy";
+
+/** The supervisor-screen scope for a role: null (whole farm) unless a supervisor. */
+export function scopeFor(role: UserRole, zoneSides: string[] | null | undefined): string[] | null {
+  return role === "manager" ? zoneSides ?? [] : null;
 }
 
 /**
@@ -51,9 +64,12 @@ export const getSession = cache(async (): Promise<Session | null> => {
   const admin = createAdminClient();
   const { data: profile } = await admin
     .from("users")
-    .select("role, display_name, display_name_en, workers(active)")
+    .select("role, display_name, display_name_en, zone_sides, workers!worker_id(active)")
     .eq("id", user.id)
-    .maybeSingle<{ role: UserRole; display_name: string; display_name_en: string | null; workers: { active: boolean } | null }>();
+    .maybeSingle<{
+      role: UserRole; display_name: string; display_name_en: string | null; zone_sides: string[] | null;
+      workers: { active: boolean } | null;
+    }>();
   if (!profile) return null;
 
   // A deactivation bans the auth user, but an already-issued session outlives the ban
@@ -67,6 +83,7 @@ export const getSession = cache(async (): Promise<Session | null> => {
     role: profile.role,
     displayName: personName(profile),
     active: workerActive && !banned,
+    scope: scopeFor(profile.role, profile.zone_sides),
   };
 });
 
@@ -81,16 +98,19 @@ export async function requireRole(...roles: UserRole[]): Promise<Gate> {
   if (!session) return deny(401, "unauthorized");
   if (!roles.includes(session.role)) return deny(403, "forbidden");
   if (!session.active) return deny(403, "account_inactive");
-  return { ok: true, userId: session.userId, role: session.role, admin: createAdminClient() };
+  return { ok: true, userId: session.userId, role: session.role, admin: createAdminClient(), scope: session.scope };
 }
 
-export const requireStaff = () => requireRole("manager", "owner");
+/** The supervisor screens. A supervisor's data is limited to `gate.scope` (lib/auth/scope.ts). */
+export const requireStaff = () => requireRole("manager", "admin", "owner");
+/** Managing staff accounts (the Staff page): owners and admins. */
+export const requireAccountAdmin = () => requireRole("admin", "owner");
 export const requireOwner = () => requireRole("owner");
 export const requireWorker = () => requireRole("worker");
 /**
  * Field work — scanning, logging tasks, "my logs", today's list. Open to supervisors (the
- * `manager` role) and the owner as well as workers: a supervisor is a worker who also gets
+ * `manager` role), admins and owners as well as workers: a supervisor is a worker who also gets
  * the supervisor screens. Every log needs a `workers` row (task_logs.worker_id FK), which
  * migration 027 gives every staff account.
  */
-export const requireFieldWork = () => requireRole("worker", "manager", "owner");
+export const requireFieldWork = () => requireRole("worker", "manager", "admin", "owner");

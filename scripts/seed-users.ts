@@ -24,12 +24,20 @@ const supabase = createClient(
   process.env.SUPABASE_SERVICE_ROLE_KEY!,
 );
 
-const ACCOUNTS = [
+// The hierarchy (owner, Dec 2026): owner → admin → supervisor (zones) → team. The dummy
+// supervisor looks after zone A and the e2e-only zone Z (tests/e2e/helpers.ts freshTree),
+// and the dummy workers are on their team. `team: true` = on the dummy supervisor's team.
+const SUPERVISOR_ZONES = ["AL", "AN", "AR", "ZL", "ZR"];
+const ACCOUNTS: {
+  email: string; password: string; role: "owner" | "admin" | "manager" | "worker"; display_name: string;
+  zones?: string[]; zoneSides?: string[]; team?: boolean;
+}[] = [
   { email: "owner@farm.local",   password: "owner1234",   role: "owner",   display_name: "Owner" },
-  { email: "manager@farm.local", password: "manager1234", role: "manager", display_name: "K. Nong" },
-  { email: "worker1@farm.local", password: "1111", role: "worker", display_name: "U Aung",  zones: ["A"] },
-  { email: "worker2@farm.local", password: "2222", role: "worker", display_name: "Daw Khin", zones: ["A"] },
-  { email: "worker3@farm.local", password: "3333", role: "worker", display_name: "U Min",   zones: ["A"] },
+  { email: "admin@farm.local",   password: "admin1234",   role: "admin",   display_name: "Admin" },
+  { email: "manager@farm.local", password: "manager1234", role: "manager", display_name: "K. Nong", zoneSides: SUPERVISOR_ZONES },
+  { email: "worker1@farm.local", password: "1111", role: "worker", display_name: "U Aung",  zones: ["A"], team: true },
+  { email: "worker2@farm.local", password: "2222", role: "worker", display_name: "Daw Khin", zones: ["A"], team: true },
+  { email: "worker3@farm.local", password: "3333", role: "worker", display_name: "U Min",   zones: ["A"], team: true },
 ];
 
 /** Page through auth users to find one by email (admin API has no direct lookup). */
@@ -45,6 +53,7 @@ async function findAuthUserIdByEmail(email: string): Promise<string | null> {
 }
 
 async function run() {
+  let supervisorId: string | null = null;
   for (const account of ACCOUNTS) {
     process.stdout.write(`  ${account.email}... `);
 
@@ -85,7 +94,7 @@ async function run() {
     // Upsert public.users so a wiped public schema gets repaired on re-run.
     const { error: userErr } = await supabase
       .from("users")
-      .upsert({ id: userId, role: account.role, display_name: account.display_name }, { onConflict: "id" });
+      .upsert({ id: userId, role: account.role, display_name: account.display_name, zone_sides: account.zoneSides ?? null }, { onConflict: "id" });
 
     if (userErr) {
       console.error(`\n❌  users upsert error: ${userErr.message}`);
@@ -101,6 +110,8 @@ async function run() {
           language: account.role === "worker" ? "my" : "th",
           assigned_zones: account.zones ?? [],
           trust_tier: account.role === "worker" ? "audit" : "trusted",
+          // ACCOUNTS lists the supervisor before the workers, so its id is known by now.
+          supervisor_id: account.team ? supervisorId : null,
         }, { onConflict: "worker_id" });
 
       if (workerErr) {
@@ -109,6 +120,7 @@ async function run() {
       }
     }
 
+    if (account.role === "manager") supervisorId = userId;
     console.log(`✓ (${note})`);
   }
 
