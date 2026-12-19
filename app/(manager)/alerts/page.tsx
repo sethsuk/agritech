@@ -89,7 +89,6 @@ function Alerts() {
     update.mutate({ alertId: alert.alert_id, status, notes: notes?.trim() || undefined }, {
       onSuccess: () => {
         const msg = status === "open" ? tr("alertReopenedToast")
-          : status === "reviewed" ? tr("alertSeenToast")
           : status === "resolved" ? tr("alertResolvedToast") : tr("alertDismissedToast");
         toast.success(msg, {
           action: { label: tr("undoAction"), onClick: () => update.mutate({ alertId: alert.alert_id, status: from }) },
@@ -187,9 +186,6 @@ function AlertCard({ alert, onAct }: { alert: AlertRow; onAct: (s: AlertRow["sta
           <div className="flex flex-wrap items-center gap-2">
             {tier && <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${tier.className}`}>{tr(tier.key)}</span>}
             <p className="text-sm font-semibold text-ink">{alertSubtypeLabel(alert.subtype, lang)}</p>
-            {alert.status === "reviewed" && (
-              <span className="rounded-full bg-surface-alt px-2 py-0.5 text-xs font-semibold text-body">👁 {tr("seenBadge")}</span>
-            )}
           </div>
           {alert.trees && (
             <p className="mt-0.5 text-xs text-muted">
@@ -238,15 +234,6 @@ function AlertCard({ alert, onAct }: { alert: AlertRow; onAct: (s: AlertRow["sta
       <div className="mt-3 flex flex-wrap justify-end gap-2">
         {tab === "open" ? (
           <>
-            {alert.status === "open" && (
-              <button
-                type="button"
-                onClick={() => onAct("reviewed")}
-                className="inline-flex min-h-11 items-center rounded-lg border border-line bg-surface px-4 text-sm font-semibold text-body active:bg-surface-alt"
-              >
-                {tr("seenAction")}
-              </button>
-            )}
             <button
               type="button"
               onClick={() => onAct("resolved", note)}

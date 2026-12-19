@@ -804,30 +804,45 @@ BEGIN
       FROM public.set_state s JOIN public.trees t ON t.tree_id = s.tree_id
       WHERE s.closed_at IS NULL AND s.harvest_window_end < d_today
     ), '[]'::jsonb),
-    -- Live problem cases per zone (024/025): open, waiting for a manager to close, and
-    -- with to-dos overdue; plus the overdue cases themselves (oldest first).
+    -- Live problem cases per zone (024/025) AND per assigned worker (036; worker_id NULL =
+    -- unassigned): open, waiting for a manager to close, and with to-dos overdue. Summing
+    -- over the workers gives the zone's counts; the dashboard's "Unassigned" tile and
+    -- "workers with overdue problems" card read the split (owner, Dec 2026). Plus the
+    -- overdue cases themselves (oldest first), with who has each.
     'problems', COALESCE((
       SELECT jsonb_agg(jsonb_build_object('zone', zone, 'side', side, 'open', n_open,
-                                          'ready', n_ready, 'overdue', n_overdue))
+                                          'ready', n_ready, 'overdue', n_overdue,
+                                          'worker_id', worker_id, 'worker_name', worker_name))
       FROM (
-        SELECT zone, side,
-          COUNT(*) FILTER (WHERE status = 'open')::int AS n_open,
-          COUNT(*) FILTER (WHERE status = 'ready_to_close')::int AS n_ready,
-          COUNT(*) FILTER (WHERE overdue_count > 0)::int AS n_overdue
-        FROM public.problem_case_list WHERE status IN ('open', 'ready_to_close')
-        GROUP BY zone, side
+        SELECT l.zone, l.side, a.worker_id,
+          CASE WHEN NULLIF(btrim(u.display_name_en), '') IS NULL OR btrim(u.display_name_en) = u.display_name
+               THEN u.display_name ELSE u.display_name || ' (' || btrim(u.display_name_en) || ')' END AS worker_name,
+          COUNT(*) FILTER (WHERE l.status = 'open')::int AS n_open,
+          COUNT(*) FILTER (WHERE l.status = 'ready_to_close')::int AS n_ready,
+          COUNT(*) FILTER (WHERE l.overdue_count > 0)::int AS n_overdue
+        FROM public.problem_case_list l
+        LEFT JOIN public.problem_case_assignments a ON a.case_id = l.case_id
+        LEFT JOIN public.users u ON u.id = a.worker_id
+        WHERE l.status IN ('open', 'ready_to_close')
+        GROUP BY l.zone, l.side, a.worker_id, u.display_name, u.display_name_en
       ) pz
     ), '[]'::jsonb),
     'overdueProblems', COALESCE((
       SELECT jsonb_agg(jsonb_build_object(
         'case_id', case_id, 'tree_id', tree_id, 'zone', zone, 'side', side,
         'name_th', name_th, 'name_my', name_my, 'name_en', name_en, 'icon', icon,
-        'severity', severity, 'oldest_overdue', oldest_overdue
+        'severity', severity, 'oldest_overdue', oldest_overdue,
+        'worker_id', worker_id, 'worker_name', worker_name
       ) ORDER BY oldest_overdue, tree_id)
       FROM (
-        SELECT * FROM public.problem_case_list
-        WHERE status = 'open' AND overdue_count > 0
-        ORDER BY oldest_overdue, tree_id LIMIT 100
+        SELECT l.*, a.worker_id,
+          CASE WHEN NULLIF(btrim(u.display_name_en), '') IS NULL OR btrim(u.display_name_en) = u.display_name
+               THEN u.display_name ELSE u.display_name || ' (' || btrim(u.display_name_en) || ')' END AS worker_name
+        FROM public.problem_case_list l
+        LEFT JOIN public.problem_case_assignments a ON a.case_id = l.case_id
+        LEFT JOIN public.users u ON u.id = a.worker_id
+        WHERE l.status = 'open' AND l.overdue_count > 0
+        ORDER BY l.oldest_overdue, l.tree_id LIMIT 100
       ) op
     ), '[]'::jsonb),
     -- The 20 newest per zone: a LIMIT per zone walking the recent-roots index, instead of

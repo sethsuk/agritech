@@ -393,6 +393,16 @@ lifecycle in `problem_cases`, everything else derived. At most one live case per
   follow-ups included, tops that worker's `/today`; anyone may still do them. Set on the case
   page (`problems/:caseId/assignee`), shown on the Problems list. `todo_assignments` now only
   holds zone watering to-dos (`zone:` keys).
+  **Every problem should have an owner** (owner, Dec 2026: open-to-anyone problems got
+  neglected). A new case starts unassigned — no auto-assignment; a supervisor picks, or a
+  worker taps "take this problem" on the tree page (`POST /api/problems/:caseId/claim`, first
+  tap wins, `case_already_assigned` otherwise); `/today` tags trees with an unclaimed problem.
+  The dashboard's `problems` rows are split by `worker_id` (null = unassigned): an Unassigned
+  tile (→ `/problems?show=unassigned`), the overdue list names each owner, and a "workers with
+  overdue problems" card links to `/problems?show=overdue&worker=<id|none>`.
+  `worker_problem_load` (`037`: live / overdue assigned cases per worker) feeds the Workers
+  list and worker page. Helpers in `lib/derived/problemOwners.ts`.
+  Alerts have no "Seen" button any more (owner); old `reviewed` alerts stay on the Open tab.
 - **Manager screens** (`025_problem_reports.sql`): `/problems` (list from `problem_case_list`:
   case state + overdue count / next due) and `/problems/[caseId]` (timeline with photos,
   before/after photo comparison, plan to-dos, who the case is assigned to, and the `manager_case_action`

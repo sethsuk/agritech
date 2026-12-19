@@ -5,7 +5,8 @@ import { toAuthPassword } from "@/lib/auth/pin";
 import { reliabilityByWorker, emptyReliability } from "@/lib/derived";
 
 // GET  /api/manager/workers — every worker (active and deactivated) with live
-//      reliability stats from the worker_stats view, in one response.
+//      reliability stats from the worker_stats view, and the live problems assigned to them
+//      (worker_problem_load, 037), in one response.
 // POST /api/manager/workers — create a worker account. Workers have no email access,
 //      so we mint a pseudo-email `${username}@farm.local` (same convention as
 //      scripts/seed-users.ts) and hand the manager the credentials to write down.
@@ -15,12 +16,17 @@ export async function GET() {
   if (!gate.ok) return gate.response;
   const { admin } = gate;
 
-  const [{ data: workers, error }, reliability] = await Promise.all([
+  const [{ data: workers, error }, reliability, load] = await Promise.all([
     admin.from("workers")
       .select("worker_id, language, active, trust_tier, created_at, users(display_name, display_name_en, role)")
       .order("created_at", { ascending: true }),
     reliabilityByWorker(admin),
+    // Live problems assigned to each worker and how many are overdue (037).
+    admin.from("worker_problem_load").select("worker_id, assigned_live, overdue_cases")
+      .returns<{ worker_id: string; assigned_live: number; overdue_cases: number }[]>(),
   ]);
+  if (load.error) console.error("worker problem load failed:", load.error);
+  const loadOf = new Map((load.data ?? []).map((l) => [l.worker_id, l]));
   if (error) {
     console.error("workers load failed:", error);
     return NextResponse.json({ error: "server_error" }, { status: 500 });
@@ -30,6 +36,7 @@ export async function GET() {
     workers: (workers ?? []).map((w) => ({
       ...w,
       reliability: reliability.get(w.worker_id) ?? emptyReliability(),
+      problemLoad: { assigned: loadOf.get(w.worker_id)?.assigned_live ?? 0, overdue: loadOf.get(w.worker_id)?.overdue_cases ?? 0 },
     })),
   });
 }

@@ -7,6 +7,7 @@
 import { useQuery, keepPreviousData, type QueryClient } from "@tanstack/react-query";
 import { api } from "./api";
 import type { Side } from "@/lib/treeId";
+import type { ProblemCountRow } from "@/lib/derived/problemOwners";
 import type { CaseAssignee, DbZoneSpray, TodayPlanTree, AlertCategory, AlertStatus, AlertTier, CarePlanState, CareTodo, CaseTodo, DbAlert, DbProblemCaseAction, DbProblemType, DbTaskDefinition, DbTree, EffectiveTaskLog, ProblemCaseListRow, ProblemCaseLog, ProblemCaseState, SetState, TreeSummary, ValidationStatus, WorkerLanguage, WorkerProblemTimeliness, WorkerTrustTier, ZoneTodo } from "@/types/database";
 import type { WorkerReliability } from "@/lib/derived/reliability";
 
@@ -59,8 +60,9 @@ export function useTaskDefs() {
 export interface WorkerTree {
   tree: DbTree;
   sets: SetState[];
-  /** `reported_by_me`: the viewer has a live report on the case — they can't report it again (035). */
-  cases: (ProblemCaseState & { reported_by_me: boolean })[];
+  /** `reported_by_me`: the viewer has a live report on the case — they can't report it again (035).
+   *  `assignee`: who has the case (036); null = nobody — the card offers to take it. */
+  cases: (ProblemCaseState & { reported_by_me: boolean; assignee: CaseAssignee | null; assigned_to_me: boolean })[];
   todos: CaseTodo[];
   /** Open care plans (030) and every step of them; `staff` may log staff-only steps. */
   plans: CarePlanState[];
@@ -85,6 +87,8 @@ export function useWorkerTree(treeId: string) {
 export type TodayTodo = CaseTodo & {
   problem: Pick<ProblemCaseState, "name_th" | "name_my" | "name_en" | "icon" | "severity">;
   assignedToMe: boolean;
+  /** Nobody has the to-do's problem yet (036): /today tags it so a worker takes it. */
+  unclaimed: boolean;
   ownZone: boolean;
 };
 /** GET /api/worker/today — lists come pre-sorted: assigned to me, my zones, the rest. */
@@ -133,12 +137,14 @@ export interface Overview {
     task_type: string; worker_name: string | null; submitted_at: string;
     validation_status: ValidationStatus; validation_flags: string[];
   }[];
-  /** Live problem cases per zone side (024/025). */
-  problems: { zone: string; side: string; open: number; ready: number; overdue: number }[];
+  /** Live problem cases per zone side (024/025) × assigned worker (worker_id null = nobody has it; 036/037). */
+  problems: ProblemCountRow[];
   /** Open cases with overdue to-dos, oldest first (≤ 100). */
   overdueProblems: {
     case_id: string; tree_id: string; zone: string; side: string; name_th: string; name_my: string;
     name_en: string; icon: string; severity: number | null; oldest_overdue: string;
+    /** Who has the case (036); null = nobody. */
+    worker_id: string | null; worker_name: string | null;
   }[];
   /** One entry per live case reported today (Bangkok), for the "new today" tile. */
   newProblems: { zone: string; side: string }[];
@@ -234,6 +240,8 @@ export interface WorkerRow {
   created_at: string;
   users: { display_name: string; display_name_en: string | null; role: "worker" | "manager" | "owner" } | null;
   reliability: WorkerReliability;
+  /** Live problems assigned to them and how many are overdue (037 worker_problem_load). */
+  problemLoad: { assigned: number; overdue: number };
 }
 
 export function useWorkers() {
@@ -252,6 +260,8 @@ export interface WorkerDetail {
   recentLogs: Pick<EffectiveTaskLog, "log_id" | "task_def_id" | "task_type" | "tree_id" | "submitted_at" | "validation_status" | "validation_flags">[];
   reliability: WorkerReliability;
   timeliness: Omit<WorkerProblemTimeliness, "worker_id">;
+  /** Live problems assigned to them and how many are overdue (037). */
+  problemLoad: { assigned: number; overdue: number };
 }
 
 export function useWorkerDetail(workerId: string) {

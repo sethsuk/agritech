@@ -171,6 +171,9 @@ function TreeTodosRow({ group: g, pinned }: { group: TreeGroup<TodayTodo>; pinne
         <span className="text-lg font-bold text-ink">🌳 {g.treeId}</span>
         {g.todos.length > 1 && <span className="text-sm font-semibold text-body">{tr("todayTreeTodoCount", { n: g.todos.length })}</span>}
         {g.severity && <span className="text-sm text-warning-ink">{tr("severityLevel", { n: g.severity })}</span>}
+        {g.todos.some((td) => td.unclaimed) && (
+          <span className="text-sm font-semibold text-warning-ink" data-testid="today-unclaimed">{tr("todayUnclaimedTag")}</span>
+        )}
       </span>
       <ul className="mt-1 space-y-1">
         {g.todos.map((td) => (

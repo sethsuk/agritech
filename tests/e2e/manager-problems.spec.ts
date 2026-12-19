@@ -192,3 +192,73 @@ test("the case page lists the plan in step order: done steps first, overdue stil
   const done = await rows.evaluateAll((els) => els.map((e) => e.getAttribute("data-done")));
   expect(done.lastIndexOf("true")).toBeLessThan(done.indexOf("false"));
 });
+
+/**
+ * Every problem should have someone (owner, Dec 2026: problems open to anyone get
+ * neglected). New problems start unassigned; the dashboard and the Problems list show them
+ * until a supervisor assigns one or a worker takes it.
+ */
+test("an unassigned problem: dashboard tile → Unassigned list → assigned → off the list", async ({ page }) => {
+  const treeId = await freshTree();
+  const { case_id } = await submit(treeId, await workerId("worker1"), "problem_report", { problem_type: "thrips", location: ["leaf"], severity: "2", photo_spot: "https://x/a.jpg" });
+
+  await loginAs(page, "manager");
+  await page.getByTestId("tile-unassigned").getByRole("link").click();
+  await expect(page).toHaveURL(/\/problems\?show=unassigned/);
+  const row = page.getByTestId("problem-row").filter({ hasText: treeId });
+  await expect(row.getByTestId("problem-unassigned")).toBeVisible();
+
+  await row.click();
+  await expect(page).toHaveURL(new RegExp(`/problems/${case_id}$`));
+  await page.getByTestId("case-assignee").selectOption(await workerId("worker2"));
+  await expect.poll(async () => (await admin.from("problem_case_assignments").select("worker_id").eq("case_id", case_id).maybeSingle()).data?.worker_id)
+    .toBe(await workerId("worker2"));
+  await page.goto("/problems?show=unassigned");
+  await expect(page.getByTestId("problem-row").filter({ hasText: treeId })).toHaveCount(0);
+});
+
+test("a worker takes an unassigned problem on the tree page; nobody else can take it then", async ({ page, browser }) => {
+  const treeId = await freshTree();
+  const { case_id } = await submit(treeId, await workerId("worker2"), "problem_report", { problem_type: "thrips", location: ["leaf"], severity: "2", photo_spot: "https://x/a.jpg" });
+
+  await loginAs(page, "worker1");
+  // /today nudges: nobody has this tree's problem yet.
+  await expect(page.getByTestId("today-problem-tree").filter({ hasText: treeId }).getByTestId("today-unclaimed")).toBeVisible();
+  await page.goto(`/tree/${treeId}`);
+  const card = page.getByTestId("problem-case");
+  await card.getByRole("button", { name: th("claimProblemButton") }).click();
+  await expect(page.getByText(th("claimedToast"))).toBeVisible();
+  await expect(card.getByTestId("case-owner")).toHaveText(`👤 ${th("todoAssignedToYou")}`);
+  await expect(card.getByTestId("claim-problem")).toHaveCount(0);
+  expect((await admin.from("problem_case_assignments").select("worker_id").eq("case_id", case_id).single()).data?.worker_id)
+    .toBe(await workerId("worker1"));
+
+  // A second worker is too late — the first tap won.
+  const other = await (await browser.newContext()).newPage();
+  await loginAs(other, "worker2");
+  const res = await other.request.post(`/api/problems/${case_id}/claim`);
+  expect(res.status()).toBe(409);
+  expect((await res.json()).error).toBe("case_already_assigned");
+  await other.goto(`/tree/${treeId}`);
+  await expect(other.getByTestId("case-owner")).toContainText(th("assignedToName", { name: "" }).trim());
+  await other.context().close();
+});
+
+test("who is behind: the dashboard card and the Workers list lead to that worker's overdue problems", async ({ page }) => {
+  const treeId = await freshTree();
+  const w1 = await workerId("worker1");
+  const { case_id } = await submit(treeId, w1, "problem_report", { problem_type: "root_rot", location: ["root"], severity: "2", photo_spot: "https://x/a.jpg" });
+  // Reported 10 days ago → its early steps are overdue; worker1 has it.
+  const ago = new Date(Date.now() - 10 * 86400_000).toISOString();
+  await admin.from("problem_cases").update({ plan_started_at: ago, opened_at: ago }).eq("case_id", case_id);
+  await admin.from("problem_case_assignments").insert({ case_id, worker_id: w1, assigned_by: w1 });
+
+  await loginAs(page, "manager");
+  await page.locator(`#workers-behind a[href*="worker=${w1}"]`).click();
+  await expect(page).toHaveURL(new RegExp(`/problems\\?show=overdue&worker=${w1}`));
+  await expect(page.getByTestId("problem-row").filter({ hasText: treeId })).toBeVisible();
+  await expect(page.getByTestId("problems-worker-filter")).toHaveValue(w1);
+
+  await page.goto("/workers");
+  await expect(page.locator(`table a[href="/problems?worker=${w1}"]`).getByTestId("worker-problem-load")).toContainText("⏰");
+});

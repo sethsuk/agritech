@@ -17,7 +17,7 @@ export async function GET(_request: Request, ctx: { params: Promise<{ workerId: 
   if (!gate.ok) return gate.response;
   const { admin } = gate;
 
-  const [{ data: worker }, { data: recentLogs }, reliability, { data: timeliness }] = await Promise.all([
+  const [{ data: worker }, { data: recentLogs }, reliability, { data: timeliness }, { data: load }] = await Promise.all([
     admin.from("workers").select(WORKER_SELECT).eq("worker_id", workerId).maybeSingle(),
     admin.from("effective_task_logs")
       .select("log_id, task_def_id, task_type, tree_id, submitted_at, validation_status, validation_flags")
@@ -27,12 +27,15 @@ export async function GET(_request: Request, ctx: { params: Promise<{ workerId: 
     reliabilityFor(admin, workerId),
     // Problem plan steps done on time / late (90 days) and assigned to-dos overdue (025).
     admin.from("worker_problem_timeliness").select("on_time, late, assigned_overdue").eq("worker_id", workerId).maybeSingle(),
+    // Live problems assigned to them, and how many are overdue (037).
+    admin.from("worker_problem_load").select("assigned_live, overdue_cases").eq("worker_id", workerId).maybeSingle(),
   ]);
   if (!worker) return NextResponse.json({ error: "not_found" }, { status: 404 });
 
   return NextResponse.json({
     worker, recentLogs: recentLogs ?? [], reliability,
     timeliness: timeliness ?? { on_time: 0, late: 0, assigned_overdue: 0 },
+    problemLoad: { assigned: load?.assigned_live ?? 0, overdue: load?.overdue_cases ?? 0 },
   });
 }
 

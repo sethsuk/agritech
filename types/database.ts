@@ -686,6 +686,7 @@ export interface Database {
       problem_case_list: { Row: Flatten<ProblemCaseListRow>; Relationships: [] };
       problem_case_logs: { Row: Flatten<ProblemCaseLog>; Relationships: [] };
       problem_case_reporters: { Row: Flatten<ProblemCaseReporters>; Relationships: [] };
+      worker_problem_load: { Row: { worker_id: string; assigned_live: number; overdue_cases: number }; Relationships: [] };
       worker_problem_timeliness: { Row: Flatten<WorkerProblemTimeliness>; Relationships: [] };
       care_plan_state: { Row: Flatten<CarePlanState>; Relationships: [] };
       care_todos: { Row: Flatten<CareTodo>; Relationships: [] };

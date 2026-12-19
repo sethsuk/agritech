@@ -67,7 +67,7 @@ export default function ManagerWorkerDetailPage() {
     );
   }
 
-  const { worker, recentLogs, reliability, timeliness } = detail.data;
+  const { worker, recentLogs, reliability, timeliness, problemLoad } = detail.data;
   const name = worker.users?.display_name ?? "—";
   const nameEn = worker.users?.display_name_en ?? "";
   const tier = TRUST_TIER[worker.trust_tier];
@@ -143,6 +143,11 @@ export default function ManagerWorkerDetailPage() {
               </div>
             ))}
           </dl>
+          {/* The problems assigned to them (036/037) — the list filtered to this worker. */}
+          <Link href={`/problems?worker=${worker.worker_id}`} data-testid="worker-problems-link"
+            className={`mt-3 flex min-h-11 items-center justify-between rounded-lg border border-line px-3 text-sm font-semibold active:bg-surface-alt ${problemLoad.overdue > 0 ? "text-warning-ink" : "text-primary-ink"}`}>
+            <span>{tr("workerProblemLoad", { n: problemLoad.assigned, m: problemLoad.overdue })}</span><span aria-hidden>→</span>
+          </Link>
         </div>
       </div>
 
