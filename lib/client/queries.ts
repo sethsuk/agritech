@@ -7,7 +7,7 @@
 import { useQuery, keepPreviousData, type QueryClient } from "@tanstack/react-query";
 import { api } from "./api";
 import type { Side } from "@/lib/treeId";
-import type { DbZoneSpray, TodayPlanTree, AlertCategory, AlertStatus, AlertTier, CarePlanState, CareTodo, CaseTodo, DbAlert, DbProblemCaseAction, DbProblemType, DbTaskDefinition, DbTree, EffectiveTaskLog, ProblemCaseListRow, ProblemCaseLog, ProblemCaseState, SetState, TreeSummary, ValidationStatus, WorkerLanguage, WorkerProblemTimeliness, WorkerTrustTier, ZoneTodo } from "@/types/database";
+import type { CaseAssignee, DbZoneSpray, TodayPlanTree, AlertCategory, AlertStatus, AlertTier, CarePlanState, CareTodo, CaseTodo, DbAlert, DbProblemCaseAction, DbProblemType, DbTaskDefinition, DbTree, EffectiveTaskLog, ProblemCaseListRow, ProblemCaseLog, ProblemCaseState, SetState, TreeSummary, ValidationStatus, WorkerLanguage, WorkerProblemTimeliness, WorkerTrustTier, ZoneTodo } from "@/types/database";
 import type { WorkerReliability } from "@/lib/derived/reliability";
 
 export const qk = {
@@ -298,7 +298,8 @@ export interface ProblemDetail {
     | "submitted_at" | "form_data" | "validation_status" | "validation_flags" | "latest_correction_id">[];
   actions: (Omit<DbProblemCaseAction, "case_id" | "actor"> & { users: { display_name: string; display_name_en: string | null } | null })[];
   todos: CaseTodo[];
-  assignments: { todo_key: string; worker_id: string; workers: { users: { display_name: string; display_name_en: string | null } | null } | null }[];
+  /** Who the whole case is assigned to (036); null = anyone. */
+  assignee: CaseAssignee | null;
   problemTypes: Pick<DbProblemType, "problem_type_id" | "problem_group" | "name_th" | "name_my" | "name_en" | "icon">[];
 }
 

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { requireStaff } from "@/lib/auth/gate";
 import { fetchAll } from "@/lib/supabase/fetchAll";
+import type { CaseAssignee } from "@/types/database";
 
 const CLOSED_LIMIT = 200;
 
@@ -28,6 +29,15 @@ export async function GET() {
   const { data: multi, error: repErr } = await admin.from("problem_case_reporters").select("case_id, report_count").gt("report_count", 1);
   if (repErr) console.error("problem reporters load failed:", repErr);
   const counts = new Map((multi ?? []).map((r) => [r.case_id as string, r.report_count as number]));
-  const withCount = <T extends { case_id: string }>(rows: T[]) => rows.map((r) => ({ ...r, report_count: counts.get(r.case_id) ?? 1 }));
+  // Who each case is assigned to (036) — a small table: one row per assigned case.
+  const { data: assigned, error: asgErr } = await admin.from("problem_case_assignments")
+    .select("case_id, worker_id, workers(users(display_name, display_name_en))");
+  if (asgErr) console.error("case assignments load failed:", asgErr);
+  const assigneeOf = new Map((assigned ?? []).map((a) => [a.case_id as string, a]));
+  const withCount = <T extends { case_id: string }>(rows: T[]) => rows.map((r) => {
+    const a = assigneeOf.get(r.case_id);
+    return { ...r, report_count: counts.get(r.case_id) ?? 1,
+      assignee: a ? { worker_id: a.worker_id as string, users: (a.workers as unknown as { users: CaseAssignee["users"] } | null)?.users ?? null } : null };
+  });
   return NextResponse.json({ cases: [...withCount(live.data ?? []), ...withCount(closed.data ?? [])] });
 }

@@ -2,11 +2,12 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireStaff } from "@/lib/auth/gate";
 import { isOwnPhotoUrl } from "@/lib/server/photos";
+import type { CaseAssignee } from "@/types/database";
 
 /**
  * GET   /api/manager/problems/:caseId — one case: its state, every live log (report,
  *       treatments, checks — photos are in form_data), the manager's actions, the plan's
- *       to-dos with who they're assigned to, and the problem list (for re-diagnosis).
+ *       to-dos, who the case is assigned to (036), and the problem list (for re-diagnosis).
  * PATCH /api/manager/problems/:caseId — manager_case_action: set_severity, set_problem_type,
  *       extend, close (photo required — the crew lead's own upload), reopen.
  */
@@ -17,7 +18,7 @@ export async function GET(_request: Request, ctx: { params: Promise<{ caseId: st
   if (!gate.ok) return gate.response;
   const { admin } = gate;
 
-  const [pcase, logs, actions, todos, problemTypes] = await Promise.all([
+  const [pcase, logs, actions, todos, problemTypes, assignee] = await Promise.all([
     admin.from("problem_case_state").select("*").eq("case_id", caseId).maybeSingle(),
     admin.from("problem_case_logs")
       .select("log_id, task_def_id, task_type, step_id, worker_id, worker_name, submitted_at, form_data, validation_status, validation_flags, latest_correction_id")
@@ -27,20 +28,21 @@ export async function GET(_request: Request, ctx: { params: Promise<{ caseId: st
     admin.from("case_todos").select("*").eq("case_id", caseId).order("due_date").order("day_offset"),
     admin.from("problem_types").select("problem_type_id, problem_group, name_th, name_my, name_en, icon")
       .eq("active", true).order("sort_order"),
+    admin.from("problem_case_assignments").select("worker_id, workers(users(display_name, display_name_en))")
+      .eq("case_id", caseId).maybeSingle(),
   ]);
   if (!pcase.data) return NextResponse.json({ error: "not_found" }, { status: 404 });
 
-  const keys = (todos.data ?? []).map((t) => t.todo_key);
-  const { data: assignments } = keys.length
-    ? await admin.from("todo_assignments").select("todo_key, worker_id, workers(users(display_name, display_name_en))").in("todo_key", keys)
-    : { data: [] };
 
   return NextResponse.json({
     case: pcase.data,
     logs: logs.data ?? [],
     actions: actions.data ?? [],
     todos: todos.data ?? [],
-    assignments: assignments ?? [],
+    // { worker_id, users } — the same shape as the Problems list's `assignee`.
+    assignee: assignee.data
+      ? { worker_id: assignee.data.worker_id, users: (assignee.data.workers as unknown as { users: CaseAssignee["users"] } | null)?.users ?? null }
+      : null,
     problemTypes: problemTypes.data ?? [],
   });
 }

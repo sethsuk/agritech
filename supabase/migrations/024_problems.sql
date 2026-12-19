@@ -154,6 +154,18 @@ CREATE TABLE IF NOT EXISTS public.todo_assignments (
   assigned_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 CREATE INDEX IF NOT EXISTS idx_todo_assignments_worker ON public.todo_assignments(worker_id);
+-- A whole problem case assigned to one worker (owner, Dec 2026: "the whole problem, not a
+-- worker per task"). Every to-do of the case — plan steps and the rolling follow-ups — then
+-- tops that worker's /today; anyone may still do them. Here, not in 036, because the 025
+-- view reads it; 036 moves the old per-to-do assignments over. Cascades: an assignment
+-- means nothing without its case or worker (test cleanup deletes both).
+CREATE TABLE IF NOT EXISTS public.problem_case_assignments (
+  case_id UUID PRIMARY KEY REFERENCES public.problem_cases(case_id) ON DELETE CASCADE,
+  worker_id UUID NOT NULL REFERENCES public.workers(worker_id) ON DELETE CASCADE,
+  assigned_by UUID NOT NULL REFERENCES public.users(id),
+  assigned_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_problem_case_assignments_worker ON public.problem_case_assignments(worker_id);
 
 -- ---------------------------------------------------------------------------------
 -- RLS — defense in depth (the app reads and writes through the service role).
@@ -165,6 +177,7 @@ ALTER TABLE public.problem_cases ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.problem_case_actions ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.zone_routine_logs ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.todo_assignments ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.problem_case_assignments ENABLE ROW LEVEL SECURITY;
 DO $$
 BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE tablename = 'products' AND policyname = 'products_read') THEN
@@ -189,6 +202,10 @@ BEGIN
   END IF;
   IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE tablename = 'todo_assignments' AND policyname = 'todo_assignments_read') THEN
     CREATE POLICY todo_assignments_read ON public.todo_assignments FOR SELECT TO authenticated
+      USING ((select public.is_manager()) OR (select public.is_owner()) OR worker_id = (select auth.uid()));
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE tablename = 'problem_case_assignments' AND policyname = 'problem_case_assignments_read') THEN
+    CREATE POLICY problem_case_assignments_read ON public.problem_case_assignments FOR SELECT TO authenticated
       USING ((select public.is_manager()) OR (select public.is_owner()) OR worker_id = (select auth.uid()));
   END IF;
 END $$;

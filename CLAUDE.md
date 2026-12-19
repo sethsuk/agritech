@@ -108,7 +108,7 @@ The farm is a closed system, so the owner accepts both.
 - `supabase/migrations/*.sql` + `types/database.ts` (hand-written) are the **actual, live schema**.
   Tables: `users`, `workers`, `trees`, `task_definitions`, `assignments`, `task_logs`, `sets`,
   `alerts`, `products`, `problem_types`, `problem_steps`, `problem_cases`, `problem_case_actions`,
-  `zone_routine_logs`, `todo_assignments`, `care_plan_types`, `care_plan_steps`, `care_plans`,
+  `zone_routine_logs`, `todo_assignments`, `problem_case_assignments`, `care_plan_types`, `care_plan_steps`, `care_plans`,
   `care_plan_actions`, plus the rollups `daily_log_counts` / `daily_fruit` (`016`). Views:
   `effective_task_logs`, `set_state` (`013`), `worker_stats`, `tree_summary` (`016`). Functions
   (`014`): `submit_task_log`, `correct_task_log`, `void_task_log`, `manager_set_failed`,
@@ -388,10 +388,14 @@ lifecycle in `problem_cases`, everything else derived. At most one live case per
 - A manager can open a case without a report (`manager_open_case`, `026`; action `open`
   carries the severity) — `scripts/open-survey-cases.ts` (dry run; `--apply --actor <email>`)
   does this for the survey's recorded problems.
-- `todo_assignments` lets a manager assign a to-do (`todo_key`) to a worker; it tops their list.
+- A manager assigns a **whole case** to one worker (`problem_case_assignments`, owner, Dec
+  2026 — not a worker per to-do; `036` moved the old per-to-do rows over): every to-do of it,
+  follow-ups included, tops that worker's `/today`; anyone may still do them. Set on the case
+  page (`problems/:caseId/assignee`), shown on the Problems list. `todo_assignments` now only
+  holds zone watering to-dos (`zone:` keys).
 - **Manager screens** (`025_problem_reports.sql`): `/problems` (list from `problem_case_list`:
   case state + overdue count / next due) and `/problems/[caseId]` (timeline with photos,
-  before/after photo comparison, plan to-dos with assignment, and the `manager_case_action`
+  before/after photo comparison, plan to-dos, who the case is assigned to, and the `manager_case_action`
   actions; the closing photo must be the manager's own upload). Reached from the dashboard's
   problem tiles (`dashboard_snapshot` `problems` / `overdueProblems`), the tree page, problem
   alerts (they link to the case) and the desktop top nav — the phone bottom bar stays at five

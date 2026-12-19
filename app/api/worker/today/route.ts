@@ -24,7 +24,8 @@ export type TodayCaseTodo = CaseTodo & {
  *              tree (most urgent step + how many more), overdue / own zones first; a worker
  *              doesn't see staff-only steps. Built in SQL (today_plan_trees); the first
  *              PLAN_TREES_SHOWN rows plus the true total (`planTreesTotal`).
- * To-dos a manager assigned to this worker are marked `assignedToMe`; the page lists them first,
+ * To-dos a manager assigned to this worker (a whole problem case, 036; a zone's watering) are
+ * marked `assignedToMe`; the page lists them first,
  * then the worker's own zones (`ownZone`), then everything else — each group overdue first.
  */
 export async function GET() {
@@ -35,17 +36,19 @@ export async function GET() {
 
   const { data: worker, error: workerErr } = await admin.from("workers").select("assigned_zones")
     .eq("worker_id", userId).maybeSingle<{ assigned_zones: string[] }>();
-  const [watering, dueQ, assignedQ, planQ] = await Promise.all([
+  const [watering, dueQ, assignedQ, myCasesQ, planQ] = await Promise.all([
     admin.from("zone_todos").select("*").order("zone").order("side").returns<ZoneTodo[]>(),
     fetchAll<CaseTodo>((from, to) => admin.from("case_todos").select("*").eq("done", false).lte("due_date", today)
       .order("due_date").order("todo_key").range(from, to).returns<CaseTodo[]>()),
     admin.from("todo_assignments").select("todo_key").eq("worker_id", userId).returns<{ todo_key: string }[]>(),
+    // Whole problem cases assigned to this worker (036): every to-do of them is theirs.
+    admin.from("problem_case_assignments").select("case_id").eq("worker_id", userId).returns<{ case_id: string }[]>(),
     // One row per tree, built in SQL (030 today_plan_trees) so it never truncates at the
     // 1000-row cap; a worker doesn't see supervisor steps nor a "gone" awaiting confirmation.
     admin.rpc("today_plan_trees", { p_staff: role !== "worker", p_zones: worker?.assigned_zones ?? [], p_limit: PLAN_TREES_SHOWN }),
   ]);
   // A failed query must not look like "nothing to do" — the page shows its retry state.
-  const failed = workerErr ?? watering.error ?? dueQ.error ?? assignedQ.error ?? planQ.error;
+  const failed = workerErr ?? watering.error ?? dueQ.error ?? assignedQ.error ?? myCasesQ.error ?? planQ.error;
   if (failed) {
     console.error("today load failed:", failed);
     return NextResponse.json({ error: "server_error" }, { status: 500 });
@@ -65,11 +68,12 @@ export async function GET() {
     : { data: [] };
   const caseById = new Map((cases ?? []).map((c) => [c.case_id, c]));
   const mine = new Set((assigned ?? []).map((a) => a.todo_key));
+  const myCases = new Set((myCasesQ.data ?? []).map((a) => a.case_id));
 
   // actionableTodos already orders overdue → due date; a stable sort keeps that within a group.
   const result: TodayCaseTodo[] = todos.flatMap((t) => {
     const c = caseById.get(t.case_id);
-    return c ? [{ ...t, problem: c, assignedToMe: mine.has(t.todo_key), ownZone: ownZone(t.zone) }] : [];
+    return c ? [{ ...t, problem: c, assignedToMe: myCases.has(t.case_id), ownZone: ownZone(t.zone) }] : [];
   }).sort((a, b) => rank(a) - rank(b));
 
   const plan = planQ.data as unknown as { total: number; rows: TodayPlanTree[] };
