@@ -217,6 +217,26 @@ test("an unassigned problem: dashboard tile → Unassigned list → assigned →
   await expect(page.getByTestId("problem-row").filter({ hasText: treeId })).toHaveCount(0);
 });
 
+test("alerts flag a problem nobody is assigned to; assigning it clears the badge", async ({ page }) => {
+  const treeId = await freshTree();
+  const { case_id } = await submit(treeId, await workerId("worker1"), "problem_report", { problem_type: "thrips", location: ["leaf"], severity: "2", photo_spot: "https://x/a.jpg" });
+
+  await loginAs(page, "manager");
+  await page.goto("/alerts");
+  const card = page.getByTestId("alert-card").filter({ hasText: treeId });
+  await expect(card.getByTestId("alert-unassigned")).toHaveText(`⚠️ ${th("statUnassignedProblems")}`);
+  await card.getByRole("link", { name: th("assignProblemLink") }).click();
+  await expect(page).toHaveURL(new RegExp(`/problems/${case_id}$`));
+  await page.getByTestId("case-assignee").selectOption(await workerId("worker2"));
+  await expect.poll(async () => (await admin.from("problem_case_assignments").select("worker_id").eq("case_id", case_id).maybeSingle()).data?.worker_id)
+    .toBe(await workerId("worker2"));
+
+  await page.goto("/alerts");
+  await expect(card).toBeVisible();
+  await expect(card.getByTestId("alert-unassigned")).toHaveCount(0);
+  await expect(card.getByRole("link", { name: th("viewProblemLink") })).toBeVisible();
+});
+
 test("a worker takes an unassigned problem on the tree page; nobody else can take it then", async ({ page, browser }) => {
   const treeId = await freshTree();
   const { case_id } = await submit(treeId, await workerId("worker2"), "problem_report", { problem_type: "thrips", location: ["leaf"], severity: "2", photo_spot: "https://x/a.jpg" });
