@@ -244,6 +244,10 @@ SELECT id, grp, th, th, en, sym_th, sym_th, sym_en, close_th, close_th, close_en
    'ใบอ่อนเหลืองแต่เส้นใบเขียว ใบเล็ก ต้นโตช้า pH ดินสูงกว่า 7.0', 'Young leaves yellow with green veins, small leaves, slow growth; soil pH above 7.0',
    'pH กลับสู่ 5.5–6.5 ใบใหม่สีปกติ', 'pH back to 5.5–6.5 and new leaves a normal colour', '🟦', 53),
   -- Other
+  -- Physical damage (owner, 21 Dec 2026): wind, a falling tree/branch, a vehicle or a tool — not disease or insects.
+  ('trunk_damage', 'other', 'ลำต้นหรือกิ่งใหญ่หัก/ฉีก (ถูกกระแทก)', 'Broken or split trunk (physical damage)',
+   'ลำต้นหรือกิ่งใหญ่หัก แตก หรือเปลือกฉีกขาด จากลม ต้นไม้หรือกิ่งล้มทับ รถ หรือเครื่องมือ (ไม่ได้เกิดจากโรคหรือแมลง)', 'The trunk or a main branch is broken, split, or has bark torn off by wind, a falling tree or branch, a vehicle or a tool (not by disease or insects)',
+   'แผลแห้ง มีเปลือกใหม่ (แคลลัส) งอกเข้ามาจากขอบแผล ไม่มีแผลเน่า น้ำเยิ้ม หรือรูมอด ยอดใหม่ปกติ', 'The wound is dry with new bark (callus) growing in from the edges; no rot, oozing or borer holes; new shoots are normal', '💥', 60),
   ('leaf_flush', 'other', 'แตกใบอ่อนช่วงออกดอก/ติดผล', 'Leaf flush during flowering / fruiting',
    'แตกใบอ่อนในช่วงออกดอกหรือติดผล อาจทำให้ดอกหรือผลร่วง', 'New leaves flushing while flowering or fruiting, which can make flowers or fruit drop',
    'ใบเข้าสู่ระยะเพสลาด ไม่แตกยอดชุดใหม่ผิดปกติ', 'Leaves have hardened off, no unusual new flush', '🌿', 70),
@@ -425,6 +429,14 @@ SELECT id, pt, kind, day, th, th, en, prods, conf, TRUE FROM (VALUES
   ('leaf_flush_c7', 'leaf_flush', 'check', 7, 'ประเมินสมดุลใบกับผล ตรวจแมลงบนใบอ่อน', 'Assess the leaf/fruit balance; check young leaves for insects', '{}', FALSE),
   ('leaf_flush_c14', 'leaf_flush', 'check', 14, 'ตรวจว่าใบเข้าระยะเพสลาด ประเมินปิดปัญหา', 'Check the leaves have hardened off; assess closing', '{}', FALSE),
 
+  -- Broken / split trunk (draft, 21 Dec 2026): seal the wound against Phytophthora and borers, watch, then help recovery.
+  ('trunk_damage_d0', 'trunk_damage', 'treat', 0, 'ทำให้ปลอดภัย ตัดส่วนที่หักห้อยออกด้วยรอยตัดเรียบและเฉียงใต้รอยหัก ถ้าลำต้นแตกแต่ยังติดกันให้ประกบแล้วมัดหรือค้ำไว้ แต่งเปลือกที่ฉีกให้ขอบเรียบ ทาแผลทั้งหมดด้วยยาทาแผลตามฉลาก ค้ำกิ่งที่มีผล ถ่ายรูปแผล ถ้าลำต้นหลักหักต่ำกว่ากิ่งแรกหรือหักเกินครึ่ง แจ้งหัวหน้าคนงาน (อาจต้องปลูกแทน)', 'Make it safe. Cut a hanging or snapped part off with a clean, sloped cut just below the break; if the trunk is split but still attached, close the split and tie or brace it. Trim torn bark back to a clean edge. Paint the whole wound with wound paint per the label. Prop branches that carry fruit. Photograph the wound. If the main trunk snapped below the first branches or more than half of it is broken, tell the supervisor (the tree may need replacing)', '{R48,R49,R50,R51,R47}', FALSE),
+  ('trunk_damage_c3', 'trunk_damage', 'check', 3, 'ตรวจว่าแผลแห้ง ไม่มีน้ำเยิ้มหรือกลิ่นเปรี้ยว ที่มัดหรือค้ำยังแน่นดี', 'Check the wound is dry, with no oozing or sour smell, and the tie or brace is holding', '{}', FALSE),
+  ('trunk_damage_d7', 'trunk_damage', 'treat', 7, 'ทาแผลซ้ำตรงที่ยาหลุดหรือถูกฝนชะ ถ้าต้นติดผลมาก ปลิดผลออกบางส่วนเพื่อลดน้ำหนักที่แผล', 'Repaint any spot that is bare or washed off by rain; if the tree carries a heavy fruit load, remove some fruit to take weight off the wound', '{R48,R49}', FALSE),
+  ('trunk_damage_c14', 'trunk_damage', 'check', 14, 'ตรวจน้ำเยิ้มหรือแผลเน่าที่ขอบแผล และขุยไม้หรือรูเล็ก ถ้าพบแจ้งหัวหน้าคนงาน (อาจเปลี่ยนเป็นโคนเน่าหรือมอดเจาะลำต้น)', 'Look for oozing or rot at the wound edge, and for sawdust or small holes; if found, tell the supervisor (it may be base rot or trunk beetle)', '{}', FALSE),
+  ('trunk_damage_c21', 'trunk_damage', 'check', 21, 'ตรวจเปลือกใหม่ที่งอกจากขอบแผล และตรวจใบ', 'Check new bark is growing in from the wound edges, and check the leaves', '{}', FALSE),
+  ('trunk_damage_d28', 'trunk_damage', 'treat', 28, 'ช่วยให้ต้นฟื้น ราดโคนด้วยสารเร่งรากหรือฮิวมิค', 'Help recovery: soil drench a root/recovery or humic product', '{R19,R20}', FALSE),
+  ('trunk_damage_c42', 'trunk_damage', 'check', 42, 'ประเมินปิดปัญหา', 'Assess whether the problem can be closed', '{}', FALSE),
   -- Not sure: a follow-up photo while the crew lead diagnoses
   ('unknown_c3', 'unknown', 'check', 3, 'ถ่ายรูปติดตามอาการ ระหว่างรอหัวหน้าคนงานระบุปัญหา', 'Take follow-up photos while the supervisor diagnoses', '{}', FALSE)
 ) AS v(id, pt, kind, day, th, en, prods, conf)
