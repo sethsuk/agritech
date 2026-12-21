@@ -99,6 +99,7 @@ test("deactivation takes effect at once, and a PIN reset works", async ({ page, 
   await page.getByLabel(th("newPinLabel")).fill("8642");
   await page.getByRole("button", { name: th("resetPinButton") }).click();
   await expect(page.getByText(th("pinResetToast"))).toBeVisible();
+  await page.getByText(th("moreOptions")).click();
   await page.getByRole("button", { name: th("deactivateWorkerButton") }).click();
   await page.getByRole("dialog").getByRole("button", { name: th("deactivateWorkerButton") }).click();
   await expect(page.getByText(th("deactivatedWorkerToast"))).toBeVisible();
