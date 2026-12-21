@@ -168,6 +168,8 @@ export type AlertRow = DbAlert & {
   workers: { worker_id: string; users: { display_name: string; display_name_en: string | null } | null } | null;
   /** The triggering log's problem case, if any — problem alerts open the case page. */
   task_logs: { case_id: string | null } | null;
+  /** Its problem is still live and nobody is assigned (active alerts only): "assign" badge. */
+  case_unassigned?: boolean;
 };
 
 export function useAlerts() {

@@ -12,7 +12,6 @@ import { daysSince } from "@/lib/time";
 import { chipClass } from "@/lib/ui/badges";
 import { varietyName } from "@/lib/i18n/varieties";
 import { TreeHealthBadge } from "@/components/manager/TreeHealthBadge";
-import { TreeQrDownloadButton } from "@/components/manager/TreeQrDownloadButton";
 import { InfoTip } from "@/components/InfoTip";
 import { ErrorState, RefreshBar } from "@/components/QueryState";
 
@@ -139,8 +138,8 @@ function Trees() {
       {/* Mobile: cards */}
       <ul className="space-y-2 sm:hidden">
         {page.map((tree) => (
-          <li key={tree.tree_id} className="relative">
-            <Link href={`/trees/${tree.tree_id}`} className="block rounded-lg border border-line bg-surface p-4 pr-16 active:bg-surface-alt">
+          <li key={tree.tree_id}>
+            <Link href={`/trees/${tree.tree_id}`} className="block rounded-lg border border-line bg-surface p-4 active:bg-surface-alt">
               <div className="flex flex-wrap items-center gap-2">
                 <p className="font-mono font-semibold text-ink">{tree.tree_id}</p>
                 <TreeHealthBadge openAlerts={tree.open_alerts} hasTier1Alert={tree.has_tier1_alert} />
@@ -148,9 +147,6 @@ function Trees() {
               <p className="text-xs text-muted">{zoneKey(tree.zone, tree.side)} · {varietyName(tree.variety, lang)}</p>
               <p className="mt-1 text-xs text-muted">{tr("lastLogLabel")}: <LastLog tree={tree} /></p>
             </Link>
-            <span className="absolute right-3 top-1/2 -translate-y-1/2">
-              <TreeQrDownloadButton treeId={tree.tree_id} qrCode={tree.qr_code} />
-            </span>
           </li>
         ))}
       </ul>
@@ -169,21 +165,20 @@ function Trees() {
                 </th>
                 <th className="px-4 py-3 font-semibold">{tr("lastLogLabel")}</th>
                 <th className="px-4 py-3 font-semibold">{tr("setsTitle")}</th>
-                <th className="px-4 py-3 font-semibold"><span className="sr-only">QR</span></th>
               </tr>
             </thead>
             <tbody>
               {page.map((tree) => (
-                <tr key={tree.tree_id} className="border-b border-line last:border-0 hover:bg-surface-alt">
+                // The whole row opens the tree (owner, Dec 2026): the link's ::after covers the row.
+                <tr key={tree.tree_id} className="relative cursor-pointer border-b border-line last:border-0 hover:bg-surface-alt">
                   <td className="px-4 py-3">
-                    <Link href={`/trees/${tree.tree_id}`} className="font-mono font-semibold text-ink hover:underline">{tree.tree_id}</Link>
+                    <Link href={`/trees/${tree.tree_id}`} className="font-mono font-semibold text-ink after:absolute after:inset-0 hover:underline">{tree.tree_id}</Link>
                   </td>
                   <td className="px-4 py-3 text-muted">{zoneKey(tree.zone, tree.side)}</td>
                   <td className="px-4 py-3 text-muted">{varietyName(tree.variety, lang)}</td>
                   <td className="px-4 py-3"><TreeHealthBadge openAlerts={tree.open_alerts} hasTier1Alert={tree.has_tier1_alert} /></td>
                   <td className="px-4 py-3 text-muted"><LastLog tree={tree} /></td>
                   <td className="px-4 py-3 text-muted">{tree.open_sets || "—"}</td>
-                  <td className="px-4 py-3"><TreeQrDownloadButton treeId={tree.tree_id} qrCode={tree.qr_code} /></td>
                 </tr>
               ))}
             </tbody>

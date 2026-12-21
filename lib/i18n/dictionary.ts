@@ -771,6 +771,7 @@ export const dict = {
   overdueProblemsTitle: { th: "งานรักษาที่เลยกำหนด", my: "နောက်ကျနေသော ကုသမှုများ", en: "Overdue treatments and checks" },
   noOverdueProblems: { th: "ไม่มีงานรักษาค้าง", my: "နောက်ကျနေသော ကုသမှု မရှိ", en: "Nothing overdue" },
   viewProblemLink: { th: "ดูปัญหา", my: "ပြဿနာ ကြည့်ရန်", en: "View problem" },
+  assignProblemLink: { th: "ดูปัญหาและมอบหมาย", my: "ပြဿနာကြည့်ပြီး တာဝန်ပေးရန်", en: "View and assign" },
   timelinessTitle: { th: "งานรักษาตรงเวลา (90 วัน)", my: "အချိန်မီ ကုသမှု (ရက် ၉၀)", en: "Treatments on time (90 days)" },
   help_timeliness: { th: "ขั้นตอนในแผนรักษาที่คนงานคนนี้ทำ: ทันกำหนด / ช้ากว่ากำหนด และงานที่มอบหมายให้แล้วเลยกำหนด", my: "ဤအလုပ်သမား လုပ်ခဲ့သော အစီအစဉ်အဆင့်များ: အချိန်မီ / နောက်ကျ၊ တာဝန်ပေးထားပြီး နောက်ကျနေသည်", en: "Plan steps this worker logged: on time / late, and to-dos assigned to them that are overdue now" },
   timelinessOnTime: { th: "ทันกำหนด", my: "အချိန်မီ", en: "On time" },
