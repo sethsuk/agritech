@@ -7,7 +7,6 @@ import { MyWorkLink } from "@/components/manager/MyWorkLink";
 import { HomeLogo } from "@/components/manager/HomeLogo";
 import { StaffProvider } from "@/components/manager/StaffContext";
 import { LanguageMenu } from "@/components/LanguageMenu";
-import { LanguageToggle } from "@/components/LanguageToggle";
 
 export default async function ManagerLayout({ children }: { children: ReactNode }) {
   const me = await getSession();
@@ -24,9 +23,8 @@ export default async function ManagerLayout({ children }: { children: ReactNode 
           <ManagerTopNavLinks canManageStaff={isAccountAdmin(me.role)} />
           <div className="ml-auto flex items-center gap-2 sm:gap-4">
             <MyWorkLink />
-            {/* Phones: one compact language button, so "My work" fits on the row. */}
-            <div className="sm:hidden"><LanguageMenu /></div>
-            <div className="hidden sm:block"><LanguageToggle /></div>
+            {/* The language dropdown on every screen size — the same one as the worker header. */}
+            <LanguageMenu />
             {/* Name is the least load-bearing item here — drop it on mobile so the
                 toggle and logout stay on one line. */}
             <span className="hidden whitespace-nowrap text-sm text-muted sm:inline">

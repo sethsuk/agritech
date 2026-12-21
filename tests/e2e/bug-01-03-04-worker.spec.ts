@@ -16,6 +16,9 @@ test.describe("worker screens", () => {
       await fillQuickTask(page);
       await submitTask(page);
       await expect(page).toHaveURL(new RegExp(`/tree/${treeId}(\\?saved=1)?$`));
+      // Wait for the tree page to finish rendering: on WebKit the client-side redirect can
+      // otherwise still be in flight and interrupt the goto below.
+      await expect(page.getByText(th("savedBannerTitle"))).toBeVisible();
 
       const { data } = await admin.from("task_logs").select("submitted_at").eq("tree_id", treeId)
         .order("submitted_at", { ascending: false }).limit(1).single();
@@ -34,7 +37,8 @@ test.describe("worker screens", () => {
       expect(text).not.toContain(code);
     }
     // And in English, English names — still no codes.
-    await page.getByRole("button", { name: "EN", exact: true }).click();
+    await page.getByRole("button", { name: new RegExp(th("languageMenuLabel")) }).click();
+    await page.getByRole("menuitemradio", { name: "EN" }).click();
     await expect(page.getByRole("link", { name: /Fertilizer/ })).toBeVisible();
     expect(await page.locator("main").innerText()).not.toMatch(/\b[a-z]+_[a-z]+\b/);
   });

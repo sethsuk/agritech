@@ -15,7 +15,7 @@ export function LogoutButton() {
     <button
       onClick={handleLogout}
       aria-label={t(dict.logout, lang)}
-      className="inline-flex min-h-11 min-w-11 items-center justify-center whitespace-nowrap rounded-full text-sm text-muted transition hover:text-body sm:min-h-0 sm:min-w-0"
+      className="inline-flex min-h-11 min-w-11 flex-shrink-0 items-center justify-center whitespace-nowrap rounded-full text-sm text-muted transition hover:text-body sm:min-h-0 sm:min-w-0"
     >
       <svg aria-hidden xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5 sm:hidden">
         <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
