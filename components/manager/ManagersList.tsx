@@ -7,7 +7,8 @@ import { toast } from "sonner";
 import { useT } from "@/lib/i18n/LanguageContext";
 import { errorMessage } from "@/lib/i18n/labels";
 import { api, errorBody } from "@/lib/client/api";
-import { qk, useManagers, type ManagerRow } from "@/lib/client/queries";
+import { qk, useManagers, useWorkers, type ManagerRow } from "@/lib/client/queries";
+import { WorkerStatsGrid } from "@/components/manager/WorkerStats";
 import { canChangeRole, canEditAccount } from "@/lib/auth/hierarchy";
 import type { UserRole } from "@/types/database";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
@@ -16,14 +17,19 @@ import { InfoTip } from "@/components/InfoTip";
 import { ZoneCheckboxes } from "@/components/manager/ZoneCheckboxes";
 
 /**
- * The Staff page (owners and admins): admin and supervisor accounts — role, a supervisor's
- * zones, deactivate / reactivate (soft — history is kept). Who may edit whom follows
- * lib/auth/hierarchy.ts: an admin edits supervisors; an owner also admins and roles.
+ * The Staff page (owners and admins): admin and supervisor accounts — their own work stats
+ * (every staff account logs work too, 027), role, a supervisor's zones, deactivate /
+ * reactivate (soft — history is kept). Deactivate sits inside the Edit panel, not on the
+ * row (owner, Dec 2026: too easy to tap). Who may edit whom follows lib/auth/hierarchy.ts:
+ * an admin edits supervisors; an owner also admins and roles.
  */
 export function ManagersList({ viewerId, viewerRole }: { viewerId: string; viewerRole: UserRole }) {
   const { lang, tr } = useT();
   const queryClient = useQueryClient();
   const managers = useManagers();
+  // Owners and admins get every workers row, staff included — the same stats as /workers.
+  const workers = useWorkers();
+  const statsOf = new Map((workers.data ?? []).map((w) => [w.worker_id, w]));
   const [target, setTarget] = useState<ManagerRow | null>(null);
   const [editing, setEditing] = useState<string | null>(null);
   const viewer = { userId: viewerId, role: viewerRole };
@@ -101,19 +107,16 @@ export function ManagersList({ viewerId, viewerRole }: { viewerId: string; viewe
                       className="min-h-11 rounded-lg border border-line bg-surface-alt px-3 text-xs font-semibold text-body active:bg-surface-press">
                       {tr("editInfoTitle")}
                     </button>
-                    <button
-                      type="button"
-                      onClick={() => setTarget(m)}
-                      disabled={toggle.isPending}
-                      className={`min-h-11 rounded-lg px-3 text-xs font-semibold disabled:opacity-50 ${
-                        m.active ? "border border-warning bg-warning-tint text-warning-ink" : "bg-primary text-white"
-                      }`}
-                    >
-                      {m.active ? tr("deactivateManagerButton") : tr("reactivateManagerButton")}
-                    </button>
+                    {!m.active && (
+                      <button type="button" onClick={() => setTarget(m)} disabled={toggle.isPending}
+                        className="min-h-11 rounded-lg bg-primary px-3 text-xs font-semibold text-white disabled:opacity-50">
+                        {tr("reactivateManagerButton")}
+                      </button>
+                    )}
                   </div>
                 )}
               </div>
+              {statsOf.get(m.id) && <WorkerStatsGrid w={statsOf.get(m.id)!} />}
               {editing === m.id && (
                 <StaffEditor
                   row={m}
@@ -121,12 +124,19 @@ export function ManagersList({ viewerId, viewerRole }: { viewerId: string; viewe
                   saving={save.isPending}
                   onCancel={() => setEditing(null)}
                   onSave={(change) => save.mutate({ id: m.id, ...change })}
+                  onDeactivate={m.active ? () => setTarget(m) : undefined}
+                  deactivating={toggle.isPending}
                 />
               )}
             </li>
           );
         })}
       </ul>
+      {(managers.data?.length ?? 0) > 0 && (
+        <p className="mt-2 text-xs text-muted">
+          {tr("reliabilityRecent")} · <span className="opacity-70">({tr("reliabilityAllTime")})</span>
+        </p>
+      )}
 
       <ConfirmDialog
         open={target !== null}
@@ -142,9 +152,11 @@ export function ManagersList({ viewerId, viewerRole }: { viewerId: string; viewe
 }
 
 /** Role (owners only) and a supervisor's zones, saved together. */
-function StaffEditor({ row, canSetRole, saving, onCancel, onSave }: {
+function StaffEditor({ row, canSetRole, saving, onCancel, onSave, onDeactivate, deactivating }: {
   row: ManagerRow; canSetRole: boolean; saving: boolean;
   onCancel: () => void; onSave: (change: { role?: "admin" | "manager"; zoneSides?: string[] }) => void;
+  /** Present while the account is active: deactivating lives here, not on the row. */
+  onDeactivate?: () => void; deactivating: boolean;
 }) {
   const { tr } = useT();
   const [role, setRole] = useState(row.role);
@@ -179,6 +191,14 @@ function StaffEditor({ row, canSetRole, saving, onCancel, onSave }: {
           {tr("saveEditsButton")}
         </button>
       </div>
+      {onDeactivate && (
+        <div className="border-t border-line pt-3">
+          <button type="button" onClick={onDeactivate} disabled={deactivating}
+            className="min-h-11 w-full rounded-lg border border-warning bg-warning-tint px-3 text-sm font-semibold text-warning-ink disabled:opacity-50">
+            {tr("deactivateManagerButton")}
+          </button>
+        </div>
+      )}
     </div>
   );
 }

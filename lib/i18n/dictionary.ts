@@ -156,6 +156,7 @@ export const dict = {
   createAccountButton: { th: "สร้างบัญชี", my: "အကောင့် ဖန်တီးရန်", en: "Create account" },
 
   inactiveBadge: { th: "ปิดใช้งานแล้ว", my: "ပိတ်ထားသည်", en: "Deactivated" },
+  moreOptions: { th: "ตัวเลือกเพิ่มเติม", my: "နောက်ထပ် ရွေးချယ်စရာများ", en: "More options" },
   deactivateWorkerButton: { th: "🚫 ปิดใช้งานคนงานนี้", my: "🚫 ဤအလုပ်သမားကို ပိတ်ရန်", en: "🚫 Deactivate this worker" },
   reactivateWorkerButton: { th: "♻️ เปิดใช้งานอีกครั้ง", my: "♻️ ပြန်လည်အသုံးပြုရန်", en: "♻️ Reactivate" },
   deactivateWorkerTitle: { th: "ปิดใช้งานคนงานนี้?", my: "ဤအလုပ်သမားကို ပိတ်မလား?", en: "Deactivate this worker?" },

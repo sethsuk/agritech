@@ -59,3 +59,4 @@ certificates/
 
 # Claude Code worktrees (one per parallel task, see docs/TODO.md)
 .claude/worktrees/
+/backups/

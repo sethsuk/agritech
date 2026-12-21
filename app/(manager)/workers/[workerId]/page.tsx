@@ -320,16 +320,26 @@ export default function ManagerWorkerDetailPage() {
         )}
       </div>
 
-      <button
-        type="button"
-        onClick={() => setConfirmToggle(true)}
-        disabled={patch.isPending}
-        className={`h-12 w-full rounded-lg text-sm font-semibold disabled:opacity-50 ${
-          worker.active ? "border border-warning bg-warning-tint text-warning-ink" : "bg-primary text-white"
-        }`}
-      >
-        {worker.active ? tr("deactivateWorkerButton") : tr("reactivateWorkerButton")}
-      </button>
+      {/* Deactivating is rare and serious: tucked into a closed section (owner, Dec 2026).
+          Reactivating a deactivated worker stays one tap. */}
+      {worker.active ? (
+        <details data-testid="worker-more-options" className="rounded-lg border border-line bg-surface">
+          <summary className="flex min-h-12 cursor-pointer items-center px-5 text-sm font-semibold text-muted">
+            ⚙️ {tr("moreOptions")}
+          </summary>
+          <div className="border-t border-line p-5">
+            <button type="button" onClick={() => setConfirmToggle(true)} disabled={patch.isPending}
+              className="h-12 w-full rounded-lg border border-warning bg-warning-tint text-sm font-semibold text-warning-ink disabled:opacity-50">
+              {tr("deactivateWorkerButton")}
+            </button>
+          </div>
+        </details>
+      ) : (
+        <button type="button" onClick={() => setConfirmToggle(true)} disabled={patch.isPending}
+          className="h-12 w-full rounded-lg bg-primary text-sm font-semibold text-white disabled:opacity-50">
+          {tr("reactivateWorkerButton")}
+        </button>
+      )}
 
       <ConfirmDialog
         open={confirmToggle}

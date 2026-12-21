@@ -58,6 +58,10 @@ test.describe.serial("owner: create, view, and remove a manager", () => {
   test("owner deactivates the new manager", async ({ page }) => {
     await page.goto("/managers");
     const row = page.getByTestId("manager-row").filter({ hasText: displayName });
+    // The row shows their work stats; Deactivate lives inside Edit, not on the row.
+    await expect(row.getByTestId("worker-stats").or(row.getByText(th("noDataYet")))).toBeVisible();
+    await expect(row.getByRole("button", { name: th("deactivateManagerButton") })).toHaveCount(0);
+    await row.getByTestId("staff-edit").click();
     await row.getByRole("button", { name: th("deactivateManagerButton") }).click();
     await page.getByRole("dialog").getByRole("button", { name: th("deactivateManagerButton") }).click();
 

@@ -53,6 +53,9 @@ test.describe.serial("manager: create, adjust, and deactivate a worker", () => {
     // client fetch can be slow under load, separate from the click/render assertions.
     await page.waitForURL(/\/workers\/[^/]+$/);
 
+    // Deactivate is tucked into "More options" (owner, Dec 2026) — not on the page until opened.
+    await expect(page.getByRole("button", { name: th("deactivateWorkerButton") })).toBeHidden();
+    await page.getByText(th("moreOptions")).click();
     await page.getByRole("button", { name: th("deactivateWorkerButton") }).click();
     await page.getByRole("dialog").getByRole("button", { name: th("deactivateWorkerButton") }).click();
     await expect(page.getByText(th("deactivatedWorkerToast"))).toBeVisible();
