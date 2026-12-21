@@ -34,8 +34,8 @@ describe("zones B to E (the farm's sheets, Dec 2026)", () => {
     expect(count("B")).toBe(52);
     expect(count("C")).toBe(78);
     expect(count("D")).toBe(256);
-    expect(count("EL")).toBe(89);
-    expect(count("ER")).toBe(291);
+    expect(count("EL")).toBe(85); // 89 on the sheet, minus EL1-16..19: no trees behind those labels (farm, 21 Dec 2026)
+    expect(count("ER")).toBe(290); // 291 on the sheet, minus ER16-11 (same)
     // No age or variety in the sheets: left blank, never guessed.
     expect(trees.filter((t) => t.parsed.zone !== "A").every((t) => !t.planted_date && !t.variety)).toBe(true);
   });
