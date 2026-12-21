@@ -67,8 +67,17 @@ test.describe("post-harvest care plan", () => {
     await expect(ph02).toContainText(th("todoOverdue", { n: 17 }));
     await expect(plan.getByTestId("plan-todo").filter({ hasText: "PH-07" })).toBeVisible();
 
+    // PH-07 feeds the tree: its form asks what was used.
+    await plan.getByTestId("plan-todo").filter({ hasText: "PH-07" }).click();
+    await expect(page.getByTestId("plan-step-header")).toContainText("PH-07");
+    await expect(page.getByText("ปุ๋ย/สาร/วัสดุที่ใช้ (ถ้ามี)")).toBeVisible();
+    await go(page, `/tree/${treeId}`);
+
     await ph02.click();
     await expect(page.getByTestId("plan-step-header")).toContainText("PH-02");
+    // Pruning is hands-on work (040; owner, Dec 2026): no product picker.
+    await expect(page.getByText("รูปงานที่ทำ")).toBeVisible();
+    await expect(page.getByText("ปุ๋ย/สาร/วัสดุที่ใช้ (ถ้ามี)")).toHaveCount(0);
     await addPhoto(page, "รูปงานที่ทำ");
     await submitTask(page);
     await expect(page).toHaveURL(new RegExp(`/tree/${treeId}\\?saved=1$`));

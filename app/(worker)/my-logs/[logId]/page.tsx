@@ -101,6 +101,7 @@ export default function MyLogDetailPage() {
             taskType={root.task_type}
             currentFormData={currentFormData}
             onDone={done}
+            hideProduct={trailQuery.data?.hideProduct}
             sticky
           />
         )}

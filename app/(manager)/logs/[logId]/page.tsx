@@ -141,6 +141,7 @@ export default function LogDetailPage() {
                 taskType={root.task_type}
                 currentFormData={values}
                 onDone={amended}
+                hideProduct={detail.data.hideProduct}
               />
             </>
           )}

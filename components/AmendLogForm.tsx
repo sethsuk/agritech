@@ -30,7 +30,7 @@ export type AmendMode = "correct" | "void";
  * appended. `sticky` pins the submit button to the bottom of the screen (worker phones).
  */
 export function AmendLogForm({
-  mode, endpoint, taskDef, taskType, currentFormData, onDone, sticky = false,
+  mode, endpoint, taskDef: fullDef, taskType, currentFormData, onDone, sticky = false, hideProduct = false,
 }: {
   mode: AmendMode;
   endpoint: string;
@@ -39,8 +39,13 @@ export function AmendLogForm({
   currentFormData: Record<string, unknown>;
   onDone: () => void;
   sticky?: boolean;
+  /** The record's step uses no product (040): no product picker (an existing value is kept). */
+  hideProduct?: boolean;
 }) {
   const { lang, tr } = useT();
+  const taskDef = hideProduct
+    ? { ...fullDef, fields: fullDef.fields.filter((f) => f.type !== "product_picker") }
+    : fullDef;
   const [formData, setFormData] = useState<Record<string, unknown>>(() => ({ ...currentFormData }));
   const [reason, setReason] = useState("");
   const [reasonError, setReasonError] = useState(false);

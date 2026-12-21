@@ -445,6 +445,16 @@ ON CONFLICT (step_id) DO UPDATE SET
   action_th = EXCLUDED.action_th, action_my = EXCLUDED.action_my, action_en = EXCLUDED.action_en,
   suggested_products = EXCLUDED.suggested_products, confirmed = EXCLUDED.confirmed, active = TRUE;
 
+-- Hands-on treat steps: no product picker on the form (040; owner, 21 Dec 2026). The step's
+-- instructions are shown above the form; the worker sends photos of the work and a note.
+-- Steps that need a product the register lacks (root_rot_w4, scale_d0b, soil_alkaline_w2)
+-- keep the picker until the farm names what it buys.
+UPDATE public.problem_steps SET no_product = step_id IN (
+  'root_rot_w1', 'base_rot_w1', 'pink_disease_d0', 'fruit_rot_d0', 'sunburn_d0', 'sunburn_d0b',
+  'fruit_borer_d0', 'scale_d0', 'moles_w1', 'stunting_w1', 'nutrient_deficiency_w1',
+  'soil_acidic_d0', 'soil_alkaline_d0', 'leaf_flush_d0'
+);
+
 -- Every suggested product must exist (suggested_products is an array, so no real FK).
 DO $$
 DECLARE bad TEXT;
