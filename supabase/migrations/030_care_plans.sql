@@ -149,7 +149,7 @@ FROM public.care_plans p
 JOIN public.care_plan_steps s ON s.plan_type_id = p.plan_type_id AND s.active
 LEFT JOIN LATERAL (
   SELECT l.log_id, l.submitted_at, l.form_data->>'outcome' AS outcome,
-         EXISTS (SELECT 1 FROM public.users u WHERE u.id = l.worker_id AND u.role IN ('manager', 'owner')) AS by_staff
+         EXISTS (SELECT 1 FROM public.users u WHERE u.id = l.worker_id AND u.role <> 'worker') AS by_staff
   FROM public.care_plan_logs l
   WHERE l.plan_id = p.plan_id AND l.plan_step_id = s.step_id
   ORDER BY l.submitted_at DESC LIMIT 1
@@ -384,7 +384,7 @@ BEGIN
     RETURN jsonb_build_object('error', 'invalid_step');
   END IF;
   IF v_step.staff_only AND NOT EXISTS (
-    SELECT 1 FROM public.users WHERE id = p_worker AND role IN ('manager', 'owner')
+    SELECT 1 FROM public.users WHERE id = p_worker AND role <> 'worker'
   ) THEN
     RETURN jsonb_build_object('error', 'step_staff_only');
   END IF;

@@ -3,7 +3,9 @@
 
 import type { Side } from "@/lib/treeId";
 
-export type UserRole = "worker" | "manager" | "owner";
+/** UI names: worker, supervisor (`manager`), admin, owner. Admins and owners see the whole
+ *  farm; a supervisor only their `zone_sides` (039). */
+export type UserRole = "worker" | "manager" | "admin" | "owner";
 export type TreeStatus = "active" | "retired" | "dead";
 /** Why a set closed. All but "failed" are derived by sync_set() (014_functions.sql). */
 export type SetCloseReason = "harvested_out" | "final_pick" | "all_dropped" | "failed" | "bloom_voided";
@@ -116,8 +118,10 @@ export interface DbUser {
   /** English spelling of the name (013); shown in brackets after display_name. */
   display_name_en: string | null;
   /** FALSE = a staff account kept out of field work: no workers row, so it's in no worker
-   *  list or assign picker (027 skips it). Only the hidden dev supervisor. */
+   *  list or assign picker (027 skips it). */
   field_work: boolean;
+  /** A supervisor's zone sides (zoneKey: "AL", "D", …; 039). Only read for role `manager`. */
+  zone_sides: string[] | null;
   created_at: string;
   updated_at: string;
 }
@@ -127,6 +131,8 @@ export interface DbWorker {
   language: WorkerLanguage;
   assigned_zones: string[];
   active: boolean;
+  /** The worker's team: their supervisor's user id (039). */
+  supervisor_id: string | null;
   trust_tier: WorkerTrustTier;
   trust_tier_set_by: string;
   trust_tier_changed_at: string;
@@ -704,7 +710,7 @@ export interface Database {
         Returns: RpcResult;
       };
       void_task_log: { Args: { p_log_id: string; p_actor: string; p_staff: boolean; p_reason: string }; Returns: RpcResult };
-      dashboard_snapshot: { Args: { p_stale_days: number }; Returns: unknown };
+      dashboard_snapshot: { Args: { p_stale_days?: number; p_sides?: string[] | null }; Returns: unknown };
       manager_set_failed: { Args: { p_set: string; p_failed: boolean }; Returns: RpcResult };
       manager_start_care_plan: {
         Args: {
@@ -729,11 +735,11 @@ export interface Database {
         Returns: RpcResult;
       };
       fruit_by_grade: {
-        Args: { p_since?: string | null; p_zone?: string | null; p_side?: string | null; p_worker?: string | null; p_status?: ValidationStatus | null };
+        Args: { p_since?: string | null; p_zone?: string | null; p_side?: string | null; p_worker?: string | null; p_status?: ValidationStatus | null; p_sides?: string[] | null };
         Returns: Record<string, number>;
       };
       log_total: {
-        Args: { p_since?: string | null; p_zone?: string | null; p_side?: string | null; p_task?: string | null; p_worker?: string | null; p_status?: ValidationStatus | null };
+        Args: { p_since?: string | null; p_zone?: string | null; p_side?: string | null; p_task?: string | null; p_worker?: string | null; p_status?: ValidationStatus | null; p_sides?: string[] | null };
         Returns: number;
       };
     };

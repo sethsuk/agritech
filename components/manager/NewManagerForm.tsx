@@ -9,11 +9,18 @@ import { errorMessage } from "@/lib/i18n/labels";
 import { api, errorBody } from "@/lib/client/api";
 import { qk } from "@/lib/client/queries";
 import { FormField, RequiredLegend } from "@/components/FormField";
+import { ZoneCheckboxes } from "@/components/manager/ZoneCheckboxes";
+import { creatableRoles } from "@/lib/auth/hierarchy";
+import type { UserRole } from "@/types/database";
 
 interface CreatedManager { displayName: string; username: string; password: string }
 
-export function NewManagerForm() {
+/** Add an admin (owners only) or a supervisor, with a supervisor's zones. */
+export function NewManagerForm({ viewerRole }: { viewerRole: UserRole }) {
   const { lang, tr } = useT();
+  const roles = creatableRoles(viewerRole).filter((r): r is "admin" | "manager" => r === "admin" || r === "manager");
+  const [role, setRole] = useState<"admin" | "manager">("manager");
+  const [zoneSides, setZoneSides] = useState<string[]>([]);
   const queryClient = useQueryClient();
   const [displayName, setDisplayName] = useState("");
   const [displayNameEn, setDisplayNameEn] = useState("");
@@ -39,7 +46,10 @@ export function NewManagerForm() {
     try {
       const data = await api<{ manager: CreatedManager }>("/api/owner/managers", {
         method: "POST",
-        json: { displayName: displayName.trim(), displayNameEn: displayNameEn.trim() || undefined, username: u, password },
+        json: {
+          displayName: displayName.trim(), displayNameEn: displayNameEn.trim() || undefined, username: u, password,
+          role, zoneSides: role === "manager" ? zoneSides : [],
+        },
       });
       queryClient.invalidateQueries({ queryKey: qk.managers });
       toast.success(tr("managerCreatedToast"));
@@ -52,7 +62,7 @@ export function NewManagerForm() {
   }
 
   function resetForm() {
-    setDisplayName(""); setDisplayNameEn(""); setUsername(""); setPassword("");
+    setDisplayName(""); setDisplayNameEn(""); setUsername(""); setPassword(""); setRole("manager"); setZoneSides([]);
     setSubmitted(false); setCreated(null); setCopied(false);
   }
 
@@ -109,6 +119,14 @@ export function NewManagerForm() {
 
       <form onSubmit={handleSubmit} noValidate className="space-y-4 rounded-lg border border-line bg-surface p-5">
         <RequiredLegend />
+        {roles.length > 1 && (
+          <FormField htmlFor="mgr-role" label={tr("staffRoleLabel")} required>
+            <select id="mgr-role" value={role} onChange={(e) => setRole(e.target.value as "admin" | "manager")}
+              className="h-12 w-full rounded-lg border border-line bg-surface px-4 text-base focus:border-primary focus:outline-none">
+              {roles.map((r) => <option key={r} value={r}>{tr(r === "admin" ? "roleAdmin" : "roleSupervisor")}</option>)}
+            </select>
+          </FormField>
+        )}
         <FormField htmlFor="mgr-name" label={tr("colName")} required error={submitted && !displayName.trim() ? tr("err_bad_request") : undefined}>
           <input id="mgr-name" type="text" value={displayName} onChange={(e) => setDisplayName(e.target.value)} required
             className="h-12 w-full rounded-lg border border-line px-4 text-base focus:border-primary focus:outline-none" />
@@ -139,6 +157,13 @@ export function NewManagerForm() {
           <input id="mgr-password" type="text" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} required
             className="h-12 w-full rounded-lg border border-line px-4 text-base focus:border-primary focus:outline-none" />
         </FormField>
+        {role === "manager" && (
+          <div>
+            <p className="mb-1 text-sm font-semibold text-ink">{tr("staffZonesLabel")}</p>
+            <p className="mb-2 text-xs text-muted">{tr("staffZonesHint")}</p>
+            <ZoneCheckboxes value={zoneSides} onChange={setZoneSides} idPrefix="new-zones" />
+          </div>
+        )}
         <button type="submit" disabled={submitting}
           className="h-12 w-full rounded-lg bg-primary text-base font-semibold text-white transition active:bg-primary-press disabled:bg-surface-press">
           {submitting ? tr("creatingAccount") : tr("createAccountButton")}

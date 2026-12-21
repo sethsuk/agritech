@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireStaff } from "@/lib/auth/gate";
 import { fetchAll } from "@/lib/supabase/fetchAll";
+import { scopeOrFilter, treeInScope } from "@/lib/auth/scope";
 
 // GET /api/manager/alerts — every active alert plus the most recent closed ones, in one
 // response. The page filters by status client-side, so switching tabs needs no request.
@@ -10,18 +11,28 @@ import { fetchAll } from "@/lib/supabase/fetchAll";
 const CLOSED_LIMIT = 300;
 
 // task_logs(case_id): a problem alert links to its case page rather than the log.
-const SELECT = "*, trees(tree_id, zone, side), workers(worker_id, users(display_name, display_name_en)), task_logs(case_id)";
+const SELECT = "*, trees(tree_id, zone, side), workers(worker_id, users!worker_id(display_name, display_name_en)), task_logs(case_id)";
+// The same, inner-joined on the tree — for a supervisor's zone filter on the tree.
+const SELECT_IN_TREES = "*, trees!inner(tree_id, zone, side), workers(worker_id, users!worker_id(display_name, display_name_en)), task_logs(case_id)";
 
 export async function GET() {
   const gate = await requireStaff();
   if (!gate.ok) return gate.response;
-  const { admin } = gate;
+  const { admin, scope } = gate;
+  // A supervisor sees only alerts on trees in their zones (an inner join on the tree);
+  // alerts with no tree reach the whole-farm view only.
+  const filter = scope === null ? null : scopeOrFilter(scope, { zone: "zone", side: "side" });
+  if (scope !== null && !filter) return NextResponse.json({ alerts: [] });
+  const plain = () => admin.from("alerts").select(SELECT);
+  const base = (): ReturnType<typeof plain> => filter
+    ? admin.from("alerts").select(SELECT_IN_TREES).or(filter, { referencedTable: "trees" }) as unknown as ReturnType<typeof plain>
+    : plain();
 
   const [active, closed] = await Promise.all([
     // Every active alert — paged past PostgREST's 1000-row cap.
-    fetchAll((from, to) => admin.from("alerts").select(SELECT).in("status", ["open", "reviewed"])
+    fetchAll((from, to) => base().in("status", ["open", "reviewed"])
       .order("created_at", { ascending: false }).order("alert_id").range(from, to)),
-    admin.from("alerts").select(SELECT).in("status", ["resolved", "dismissed"])
+    base().in("status", ["resolved", "dismissed"])
       .order("resolution_resolved_at", { ascending: false, nullsFirst: false })
       .limit(CLOSED_LIMIT),
   ]);
@@ -42,12 +53,16 @@ const PatchSchema = z.object({
 export async function PATCH(request: Request) {
   const gate = await requireStaff();
   if (!gate.ok) return gate.response;
-  const { admin, userId } = gate;
+  const { admin, userId, scope } = gate;
 
   const body = await request.json().catch(() => null);
   const parsed = PatchSchema.safeParse(body);
   if (!parsed.success) return NextResponse.json({ error: "bad_request" }, { status: 400 });
   const { alertId, status, notes } = parsed.data;
+  if (scope !== null) {
+    const { data: a } = await admin.from("alerts").select("tree_id").eq("alert_id", alertId).maybeSingle();
+    if (!a || !(await treeInScope(admin, a.tree_id, scope))) return NextResponse.json({ error: "not_found" }, { status: 404 });
+  }
 
   // Reopening clears the resolution so the alert reads as genuinely open again.
   const update = status === "open" || status === "reviewed"

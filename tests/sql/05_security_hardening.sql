@@ -20,7 +20,7 @@ BEGIN
 
   -- Every write RPC stays server-only.
   ASSERT NOT has_function_privilege('authenticated', 'public.submit_task_log(jsonb)', 'EXECUTE'), 'submit_task_log is callable by users';
-  ASSERT NOT has_function_privilege('anon', 'public.dashboard_snapshot(integer)', 'EXECUTE'), 'dashboard_snapshot is callable by anon';
+  ASSERT NOT has_function_privilege('anon', 'public.dashboard_snapshot(integer, text[])', 'EXECUTE'), 'dashboard_snapshot is callable by anon';
 
   ASSERT NOT EXISTS (SELECT 1 FROM pg_policies WHERE schemaname = 'public' AND roles = '{public}'),
     'a policy still applies to PUBLIC (should be TO authenticated)';

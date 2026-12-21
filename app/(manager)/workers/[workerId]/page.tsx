@@ -7,7 +7,10 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { useT } from "@/lib/i18n/LanguageContext";
 import { errorMessage, flagLabel, taskLabel, validationStatusLabel } from "@/lib/i18n/labels";
-import { useTaskDefs, useWorkerDetail, qk } from "@/lib/client/queries";
+import { useTaskDefs, useWorkerDetail, useWorkers, qk } from "@/lib/client/queries";
+import { useStaffViewer } from "@/components/manager/StaffContext";
+import { isAccountAdmin } from "@/lib/auth/hierarchy";
+import { personName } from "@/lib/personName";
 import { api, errorBody } from "@/lib/client/api";
 import { LANGUAGES } from "@/lib/client/languages";
 import { formatAvgCompletion, formatFlagRate } from "@/lib/derived/reliability";
@@ -19,7 +22,7 @@ import { InfoTip } from "@/components/InfoTip";
 import { ErrorState } from "@/components/QueryState";
 import type { WorkerLanguage, WorkerTrustTier } from "@/types/database";
 
-type Patch = Partial<{ displayName: string; displayNameEn: string; language: WorkerLanguage; active: boolean; trustTier: WorkerTrustTier; pin: string }>;
+type Patch = Partial<{ displayName: string; displayNameEn: string; language: WorkerLanguage; active: boolean; trustTier: WorkerTrustTier; pin: string; supervisorId: string | null }>;
 
 export default function ManagerWorkerDetailPage() {
   const { workerId } = useParams<{ workerId: string }>();
@@ -27,6 +30,10 @@ export default function ManagerWorkerDetailPage() {
   const queryClient = useQueryClient();
   const detail = useWorkerDetail(workerId);
   const taskDefs = useTaskDefs();
+  const viewer = useStaffViewer();
+  // The teams to pick from: active supervisors (they have a workers row too, 027).
+  const workers = useWorkers();
+  const supervisors = (workers.data ?? []).filter((w) => w.users?.role === "manager" && w.active);
 
   const [displayName, setDisplayName] = useState("");
   const [displayNameEn, setDisplayNameEn] = useState("");
@@ -150,6 +157,21 @@ export default function ManagerWorkerDetailPage() {
           </Link>
         </div>
       </div>
+
+      {/* Team (owners and admins; a supervisor's list is only their own team anyway) */}
+      {isAccountAdmin(viewer?.role) && worker.users?.role === "worker" && (
+        <div className="mb-4 rounded-lg border border-line bg-surface p-5">
+          <label htmlFor="worker-team" className="mb-3 inline-flex items-center gap-1 text-sm font-semibold text-body">
+            👥 {tr("teamLabel")} <InfoTip text={tr("help_team")} />
+          </label>
+          <select id="worker-team" data-testid="worker-team-select" value={worker.supervisor_id ?? ""} disabled={patch.isPending}
+            onChange={(e) => run({ supervisorId: e.target.value || null }, "savedToast")}
+            className="h-12 w-full rounded-lg border border-line bg-surface px-3 text-base disabled:opacity-50">
+            <option value="">{tr("noTeam")}</option>
+            {supervisors.map((s) => <option key={s.worker_id} value={s.worker_id}>{tr("teamOf", { name: personName(s.users) })}</option>)}
+          </select>
+        </div>
+      )}
 
       {/* Trust tier */}
       <div className="mb-4 rounded-lg border border-line bg-surface p-5">

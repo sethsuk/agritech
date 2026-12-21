@@ -8,7 +8,7 @@ import { useQuery, keepPreviousData, type QueryClient } from "@tanstack/react-qu
 import { api } from "./api";
 import type { Side } from "@/lib/treeId";
 import type { ProblemCountRow } from "@/lib/derived/problemOwners";
-import type { CaseAssignee, DbZoneSpray, TodayPlanTree, AlertCategory, AlertStatus, AlertTier, CarePlanState, CareTodo, CaseTodo, DbAlert, DbProblemCaseAction, DbProblemType, DbTaskDefinition, DbTree, EffectiveTaskLog, ProblemCaseListRow, ProblemCaseLog, ProblemCaseState, SetState, TreeSummary, ValidationStatus, WorkerLanguage, WorkerProblemTimeliness, WorkerTrustTier, ZoneTodo } from "@/types/database";
+import type { CaseAssignee, DbZoneSpray, TodayPlanTree, AlertCategory, AlertStatus, AlertTier, CarePlanState, CareTodo, CaseTodo, DbAlert, DbProblemCaseAction, DbProblemType, DbTaskDefinition, DbTree, EffectiveTaskLog, ProblemCaseListRow, ProblemCaseLog, ProblemCaseState, SetState, TreeSummary, UserRole, ValidationStatus, WorkerLanguage, WorkerProblemTimeliness, WorkerTrustTier, ZoneTodo } from "@/types/database";
 import type { WorkerReliability } from "@/lib/derived/reliability";
 
 export const qk = {
@@ -237,8 +237,10 @@ export interface WorkerRow {
   language: WorkerLanguage;
   active: boolean;
   trust_tier: WorkerTrustTier;
+  /** Their team: the supervisor's user id (039). */
+  supervisor_id: string | null;
   created_at: string;
-  users: { display_name: string; display_name_en: string | null; role: "worker" | "manager" | "owner" } | null;
+  users: { display_name: string; display_name_en: string | null; role: UserRole } | null;
   reliability: WorkerReliability;
   /** Live problems assigned to them and how many are overdue (037 worker_problem_load). */
   problemLoad: { assigned: number; overdue: number };
@@ -254,7 +256,7 @@ export function useWorkers() {
 export interface WorkerDetail {
   worker: {
     worker_id: string; language: WorkerLanguage; active: boolean; trust_tier: WorkerTrustTier;
-    trust_tier_set_by: string; trust_tier_changed_at: string;
+    trust_tier_set_by: string; trust_tier_changed_at: string; supervisor_id: string | null;
     users: { id: string; display_name: string; display_name_en: string | null; role: string } | null;
   };
   recentLogs: Pick<EffectiveTaskLog, "log_id" | "task_def_id" | "task_type" | "tree_id" | "submitted_at" | "validation_status" | "validation_flags">[];
@@ -390,7 +392,11 @@ export function useLogDetail(logId: string) {
 
 // --- Owner: managers ---
 
-export interface ManagerRow { id: string; displayName: string; email: string | null; active: boolean }
+/** The Staff page's rows: admins and supervisors (role `manager`) with a supervisor's zones. */
+export interface ManagerRow {
+  id: string; role: "admin" | "manager"; zoneSides: string[];
+  displayName: string; email: string | null; active: boolean;
+}
 
 export function useManagers() {
   return useQuery({

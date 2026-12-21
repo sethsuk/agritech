@@ -15,5 +15,6 @@ CREATE TYPE alert_category AS ENUM ('farm_health', 'fraud_signal', 'inactivity',
 CREATE TYPE alert_status AS ENUM ('open', 'reviewed', 'resolved', 'dismissed');
 CREATE TYPE validation_status AS ENUM ('passed', 'flagged', 'rejected');
 CREATE TYPE severity AS ENUM ('none', 'mild', 'moderate', 'severe');
-CREATE TYPE user_role AS ENUM ('worker', 'manager', 'owner');
+-- 'admin' (038): between a supervisor (manager) and the owner. Existing DBs get it from 038.
+CREATE TYPE user_role AS ENUM ('worker', 'manager', 'admin', 'owner');
 CREATE TYPE generation_color AS ENUM ('red', 'blue', 'yellow', 'white');

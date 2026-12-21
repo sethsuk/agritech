@@ -7,7 +7,11 @@ import { toast } from "sonner";
 import { useT } from "@/lib/i18n/LanguageContext";
 import { errorMessage } from "@/lib/i18n/labels";
 import { api, errorBody } from "@/lib/client/api";
-import { qk } from "@/lib/client/queries";
+import { qk, useWorkers } from "@/lib/client/queries";
+import { useStaffViewer } from "@/components/manager/StaffContext";
+import { isAccountAdmin } from "@/lib/auth/hierarchy";
+import { personName } from "@/lib/personName";
+import { InfoTip } from "@/components/InfoTip";
 import { LANGUAGES } from "@/lib/client/languages";
 import { FormField, RequiredLegend } from "@/components/FormField";
 
@@ -25,7 +29,13 @@ export default function NewWorkerPage() {
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [language, setLanguage] = useState<"my" | "th" | "en">("my");
-  // const [zones, setZones] = useState("A"); // workers currently see all zones — not asked at creation
+  // The team: owners and admins pick one; a supervisor's new worker joins their own team
+  // (the API decides that, whatever is sent).
+  const viewer = useStaffViewer();
+  const picksTeam = isAccountAdmin(viewer?.role);
+  const workers = useWorkers();
+  const supervisors = (workers.data ?? []).filter((w) => w.users?.role === "manager" && w.active);
+  const [supervisorId, setSupervisorId] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [created, setCreated] = useState<CreatedWorker | null>(null);
   const [copied, setCopied] = useState(false);
@@ -49,7 +59,8 @@ export default function NewWorkerPage() {
     try {
       const data = await api<{ worker: CreatedWorker }>("/api/manager/workers", {
         method: "POST",
-        json: { displayName: displayName.trim(), displayNameEn: displayNameEn.trim() || undefined, username: usernameTrimmed, password, language },
+        json: { displayName: displayName.trim(), displayNameEn: displayNameEn.trim() || undefined, username: usernameTrimmed, password, language,
+          ...(picksTeam ? { supervisorId: supervisorId || null } : {}) },
       });
       queryClient.invalidateQueries({ queryKey: qk.workers });
       toast.success(tr("workerCreatedToast"));
@@ -226,6 +237,18 @@ export default function NewWorkerPage() {
           </div>
         </div>
 
+        {picksTeam && (
+          <FormField htmlFor="new-worker-team" label={`👥 ${tr("teamLabel")}`}>
+            <div className="flex items-center gap-2">
+              <select id="new-worker-team" data-testid="new-worker-team" value={supervisorId} onChange={(e) => setSupervisorId(e.target.value)}
+                className="h-12 w-full rounded-lg border border-line bg-surface px-3 text-base focus:border-primary focus:outline-none">
+                <option value="">{tr("noTeam")}</option>
+                {supervisors.map((s) => <option key={s.worker_id} value={s.worker_id}>{tr("teamOf", { name: personName(s.users) })}</option>)}
+              </select>
+              <InfoTip text={tr("help_team")} />
+            </div>
+          </FormField>
+        )}
 
         <button
           type="submit"

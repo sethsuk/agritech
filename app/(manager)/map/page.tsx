@@ -68,7 +68,10 @@ export default function MapPage() {
       {query && !ready && <ErrorState error={query.error} onRetry={() => query.refetch()} />}
       {!ready && !query && <div className="h-96 animate-pulse rounded-lg bg-surface-alt" />}
 
-      {ready && (
+      {ready && zoneA.length === 0 && (
+        <div data-testid="map-empty" className="rounded-lg border border-line bg-surface p-8 text-center text-muted">{tr("mapNoZoneA")}</div>
+      )}
+      {ready && zoneA.length > 0 && (
         <>
           <div className="mb-2 flex flex-wrap items-center gap-4 text-sm text-body">
             <span className="flex items-center gap-1.5"><span aria-hidden className="inline-block h-3.5 w-3.5 rounded-full bg-warning" />{tr("mapLegendProblem", { n: problemTrees.length })}</span>

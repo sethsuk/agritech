@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireStaff } from "@/lib/auth/gate";
+import { itemInScope } from "@/lib/auth/scope";
 
 // PATCH /api/manager/sets/:setId  { failed: true }  — close an open set by hand as failed
 //                                 { failed: false } — reopen a set a manager closed
@@ -15,6 +16,7 @@ export async function PATCH(request: Request, ctx: { params: Promise<{ setId: st
   const { setId } = await ctx.params;
   const gate = await requireStaff();
   if (!gate.ok) return gate.response;
+  if (!(await itemInScope(gate.admin, "sets", setId, gate.scope))) return NextResponse.json({ error: "not_found" }, { status: 404 });
 
   const parsed = Body.safeParse(await request.json().catch(() => null));
   if (!parsed.success || !/^[0-9a-f-]{36}$/i.test(setId)) {

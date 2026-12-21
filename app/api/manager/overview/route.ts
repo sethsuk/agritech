@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { requireStaff } from "@/lib/auth/gate";
 import { STALE_TREE_DAYS } from "@/lib/server/config";
 import { rangeStart } from "@/lib/time";
+import { inScope } from "@/lib/auth/scope";
 
 /**
  * GET /api/manager/overview
@@ -13,6 +14,8 @@ import { rangeStart } from "@/lib/time";
  *
  * It replaces a route that re-ran ~9 queries over ~5 sequential round trips on every
  * filter click and summed fruit in JS (silently capped at 1000 rows).
+ *
+ * A supervisor gets only their zones (`p_sides` = gate.scope; lib/auth/scope.ts).
  */
 
 
@@ -21,7 +24,7 @@ export async function GET() {
   if (!gate.ok) return gate.response;
 
   const [snap, fresh] = await Promise.all([
-    gate.admin.rpc("dashboard_snapshot", { p_stale_days: STALE_TREE_DAYS }),
+    gate.admin.rpc("dashboard_snapshot", { p_stale_days: STALE_TREE_DAYS, p_sides: gate.scope }),
     // Problems reported today and still live, for the "new today" tile (farm, Dec 2026). A
     // handful of rows by date; loading the whole Problems list here doubled the dashboard's
     // database work (and timed out on the dev project).
@@ -33,6 +36,6 @@ export async function GET() {
     console.error("dashboard_snapshot failed:", snap.error ?? fresh.error);
     return NextResponse.json({ error: "server_error" }, { status: 500 });
   }
-  const newProblems = (fresh.data ?? []).flatMap((r) => (r.trees ? [r.trees] : []));
+  const newProblems = (fresh.data ?? []).flatMap((r) => (r.trees && inScope(r.trees, gate.scope) ? [r.trees] : []));
   return NextResponse.json({ ...(snap.data as Record<string, unknown>), newProblems });
 }

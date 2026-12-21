@@ -52,7 +52,7 @@ export async function GET(_req: Request, ctx: { params: Promise<{ id: string }> 
     ? await Promise.all([
         admin.from("problem_case_reporters").select("case_id, reporter_ids").in("case_id", caseIds)
           .returns<Pick<ProblemCaseReporters, "case_id" | "reporter_ids">[]>(),
-        admin.from("problem_case_assignments").select("case_id, worker_id, workers(users(display_name, display_name_en))").in("case_id", caseIds),
+        admin.from("problem_case_assignments").select("case_id, worker_id, workers(users!worker_id(display_name, display_name_en))").in("case_id", caseIds),
       ])
     : [{ data: [] }, { data: [] }];
   const mine = new Set((reporters ?? []).filter((r) => r.reporter_ids.includes(session.userId)).map((r) => r.case_id));
