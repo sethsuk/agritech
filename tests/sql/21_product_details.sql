@@ -1,11 +1,11 @@
--- The farm's product register is in (58 products, Dec 2026), each with its group, and the
+-- The farm's product register is in (58 products, Dec 2026, + R59–R62 added 21 Dec), each with its group, and the
 -- zone-spray kind mapping only uses real kinds (the check constraint) and covers the kinds
 -- the farm sprays most.
 DO $$
 DECLARE n INT; bad TEXT;
 BEGIN
   SELECT count(*) INTO n FROM products WHERE active;
-  ASSERT n = 58, 'expected 58 active products, got ' || n;
+  ASSERT n = 62, 'expected 62 active products, got ' || n;
   SELECT string_agg(product_id, ', ') INTO bad FROM products WHERE active AND product_group IS NULL;
   ASSERT bad IS NULL, 'products without a group: ' || bad;
   -- Every spray kind has at least one product listed.
