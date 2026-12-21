@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { requireFieldWork } from "@/lib/auth/gate";
 import type { DbTaskLog } from "@/types/database";
-import { stepHidesProduct } from "@/lib/server/stepProducts";
+import { logHidesProduct } from "@/lib/server/stepProducts";
 
 // GET /api/my-logs/:logId — one record's full audit trail: the original submission
 // plus every correction/void that amends it, oldest first. :logId may be the root
@@ -45,9 +45,7 @@ export async function GET(
 
   // The record's step uses no product (040): the correction form hides the picker.
   const root = trail.find((r) => r.log_id === rootId);
-  const hideProduct = await stepHidesProduct(admin, root?.plan_step_id
-    ? { stepId: root.plan_step_id, planStep: true }
-    : { stepId: root?.step_id, planStep: false });
+  const hideProduct = await logHidesProduct(admin, root);
 
   return NextResponse.json({ rootLogId: rootId, trail, hideProduct });
 }

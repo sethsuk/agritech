@@ -83,8 +83,9 @@ async function concurrencyTest() {
        VALUES ($1, $2, 18.75, 98.95, 'Z', 'L', 1, 1, '2020-01-01', 'Monthong')`,
       [tree, `QR_${tree}_v1`],
     );
-    const bloom = await submit(a, "bloom_log", "bloom_log_v1", { color: "red", flower_count: 10 }, 1);
-    const setId = bloom.set_id;
+    await submit(a, "bloom_log", "bloom_log_v1", {}, 0); // the season's first bloom (041)
+    const ribbon = await submit(a, "ribbon_tag", "ribbon_tag_v1", { ribbon_counts: { red: 10 } }, 1);
+    const setId = ribbon.set_id;
     const h1 = await submit(a, "harvest", "harvest_log_v1", { set_id: setId, grade_counts: { A: 5 } }, 2);
 
     await a.query("BEGIN");

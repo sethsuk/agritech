@@ -6,7 +6,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { t, taskDisplayName } from "@/lib/i18n/t";
 import { useT } from "@/lib/i18n/LanguageContext";
-import { errorMessage, fmt, rejectionMessage } from "@/lib/i18n/labels";
+import { colorName, errorMessage, fmt, rejectionMessage } from "@/lib/i18n/labels";
 import { dict } from "@/lib/i18n/dictionary";
 import { photoUrls } from "@/lib/photoValue";
 import { clearShareReport, saveShareReport } from "@/lib/client/shareReport";
@@ -50,6 +50,10 @@ function TaskForm() {
   const stepId = search.get("step");
   // Care-plan step (030): which plan; stepId is then the plan step (e.g. PH-07).
   const planId = search.get("plan");
+  // The bloom → harvest guide (041): "I did this" on a stage (+ its ribbon group), or a
+  // fruit count / harvest opened from a group's card (the group is preselected).
+  const stageId = search.get("stage");
+  const setParam = search.get("set");
   const router = useRouter();
   const queryClient = useQueryClient();
   const { lang, tr } = useT();
@@ -74,7 +78,8 @@ function TaskForm() {
   const [gps, setGps] = useState<GpsState>({ status: "reading" });
   const submittedRef = useRef(false);
   const [draftRestored, setDraftRestored] = useState(false);
-  const key = draftKey(treeId, taskDefId, caseId ?? planId, stepId);
+  const key = draftKey(treeId, taskDefId, caseId ?? planId ?? setParam, stepId ?? stageId);
+  const stage = stageId ? treeQuery.data?.stages.find((s) => s.stage_id === stageId) ?? null : null;
   const plan = planId ? treeQuery.data?.plans.find((p) => p.plan_id === planId) ?? null : null;
   const planStep = plan ? treeQuery.data?.planTodos.find((td) => td.plan_id === planId && td.step_id === stepId) ?? null : null;
   const pcase = treeQuery.data?.cases.find((c) => c.case_id === caseId) ?? null;
@@ -160,12 +165,26 @@ function TaskForm() {
       const qrScannedAt = scanFor(treeId)?.scannedAt ?? new Date().toISOString();
       setStartLog(await api<StartLogResponse>("/api/start-log", {
         method: "POST",
-        json: { treeId, taskDefId, qrScannedAt, previousToken, caseId: caseId ?? undefined, stepId: stepId ?? undefined, planId: planId ?? undefined },
+        json: {
+          treeId, taskDefId, qrScannedAt, previousToken, caseId: caseId ?? undefined, stepId: stepId ?? undefined, planId: planId ?? undefined,
+          stageId: stageId ?? undefined, setId: stageId && setParam ? setParam : undefined,
+        },
       }));
     } catch (err) {
       setStartError(err);
     }
-  }, [treeId, taskDefId, caseId, stepId, planId]);
+  }, [treeId, taskDefId, caseId, stepId, planId, stageId, setParam]);
+
+  // A fruit count / harvest opened from a ribbon group's card: that group is preselected
+  // (once, and only if the form has no value yet — a restored draft wins).
+  const preselected = useRef(false);
+  useEffect(() => {
+    if (preselected.current || !setParam || stageId || !baseDef) return;
+    const picker = baseDef.fields.find((f) => f.type === "set_picker");
+    if (!picker) return;
+    preselected.current = true;
+    setFormData((prev) => (prev[picker.field_id] === undefined ? { ...prev, [picker.field_id]: setParam } : prev));
+  }, [setParam, stageId, baseDef]);
   // On open, renew a restored draft's token rather than starting a new form.
   useEffect(() => { openForm(restoredToken.current); }, [openForm, key]);
 
@@ -259,12 +278,18 @@ function TaskForm() {
         // The plan closed, someone else logged this step, or it's a supervisor's step.
         toast.error(errorMessage(body, lang), { duration: 6000 });
         queryClient.invalidateQueries({ queryKey: qk.workerTree(treeId) });
+      } else if (["bloom_already_recorded", "no_bloom_recorded", "invalid_stage"].includes(body.error)) {
+        // The season changed meanwhile (someone else recorded it): back to the tree's guide.
+        toast.error(errorMessage(body, lang), { duration: 6000 });
+        queryClient.invalidateQueries({ queryKey: qk.workerTree(treeId) });
+      } else if (body.error === "empty_ribbons") {
+        showFieldError("ribbon_counts", errorMessage(body, lang));
       } else if (body.error === "case_not_open") {
         // Closed or retracted meanwhile: nothing to log against any more.
         toast.error(errorMessage(body, lang), { duration: 6000 });
         queryClient.invalidateQueries({ queryKey: qk.workerTree(treeId) });
       } else if (["ribbon_in_use", "set_not_open", "fruit_count_exceeds_remaining", "empty_harvest", "problem_already_open", "problem_already_reported"].includes(body.error)) {
-        const field = body.error === "ribbon_in_use" ? "color"
+        const field = body.error === "ribbon_in_use" ? (taskDef.task_type === "ribbon_tag" ? "ribbon_counts" : "color")
           : body.error === "fruit_count_exceeds_remaining" ? "fruit_count"
           : body.error === "empty_harvest" ? "grade_counts"
           : body.error === "problem_already_open" || body.error === "problem_already_reported" ? "problem_type" : "set_id";
@@ -374,6 +399,21 @@ function TaskForm() {
           </div>
         )}
 
+        {stage && (
+          // "I did this" on a growth stage (041): which stage, and what it asked for.
+          <div className="mb-4 rounded-lg border border-line bg-surface p-4" data-testid="stage-header">
+            <p className="text-lg font-bold text-ink">
+              <span aria-hidden>{stage.icon}</span> {t({ th: stage.name_th, my: stage.name_my, en: stage.name_en }, lang)}
+              {setParam && (() => {
+                const g = treeQuery.data?.sets.find((x) => x.set_id === setParam);
+                return g ? ` · ${colorName(g.color, lang)}` : "";
+              })()}
+            </p>
+            <p className="mt-1 text-base text-body">{t({ th: stage.todo_th, my: stage.todo_my, en: stage.todo_en }, lang)}</p>
+            {!stage.confirmed && <p className="mt-2 text-sm text-caution-ink">📝 {tr("stepDraftNote")}</p>}
+          </div>
+        )}
+
         {draftRestored && (
           <div role="status" className="mb-4 flex items-center justify-between gap-2 rounded-lg border border-status bg-status-tint p-3 text-sm text-status-ink">
             <span>↺ {tr("draftRestored")}</span>
@@ -393,7 +433,7 @@ function TaskForm() {
             fields={taskDef.fields}
             formData={formData}
             openSets={treeQuery.data?.sets ?? []}
-            suggestedProducts={step?.suggested_products}
+            suggestedProducts={step?.suggested_products ?? stage?.suggested_products}
             disabledProblems={openProblems}
             problemsReportedBy={problemsReportedBy}
             errorField={fieldError?.field}

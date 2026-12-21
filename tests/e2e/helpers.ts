@@ -191,3 +191,14 @@ export async function rpcSubmit(treeId: string, workerId: string, taskType: stri
   if (error) throw new Error(error.message);
   return data as { log_id: string; set_id: string };
 }
+
+/**
+ * A ribbon group on a tree (041), arranged through the RPCs: the season's first bloom (if
+ * the tree has none open), then one ribbon colour with `n` fruit. Returns the ribbon log's
+ * result — `set_id` is the new group.
+ */
+export async function rpcGroup(treeId: string, workerId: string, color: string, n: number) {
+  const { data: season } = await admin.from("open_seasons").select("tree_id").eq("tree_id", treeId).maybeSingle();
+  if (!season) await rpcSubmit(treeId, workerId, "bloom_log", "bloom_log_v1", {}, -1);
+  return rpcSubmit(treeId, workerId, "ribbon_tag", "ribbon_tag_v1", { ribbon_counts: { [color]: n } });
+}

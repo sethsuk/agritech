@@ -168,6 +168,15 @@ function Dashboard() {
         </div>
       )}
 
+      {view && view.treesToCheck > 0 && (
+        // The bloom → harvest guide's nudges (041) — the same list as "Go and check" on /today.
+        <Link href="/today" data-testid="tile-trees-to-check"
+          className="mb-6 flex min-h-11 items-center justify-between gap-3 rounded-lg border border-line bg-surface p-4 active:bg-surface-alt">
+          <span className="text-sm text-body">🌸 {tr("goCheckTreesTile")}</span>
+          <span className="text-2xl font-bold text-caution-ink">{view.treesToCheck} ›</span>
+        </Link>
+      )}
+
       {(() => {
         const open = (plans.data ?? []).filter((p) => !zone || zoneKey(p.zone, p.side) === zone);
         if (!plans.data || plans.data.length === 0) return null;
@@ -352,6 +361,7 @@ function select(o: Overview, zone: string | null, range: RangeKey) {
     problemsOpen: problems.reduce((n, p) => n + p.open + p.ready, 0),
     problemsReady: problems.reduce((n, p) => n + p.ready, 0),
     problemsNew: (o.newProblems ?? []).filter(inZone).length,
+    treesToCheck: (o.treesToCheck ?? []).filter(inZone).length,
     problemsOverdue: problems.reduce((n, p) => n + p.overdue, 0),
     problemsUnassigned: unassignedCount(problems),
     workersBehind: workersBehind(problems),

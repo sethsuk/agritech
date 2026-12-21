@@ -6,7 +6,7 @@ import { checkBounds, BOUNDS_FLAG_PREFIX } from "@/lib/validation/bounds";
 import { normalizeFormData } from "@/lib/validation/normalize";
 import { CORRECTION_ERROR_STATUS } from "@/lib/logCorrections";
 import { hydrateTaskDef } from "@/lib/server/taskDefs";
-import { stepHidesProduct, withoutProduct } from "@/lib/server/stepProducts";
+import { logHidesProduct, withoutProduct } from "@/lib/server/stepProducts";
 import type { DbTaskDefinition, DbTaskLog } from "@/types/database";
 
 // Correct / void a submitted record — shared by the worker routes (/api/my-logs/…: own
@@ -53,8 +53,8 @@ export async function correctLog(request: Request, logId: string, { admin, userI
 
   const rootId = requested.correction_of_log_id ?? requested.log_id;
   const [{ data: root }, { data: current }] = await Promise.all([
-    admin.from("task_logs").select("validation_flags, step_id, plan_step_id, task_definitions(fields)").eq("log_id", rootId)
-      .maybeSingle<Pick<DbTaskLog, "validation_flags" | "step_id" | "plan_step_id"> & { task_definitions: Pick<DbTaskDefinition, "fields"> | null }>(),
+    admin.from("task_logs").select("validation_flags, step_id, plan_step_id, stage_id, task_definitions(fields)").eq("log_id", rootId)
+      .maybeSingle<Pick<DbTaskLog, "validation_flags" | "step_id" | "plan_step_id" | "stage_id"> & { task_definitions: Pick<DbTaskDefinition, "fields"> | null }>(),
     admin.from("effective_task_logs").select("form_data").eq("log_id", rootId)
       .maybeSingle<{ form_data: Record<string, unknown> }>(),
   ]);
@@ -62,9 +62,7 @@ export async function correctLog(request: Request, logId: string, { admin, userI
   const allFields = (await hydrateTaskDef(admin, root.task_definitions)).fields;
   // A plan step that uses no product (040): a correction doesn't require one either (an
   // older record that has one keeps it).
-  const noProduct = await stepHidesProduct(admin, root.plan_step_id
-    ? { stepId: root.plan_step_id, planStep: true }
-    : { stepId: root.step_id, planStep: false });
+  const noProduct = await logHidesProduct(admin, root);
   const fieldsDef = noProduct ? withoutProduct(allFields) : allFields;
   const formData = normalizeFormData(parsed.data.formData, fieldsDef);
   // Photos are evidence of the visit: a correction keeps them as they are (the amend form

@@ -26,8 +26,8 @@ BEGIN
   ASSERT w IS NOT NULL AND m IS NOT NULL, 'need a worker and a supervisor with workers rows';
 
   -- Two open sets; harvesting out the first one is not the last pick.
-  s := (pg_temp.submit('bloom_log_v1', 'bloom_log', '{"color":"red","flower_count":5}', 1)->>'set_id')::uuid;
-  PERFORM pg_temp.submit('bloom_log_v1', 'bloom_log', '{"color":"blue","flower_count":5}', 2);
+  s := (pg_temp.group_on('ZQ1-1', 'red', 5, 1)->>'set_id')::uuid;
+  PERFORM pg_temp.group_on('ZQ1-1', 'blue', 5, 2);
   PERFORM pg_temp.submit('harvest_log_v1', 'harvest', jsonb_build_object('set_id', s, 'grade_counts', '{"A":5}'::jsonb), 3);
   ASSERT (pg_temp.open_plan()).plan_id IS NULL, 'no plan while a set is still open';
 

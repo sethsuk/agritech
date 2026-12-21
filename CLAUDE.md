@@ -429,6 +429,31 @@ lifecycle in `problem_cases`, everything else derived. At most one live case per
   tabs. `worker_problem_timeliness` (plan steps on time / late over 90 days, assigned overdue)
   is on the worker page.
 
+### Bloom → harvest guide (`041_growth_stages.sql`)
+
+Observation-driven (owner, 21 Dec 2026): the worker picks the stage they **see** and the app
+shows what it looks like, what to do and what to avoid. Day ranges are only hints.
+- **Season** = a tree's first-bloom record (`bloom_log_v1`, photo only, once per season;
+  `bloom_already_recorded` otherwise), derived in `open_seasons`. A season ends when all its
+  groups are closed, or after 200 days.
+- **Ribbons** are tied only after the last thinning (`ribbon_tag_v1`, a count per colour).
+  `submit_ribbon_tags` splits one form into one log + one set per colour, all or nothing.
+  `sets.bloom_log_id` = that ribbon log, `sets.season_log_id` = the bloom, and
+  `bloom_date`/window = first bloom +120…+135. The start count comes from `set_start_count()`
+  (old sets: `flower_count`). Fixed colour order in `lib/ribbons.ts`: red = most advanced.
+- **Stages** (`growth_stages`, seed `06`; tree level before ribbons, group level after) are
+  recorded by "I did this" (`stage_check_v1`, `task_logs.stage_id` + `set_id` for a group,
+  signed into the log token as `stageId`/`setId`), or by the stage's own form
+  (`records_with`: bloom, ribbons, harvest). A supervisor's approve harvest / not yet is
+  `manager_set_action` → `set_actions`. That's guidance only; harvest isn't locked.
+  `growth_stage_events` is the history.
+- **Nudges** (`growth_targets`, `growth_nudges`): effective day = the last recorded stage's
+  `day_from` + days since. When the stage expected for that day is later than the last one
+  recorded, the tree shows under "🌸 Go and check" on `/today`, plus a dashboard link. It is
+  never overdue; each tree/group runs on its own clock.
+- Screens: the season/group cards on the tree page (`components/worker/GrowthGuide.tsx`),
+  `/tree/[treeId]/stage?set=` (picker + instructions), the supervisor's `GrowthPanel`.
+
 ### Care plans — a fixed schedule from a Day 0 (`030_care_plans.sql`)
 
 A **care plan** is a schedule of steps for one tree counted from a Day 0 — so far only the

@@ -30,7 +30,7 @@ DECLARE
   s uuid; h jsonb; p public.care_plans; r jsonb; gone uuid; today jsonb;
 BEGIN
   -- 1. Voiding the last pick cancels the plan it started (nothing logged on it yet).
-  s := (pg_temp.log('ZQ1-1', w, 'bloom_log_v1', '{"color":"red","flower_count":5}', 1)->>'set_id')::uuid;
+  s := (pg_temp.group_on('ZQ1-1', 'red', 5, 1, w)->>'set_id')::uuid;
   h := pg_temp.log('ZQ1-1', w, 'harvest_log_v1', jsonb_build_object('set_id', s, 'grade_counts', '{"A":5}'::jsonb), 2);
   p := pg_temp.open_plan('ZQ1-1');
   ASSERT p.plan_id IS NOT NULL, 'last pick started a plan';
@@ -39,7 +39,7 @@ BEGIN
   PERFORM public.manager_set_failed(s, TRUE); -- the void reopened that set; close it to go on
 
   -- …and a correction: unticking "last pick" on a partial harvest cancels; re-ticking restarts.
-  s := (pg_temp.log('ZQ1-1', w, 'bloom_log_v1', '{"color":"blue","flower_count":9}', 3)->>'set_id')::uuid;
+  s := (pg_temp.group_on('ZQ1-1', 'blue', 9, 3, w)->>'set_id')::uuid;
   h := pg_temp.log('ZQ1-1', w, 'harvest_log_v1', jsonb_build_object('set_id', s, 'grade_counts', '{"A":2}'::jsonb, 'final_pick', true), 4);
   ASSERT (pg_temp.open_plan('ZQ1-1')).plan_id IS NOT NULL, 'final pick started a plan';
   r := public.correct_task_log((h->>'log_id')::uuid, m, TRUE, jsonb_build_object('set_id', s, 'grade_counts', '{"A":2}'::jsonb), '{}', 'not the last');
@@ -51,7 +51,7 @@ BEGIN
   -- 2. A late last pick keeps a plan still under way, and alerts the supervisor.
   PERFORM public.manager_start_care_plan(m, 'post_harvest', ((now() AT TIME ZONE 'Asia/Bangkok')::date - 20), 'ZQ1-2');
   p := pg_temp.open_plan('ZQ1-2');
-  s := (pg_temp.log('ZQ1-2', w, 'bloom_log_v1', '{"color":"red","flower_count":3}', 5)->>'set_id')::uuid;
+  s := (pg_temp.group_on('ZQ1-2', 'red', 3, 5, w)->>'set_id')::uuid;
   h := pg_temp.log('ZQ1-2', w, 'harvest_log_v1', jsonb_build_object('set_id', s, 'grade_counts', '{"A":3}'::jsonb), 6);
   ASSERT (pg_temp.open_plan('ZQ1-2')).plan_id = p.plan_id, 'plan under way kept';
   ASSERT EXISTS (SELECT 1 FROM public.alerts WHERE triggered_by_log_id = (h->>'log_id')::uuid AND subtype = 'care_plan_kept' AND tier = 'tier_2'), 'care_plan_kept alert';

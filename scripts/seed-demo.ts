@@ -189,18 +189,20 @@ function buildActivity(trees: Tree[], workers: Record<string, string>): Item[] {
   // One scan of the wrong tree's QR code, to show a tier-1 fraud alert.
   log(trees[5], 2, "watering", "watering_v1", { duration_minutes: 20 }, { flags: ["qr_mismatch"], qr: trees[6].qr_code });
 
-  // Sets. Every third tree bloomed months ago (red ribbon), staggered so the harvest
-  // windows are upcoming, open, finished or overdue; ~10 trees bloomed recently (blue).
+  // Sets. Every third tree bloomed months ago, staggered so the harvest windows are
+  // upcoming, open, finished or overdue; its red ribbons were tied after the last thinning
+  // (≈ day 48, 041). ~10 trees had their first bloom recently (no ribbons yet).
   const offsets = [-25, -15, -6, 0, 4, 9, 14]; // days past the expected harvest date
   let overHarvestDone = false;
   trees.filter((_, i) => i % 3 === 0).forEach((t, k) => {
     const mat = MATURATION[t.variety.toLowerCase()] ?? 120;
     const offset = offsets[k % offsets.length];
     const bloomAgo = mat + offset;
-    const flowers = between(90, 180);
-    log(t, bloomAgo, "bloom_log", "bloom_log_v1", { color: "red", flower_count: flowers }, { flags: [] });
-    let remaining = Math.round(flowers * (0.45 + rnd() * 0.2));
-    log(t, bloomAgo - 40, "fruit_check", "fruit_count_v1", { set_id: "", fruit_count: remaining }, { setColor: "red", flags: [] });
+    const tied = between(40, 90);
+    log(t, bloomAgo, "bloom_log", "bloom_log_v1", {}, { flags: [] });
+    log(t, bloomAgo - 48, "ribbon_tag", "ribbon_tag_v1", { ribbon_counts: { red: tied } }, { flags: [] });
+    let remaining = Math.round(tied * (0.85 + rnd() * 0.1));
+    log(t, bloomAgo - 60, "fruit_check", "fruit_count_v1", { set_id: "", fruit_count: remaining }, { setColor: "red", flags: [] });
     remaining = Math.round(remaining * (0.8 + rnd() * 0.15));
     log(t, Math.max(15, offset + 20), "fruit_check", "fruit_count_v1", { set_id: "", fruit_count: remaining }, { setColor: "red", flags: [] });
 
@@ -226,9 +228,7 @@ function buildActivity(trees: Tree[], workers: Record<string, string>): Item[] {
     // offset 14: never harvested → shows as overdue. Negative offsets: not ripe yet.
   });
   trees.filter((_, i) => i % 3 === 1).slice(0, 10).forEach((t) => {
-    const big = rnd() < 0.1;
-    log(t, between(3, 25), "bloom_log", "bloom_log_v1", { color: "blue", flower_count: big ? 230 : between(60, 190) },
-      big ? { flags: ["value_out_of_warn_range:flower_count"] } : { flags: [] });
+    log(t, between(3, 40), "bloom_log", "bloom_log_v1", {}, { flags: [] });
   });
 
   return items.sort((a, b) => a.submitted_at.localeCompare(b.submitted_at));
@@ -298,6 +298,7 @@ async function reset(removeAccounts: boolean) {
     await pg.query(`UPDATE public.assignments SET completed_log_id = NULL WHERE completed_log_id IN (SELECT log_id FROM demo_logs)`);
     await pg.query(`DELETE FROM public.assignments WHERE worker_id IN ${testUsers}`);
     await pg.query(`UPDATE public.task_logs SET set_id = NULL WHERE log_id IN (SELECT log_id FROM demo_logs)`);
+    await pg.query(`DELETE FROM public.set_actions WHERE set_id IN (SELECT set_id FROM demo_sets)`); // 041
     const st = await pg.query(`DELETE FROM public.sets WHERE set_id IN (SELECT set_id FROM demo_sets)`);
     await pg.query(`DELETE FROM public.task_logs WHERE correction_of_log_id IS NOT NULL AND log_id IN (SELECT log_id FROM demo_logs)`);
     const l = await pg.query(`DELETE FROM public.task_logs WHERE log_id IN (SELECT log_id FROM demo_logs)`);

@@ -30,3 +30,24 @@ $$ SELECT * FROM public.set_state WHERE set_state.set_id = set_row.set_id $$;
 
 CREATE FUNCTION pg_temp.open_alerts(subtype text) RETURNS int LANGUAGE sql AS
 $$ SELECT count(*)::int FROM public.alerts WHERE tree_id = 'ZQ1-1' AND alerts.subtype = open_alerts.subtype AND status IN ('open','reviewed') $$;
+
+-- A ribbon group (041) on `tree`: records the season's first bloom first if the tree has no
+-- open season, then ties one ribbon colour with `n` fruit, `secs` after now(). Returns the
+-- ribbon submit's result ({log_id, set_id, …} or {error}). Replaces the old bloom-with-colour.
+CREATE FUNCTION pg_temp.group_on(tree text, color text, n int, secs int, who uuid DEFAULT NULL)
+RETURNS jsonb LANGUAGE plpgsql AS $$
+DECLARE w uuid := COALESCE(who, pg_temp.worker());
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM public.open_seasons WHERE tree_id = tree) THEN
+    PERFORM public.submit_task_log(jsonb_build_object(
+      'tree_id', tree, 'task_def_id', 'bloom_log_v1', 'task_type', 'bloom_log', 'worker_id', w,
+      'submitted_at', now() + make_interval(secs => secs) - interval '1 second', 'form_opened_at', now(),
+      'qr_scanned_at', now(), 'qr_value', '', 'validation_status', 'passed', 'validation_flags', '[]'::jsonb,
+      'form_data', '{}'::jsonb));
+  END IF;
+  RETURN public.submit_task_log(jsonb_build_object(
+    'tree_id', tree, 'task_def_id', 'ribbon_tag_v1', 'task_type', 'ribbon_tag', 'worker_id', w,
+    'submitted_at', now() + make_interval(secs => secs), 'form_opened_at', now(),
+    'qr_scanned_at', now(), 'qr_value', '', 'validation_status', 'passed', 'validation_flags', '[]'::jsonb,
+    'form_data', jsonb_build_object('ribbon_counts', jsonb_build_object(color, n))));
+END $$;

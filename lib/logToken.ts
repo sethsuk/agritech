@@ -43,6 +43,12 @@ export interface LogTokenPayload {
   stepId?: string | null;
   /** For a care-plan step (030): the plan, with stepId = the plan step (e.g. "PH-07"). */
   planId?: string | null;
+  /**
+   * For "I did this" on a growth stage (041): the stage, and for a group stage the ribbon
+   * group (set) it was opened for — validated by start-log, so neither can be swapped.
+   */
+  stageId?: string | null;
+  setId?: string | null;
   expiresAt: string;    // ISO timestamp
 }
 

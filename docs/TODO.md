@@ -171,6 +171,16 @@ mixing list (T-044) — both dropped; doses deferred to "the next phase". Non-tr
   - Blocked by: —
 - [ ] **T-090** Farm: their own reference photos per problem `area:farm`
   - Blocked by: —
+- [ ] **T-095** Farm: confirm the bloom → harvest guide's 9 stages — names, the "looks like" lines (drafted by us), what to do and avoid `area:farm`
+  - Blocked by: —
+  - Seed: `supabase/seed/06_growth_stages.sql` (all `confirmed = FALSE`, so the app shows "draft")
+- [ ] **T-096** Farm: one photo per growth stage (shown on the stage cards, `public/stages/<id>.jpg`) `area:farm`
+  - Blocked by: —
+- [ ] **T-097** Farm: confirm the ribbon colours and their order (draft: red = most advanced → yellow → blue → white) `area:farm`
+  - Blocked by: —
+  - One place in code: `lib/ribbons.ts`; the ribbon form's options in seed 01 follow it
+- [ ] **T-098** Farm: is the maturity check (approve harvest / not yet) always the supervisor? `area:farm`
+  - Blocked by: —
 
 ## Later
 

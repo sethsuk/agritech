@@ -25,22 +25,21 @@ import { t } from "@/lib/i18n/t";
 import { formatDate } from "@/lib/time";
 import { PlanTodoLink } from "@/components/worker/PlanTodoLink";
 import { ShareToLine } from "@/components/worker/ShareToLine";
+import { GrowthSection } from "@/components/worker/GrowthGuide";
+import { RIBBON_SWATCH, byRibbonOrder } from "@/lib/ribbons";
 import type { CarePlanState, CareTodo, CaseTodo, DbTaskDefinition } from "@/types/database";
 
 // Ribbon colour is a discrete round swatch on a neutral chip, never a coloured pill,
 // so it can't be mistaken for a status badge.
-const swatch: Record<string, string> = {
-  red: "bg-ribbon-red",
-  blue: "bg-ribbon-blue",
-  yellow: "bg-ribbon-yellow",
-  white: "bg-ribbon-white",
-};
+const swatch = RIBBON_SWATCH;
 
 /** Tasks that must be logged against an existing open set. */
 const NEEDS_OPEN_SET = new Set(["harvest", "fruit_check"]);
 /** Problem tasks live in the "Problems on this tree" section, care-plan steps in the plan
  *  card — neither in the plain task list. */
 const PROBLEM_TASKS = new Set(["problem_report", "problem_treat", "problem_check", "care_task", "care_group", "care_pest_check", "care_approval"]);
+/** The first bloom, ribbons and "I did this" are opened from the bloom → harvest guide (041). */
+const GUIDE_TASKS = new Set(["bloom_log", "ribbon_tag", "stage_check"]);
 
 export default function TreeDetailPage() {
   return (
@@ -100,7 +99,7 @@ function TreeDetail() {
 
   const { tree, sets, cases, todos, plans, planTodos, staff } = treeQuery.data;
   const defs = (defsQuery.data ?? []).filter((d) => d.active);
-  const tasks = sortTaskDefs(defs.filter((d) => !PROBLEM_TASKS.has(d.task_type)));
+  const tasks = sortTaskDefs(defs.filter((d) => !PROBLEM_TASKS.has(d.task_type) && !GUIDE_TASKS.has(d.task_type)));
 
   // Work still waiting on this tree, for the saved banner. Farm report (Dec 2026): a tree with
   // three problems — after treating the first, workers went back to the scanner and hunted
@@ -182,7 +181,7 @@ function TreeDetail() {
             <div className="mt-3 border-t border-line pt-3">
               <p className="mb-2 text-base font-semibold text-muted">{tr("activeSets")}</p>
               <div className="flex flex-wrap gap-2">
-                {sets.map((s) => (
+                {[...sets].sort(byRibbonOrder).map((s) => (
                   <span key={s.set_id} className="inline-flex items-center gap-2 rounded-full border border-line bg-surface-alt px-3 py-1 text-lg font-semibold text-body">
                     <span aria-hidden className={`h-3.5 w-3.5 flex-shrink-0 rounded-full border border-line ${swatch[s.color] ?? "bg-ribbon-white"}`} />
                     {colorName(s.color, lang)} · {tr("setRemaining", { n: Math.max(s.remaining, 0) })}
@@ -192,6 +191,8 @@ function TreeDetail() {
             </div>
           )}
         </div>
+
+        <GrowthSection treeId={tree.tree_id} data={treeQuery.data} bloomDefId={defs.find((d) => d.task_type === "bloom_log")?.task_def_id} />
 
         {plans.map((p) => (
           <PlanCard key={p.plan_id} plan={p} todos={planTodos.filter((td) => td.plan_id === p.plan_id)} staff={staff} />

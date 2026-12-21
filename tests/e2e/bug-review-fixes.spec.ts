@@ -1,6 +1,6 @@
 import { test, expect } from "@playwright/test";
 import { randomUUID } from "crypto";
-import { admin, createE2EWorker, field, freshTree, loginAs, loginWith, openTask, QUICK_FORM, QUICK_TASK, rpcSubmit, submitTask, th, workerId } from "./helpers";
+import { admin, createE2EWorker, field, freshTree, loginAs, loginWith, openTask, QUICK_FORM, QUICK_TASK, rpcSubmit, submitTask, th, workerId, rpcGroup } from "./helpers";
 import { signToken } from "../../lib/logToken";
 
 /** Fixes for the independent review's findings (H1, M3–M6, deactivation, PIN reset, failed sets). */
@@ -57,7 +57,7 @@ test("M4 — a lower-case typed tree ID is stored as the canonical ID", async ({
 
 test("M5 — a last pick with no fruit closes the set", async ({ page }) => {
   const treeId = await freshTree();
-  const bloom = await rpcSubmit(treeId, await workerId("worker1"), "bloom_log", "bloom_log_v1", { color: "blue", flower_count: 8 });
+  const bloom = await rpcGroup(treeId, await workerId("worker1"), "blue", 8);
   await loginAs(page, "worker1");
   await openTask(page, treeId, "harvest_log_v1");
   await field(page, "เลือกชุด (สีเชือก)").getByRole("radio").first().click();
@@ -124,7 +124,7 @@ test("deactivation takes effect at once, and a PIN reset works", async ({ page, 
 
 test("a manager can close a set as failed, and reopen it", async ({ page }) => {
   const treeId = await freshTree();
-  const bloom = await rpcSubmit(treeId, await workerId("worker1"), "bloom_log", "bloom_log_v1", { color: "white", flower_count: 12 });
+  const bloom = await rpcGroup(treeId, await workerId("worker1"), "white", 12);
   await loginAs(page, "manager");
   await page.goto(`/trees/${treeId}`);
   await page.getByRole("button", { name: th("closeSetFailed") }).click();

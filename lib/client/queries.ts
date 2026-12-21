@@ -8,7 +8,7 @@ import { useQuery, keepPreviousData, type QueryClient } from "@tanstack/react-qu
 import { api } from "./api";
 import type { Side } from "@/lib/treeId";
 import type { ProblemCountRow } from "@/lib/derived/problemOwners";
-import type { CaseAssignee, DbZoneSpray, TodayPlanTree, AlertCategory, AlertStatus, AlertTier, CarePlanState, CareTodo, CaseTodo, DbAlert, DbProblemCaseAction, DbProblemType, DbTaskDefinition, DbTree, EffectiveTaskLog, ProblemCaseListRow, ProblemCaseLog, ProblemCaseState, SetState, TreeSummary, UserRole, ValidationStatus, WorkerLanguage, WorkerProblemTimeliness, WorkerTrustTier, ZoneTodo } from "@/types/database";
+import type { CaseAssignee, DbZoneSpray, GrowthNudgeTree, GrowthStage, GrowthStageEvent, GrowthTarget, OpenSeason, TodayPlanTree, AlertCategory, AlertStatus, AlertTier, CarePlanState, CareTodo, CaseTodo, DbAlert, DbProblemCaseAction, DbProblemType, DbTaskDefinition, DbTree, EffectiveTaskLog, ProblemCaseListRow, ProblemCaseLog, ProblemCaseState, SetState, TreeSummary, UserRole, ValidationStatus, WorkerLanguage, WorkerProblemTimeliness, WorkerTrustTier, ZoneTodo } from "@/types/database";
 import type { WorkerReliability } from "@/lib/derived/reliability";
 
 export const qk = {
@@ -68,6 +68,12 @@ export interface WorkerTree {
   plans: CarePlanState[];
   planTodos: CareTodo[];
   staff: boolean;
+  /** The bloom → harvest guide (041): the open season (null = no first bloom recorded),
+   *  what to look at with its likely stage, the active stages, this season's history. */
+  season: OpenSeason | null;
+  growthTargets: GrowthTarget[];
+  stages: GrowthStage[];
+  stageEvents: GrowthStageEvent[];
 }
 
 /** Worker view of a tree: the tree plus its OPEN sets with live remaining counts. */
@@ -99,6 +105,10 @@ export interface Today {
   todos: TodayTodo[];
   planTrees: TodayPlanTree[];
   planTreesTotal: number;
+  /** "🌸 Go and check" (041): the first rows of growth_nudges, and the true total. */
+  growthTrees: GrowthNudgeTree[];
+  growthTreesTotal: number;
+  stages: Pick<GrowthStage, "stage_id" | "icon" | "name_th" | "name_my" | "name_en">[];
 }
 
 export function useToday() {
@@ -148,6 +158,8 @@ export interface Overview {
   }[];
   /** One entry per live case reported today (Bangkok), for the "new today" tile. */
   newProblems: { zone: string; side: string }[];
+  /** One row per tree the bloom → harvest guide says to go and look at (041). */
+  treesToCheck?: { zone: string; side: string }[];
 }
 
 export function useOverview() {

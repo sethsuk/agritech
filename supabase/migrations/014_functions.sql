@@ -69,7 +69,8 @@ $$;
 
 -- ---------------------------------------------------------------------------------
 -- set_available_at — fruit that should be on a set just before `p_at`: the latest
--- effective fruit count before then (or the bloom's flowers if never counted), minus
+-- effective fruit count before then (or the group's starting count — its ribbon count, or an
+-- old bloom's flowers — if never counted), minus
 -- harvests between that count and `p_at`. `p_exclude` leaves one log out, so a
 -- correction is checked against the state *as it was* when that record was made.
 --
@@ -91,7 +92,7 @@ BEGIN
   LIMIT 1;
 
   IF v_since IS NULL THEN
-    SELECT CASE WHEN (e.form_data->>'flower_count') ~ '^\d+$' THEN (e.form_data->>'flower_count')::int END
+    SELECT public.set_start_count(e.task_type, e.form_data)
     INTO v_count
     FROM public.sets s JOIN public.effective_task_logs e ON e.log_id = s.bloom_log_id
     WHERE s.set_id = p_set;
@@ -200,6 +201,9 @@ DECLARE
   v_step       TEXT := NULLIF(p->>'step_id', '');
   v_plan_id    UUID; -- care plans (030): the plan and step a care_* log belongs to
   v_plan_step  TEXT := NULLIF(p->>'plan_step_id', '');
+  v_stage      TEXT := NULLIF(p->>'stage_id', ''); -- growth stages (041): the stage a stage_check records
+  v_key        TEXT;
+  v_season     RECORD; -- the tree's open season (041 open_season_of): its first-bloom log and date
   v_err        JSONB;
 BEGIN
   -- Lock the tree row: serializes every set-touching write for one tree (submit, correct,
@@ -229,16 +233,48 @@ BEGIN
     END IF;
   END IF;
 
+  -- The season's first bloom (041, farm Dec 2026): recorded once per tree per season — no
+  -- ribbon, no flower count. Ribbon groups come later, after the last fruit thinning.
   IF v_type = 'bloom_log' THEN
-    IF (v_form->>'color') IS NULL
-       OR NOT ((v_form->>'color') = ANY (enum_range(NULL::generation_color)::text[])) THEN
+    SELECT * INTO v_season FROM public.open_season_of(v_tree);
+    IF FOUND THEN
+      RETURN jsonb_build_object('error', 'bloom_already_recorded', 'bloom_date', v_season.bloom_date);
+    END IF;
+
+  -- Ribbons tied after the last thinning (041): one colour = one group of fruit (a set),
+  -- with its fruit count. submit_ribbon_tags splits a multi-colour form into one call per
+  -- colour, so here ribbon_counts holds exactly one colour.
+  ELSIF v_type = 'ribbon_tag' THEN
+    SELECT * INTO v_season FROM public.open_season_of(v_tree);
+    IF NOT FOUND THEN
+      RETURN jsonb_build_object('error', 'no_bloom_recorded');
+    END IF;
+    IF jsonb_typeof(v_form->'ribbon_counts') <> 'object'
+       OR (SELECT count(*) FROM jsonb_object_keys(v_form->'ribbon_counts')) <> 1 THEN
       RETURN jsonb_build_object('error', 'invalid_color');
     END IF;
-    v_color := (v_form->>'color')::generation_color;
+    v_key := (SELECT k FROM jsonb_object_keys(v_form->'ribbon_counts') k);
+    IF NOT (v_key = ANY (enum_range(NULL::generation_color)::text[])) THEN
+      RETURN jsonb_build_object('error', 'invalid_color');
+    END IF;
+    v_color := v_key::generation_color;
+    IF public.grade_total(v_form->'ribbon_counts') <= 0 THEN
+      RETURN jsonb_build_object('error', 'empty_ribbons');
+    END IF;
     IF EXISTS (SELECT 1 FROM public.sets
                WHERE tree_id = v_tree AND color = v_color AND closed_at IS NULL) THEN
       RETURN jsonb_build_object('error', 'ribbon_in_use', 'color', v_color);
     END IF;
+
+  -- "I did this" for a growth stage (041): a tree-level stage needs the tree's open season;
+  -- a group-level one an open group (set) on this tree. Stage and group are signed into the
+  -- log token by start-log.
+  ELSIF v_type = 'stage_check' THEN
+    v_err := public.check_stage_log(v_tree, v_stage, NULLIF(p->>'set_id', '')::uuid);
+    IF v_err IS NOT NULL THEN
+      RETURN v_err;
+    END IF;
+    v_set_id := NULLIF(p->>'set_id', '')::uuid;
 
   ELSIF v_type IN ('harvest', 'fruit_check') THEN
     BEGIN
@@ -345,15 +381,18 @@ BEGIN
     v_plan_id := NULL;
     v_plan_step := NULL;
   END IF;
+  IF v_type <> 'stage_check' THEN
+    v_stage := NULL;
+  END IF;
 
   INSERT INTO public.task_logs (
-    tree_id, task_def_id, task_type, worker_id, set_id, case_id, step_id, plan_id, plan_step_id, zone_spray_id, submission_id,
+    tree_id, task_def_id, task_type, worker_id, set_id, case_id, step_id, plan_id, plan_step_id, stage_id, zone_spray_id, submission_id,
     submitted_at, form_opened_at, qr_scanned_at, qr_value,
     gps_lat, gps_long, gps_delta_meters, gps_accuracy_m,
     form_data, photo_required, photo_requirement_reason, photo_audit_selection_seed, photo_url,
     validation_status, validation_flags, notes_text
   ) VALUES (
-    v_tree, p->>'task_def_id', v_type, v_worker, v_set_id, v_case_id, v_step, v_plan_id, v_plan_step,
+    v_tree, p->>'task_def_id', v_type, v_worker, v_set_id, v_case_id, v_step, v_plan_id, v_plan_step, v_stage,
     NULLIF(p->>'zone_spray_id', '')::uuid, -- only log_zone_spray (031) sets it; submit-log never passes it
     v_submission,
     v_at, (p->>'form_opened_at')::timestamptz,
@@ -368,12 +407,14 @@ BEGIN
   RETURNING log_id INTO v_log_id;
   PERFORM public.rollup_apply(v_log_id, 1); -- daily rollups (016) — same transaction
 
-  IF v_type = 'bloom_log' THEN
+  -- A ribbon colour starts its group. Its dates count from the season's first bloom (a rough
+  -- estimate, farm's choice); the farm's sheet harvests at day 120–135 for Monthong.
+  IF v_type = 'ribbon_tag' THEN
     v_days  := public.maturation_days(v_variety);
-    v_bloom := (v_at AT TIME ZONE 'Asia/Bangkok')::date;
-    INSERT INTO public.sets (tree_id, color, bloom_log_id, bloom_date, estimated_maturation_days,
+    v_bloom := v_season.bloom_date;
+    INSERT INTO public.sets (tree_id, color, bloom_log_id, season_log_id, bloom_date, estimated_maturation_days,
                              harvest_window_start, harvest_window_end)
-    VALUES (v_tree, v_color, v_log_id, v_bloom, v_days, v_bloom + (v_days - 7), v_bloom + (v_days + 7))
+    VALUES (v_tree, v_color, v_log_id, v_season.season_log_id, v_bloom, v_days, v_bloom + v_days, v_bloom + (v_days + 15))
     RETURNING set_id INTO v_set_id;
   END IF;
 
@@ -527,6 +568,16 @@ BEGIN
   IF v_root.task_type = 'bloom_log' AND (p_form->>'color') IS DISTINCT FROM (v_eff->>'color') THEN
     RETURN jsonb_build_object('error', 'locked_field', 'field', 'color');
   END IF;
+  -- A ribbon log's colour identifies its group (041): its count can be fixed, not its colour.
+  IF v_root.task_type = 'ribbon_tag' AND (
+       jsonb_typeof(p_form->'ribbon_counts') <> 'object'
+       OR ARRAY(SELECT jsonb_object_keys(p_form->'ribbon_counts') ORDER BY 1)
+          IS DISTINCT FROM ARRAY(SELECT jsonb_object_keys(v_eff->'ribbon_counts') ORDER BY 1)) THEN
+    RETURN jsonb_build_object('error', 'locked_field', 'field', 'ribbon_counts');
+  END IF;
+  IF v_root.task_type = 'ribbon_tag' AND public.grade_total(p_form->'ribbon_counts') <= 0 THEN
+    RETURN jsonb_build_object('error', 'empty_ribbons');
+  END IF;
   IF v_root.task_type IN ('harvest', 'fruit_check')
      AND (p_form->>'set_id') IS DISTINCT FROM v_root.set_id::text THEN
     RETURN jsonb_build_object('error', 'locked_field', 'field', 'set_id');
@@ -623,10 +674,15 @@ BEGIN
   SELECT * INTO v_root FROM public.task_logs WHERE log_id = (v_guard->>'root_id')::uuid;
   v_set := public.set_of_log(v_root.log_id);
 
-  IF v_root.task_type = 'bloom_log' AND EXISTS (
+  IF v_root.task_type IN ('bloom_log', 'ribbon_tag') AND EXISTS (
     SELECT 1 FROM public.effective_task_logs WHERE set_id = v_set
   ) THEN
     RETURN jsonb_build_object('error', 'set_has_activity');
+  END IF;
+  -- A season's first bloom (041) can't go once ribbon groups have been tied from it.
+  IF v_root.task_type = 'bloom_log' AND v_set IS NULL
+     AND public.season_has_groups(v_root.log_id) THEN
+    RETURN jsonb_build_object('error', 'season_has_groups');
   END IF;
   -- Likewise the report that opened a case, once the case has anything else (treatments,
   -- checks, another worker's report). A report added to a live case (035) can always go.
