@@ -14,7 +14,7 @@ test("a supervisor can log field work and moves between both home screens", asyn
   await expect(page).toHaveURL(/\/dashboard/);
   // The app name + their name in the header lead back too (owner request).
   await page.getByRole("link", { name: th("myWorkLink") }).click();
-  await expect(page.getByTestId("header-dashboard-link")).toContainText(th("appName"));
+  await expect(page.getByTestId("header-dashboard-link")).toContainText(th("navOverview"));
   await page.getByTestId("header-dashboard-link").click();
   await expect(page).toHaveURL(/\/dashboard/);
 
@@ -70,7 +70,7 @@ test("supervisor header on a phone: durian logo, labelled My work, compact langu
   const nav = page.locator("nav").first();
   await expect(nav.getByRole("link", { name: th("myWorkLink") })).toBeVisible();
   await expect(nav.locator('img[src="/icon.svg"]')).toBeVisible();
-  // The three pills are desktop-only; one language button instead, and nothing overflows.
+  // One language menu at every size (no pills), and nothing overflows.
   await expect(nav.getByRole("button", { name: "EN", exact: true })).toBeHidden();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
 
