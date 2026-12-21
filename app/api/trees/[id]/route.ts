@@ -1,13 +1,16 @@
 import { NextResponse } from "next/server";
 import { getSession } from "@/lib/auth/gate";
 import { createAdminClient } from "@/lib/supabase/admin";
-import type { CaseAssignee, CarePlanState, CareTodo, CaseTodo, DbTree, ProblemCaseReporters, ProblemCaseState, SetState } from "@/types/database";
+import type { CaseAssignee, GrowthStage, GrowthStageEvent, GrowthTarget, OpenSeason, CarePlanState, CareTodo, CaseTodo, DbTree, ProblemCaseReporters, ProblemCaseState, SetState } from "@/types/database";
 
 // GET /api/trees/:id — look up an active tree by tree_id OR qr_code, plus its OPEN sets
 // with live counts (remaining fruit etc. from the set_state view). The worker's harvest
 // and fruit-count forms pick from these sets, and bloom greys out ribbons in use.
 // Also its live problem cases (open / waiting to close) and their plan to-dos (024), and its
 // open care plans with their steps (030). `staff`: the viewer may log staff-only steps.
+// And the bloom → harvest guide (041): the open season, what to look at (the tree before
+// ribbons, then each ribbon group) with its likely stage, the stage list, and this season's
+// stage history.
 export async function GET(_req: Request, ctx: { params: Promise<{ id: string }> }) {
   const { id } = await ctx.params;
 
@@ -31,7 +34,10 @@ export async function GET(_req: Request, ctx: { params: Promise<{ id: string }> 
     .maybeSingle<DbTree>();
   if (!tree) return NextResponse.json({ error: "tree_not_found" }, { status: 404 });
 
-  const [{ data: sets }, { data: cases }, { data: todos }, { data: plans }, { data: planTodos }] = await Promise.all([
+  const [
+    { data: sets }, { data: cases }, { data: todos }, { data: plans }, { data: planTodos },
+    { data: season }, { data: targets }, { data: stages },
+  ] = await Promise.all([
     admin.from("set_state").select("*").eq("tree_id", tree.tree_id).is("closed_at", null)
       .order("bloom_date", { ascending: true }).returns<SetState[]>(),
     admin.from("problem_case_state").select("*").eq("tree_id", tree.tree_id)
@@ -42,7 +48,15 @@ export async function GET(_req: Request, ctx: { params: Promise<{ id: string }> 
       .order("day0").returns<CarePlanState[]>(),
     admin.from("care_todos").select("*").eq("tree_id", tree.tree_id)
       .order("sort_order").returns<CareTodo[]>(),
+    admin.from("open_seasons").select("*").eq("tree_id", tree.tree_id).maybeSingle<OpenSeason>(),
+    admin.from("growth_targets").select("*").eq("tree_id", tree.tree_id).returns<GrowthTarget[]>(),
+    admin.from("growth_stages").select("*").eq("active", true).order("sort").returns<GrowthStage[]>(),
   ]);
+  // This season's stage history: everything since its first bloom.
+  const { data: stageEvents } = season
+    ? await admin.from("growth_stage_events").select("*").eq("tree_id", tree.tree_id)
+        .gte("at", season.bloom_at).order("at", { ascending: false }).limit(100).returns<GrowthStageEvent[]>()
+    : { data: [] as GrowthStageEvent[] };
 
   // Which live cases the viewer has reported: the report form greys those out (the same
   // person can't report a live problem twice); anyone else's report is added to the case (035).
@@ -67,5 +81,6 @@ export async function GET(_req: Request, ctx: { params: Promise<{ id: string }> 
       return { ...c, reported_by_me: mine.has(c.case_id), assignee, assigned_to_me: assignee?.worker_id === session.userId };
     }), todos: todos ?? [],
     plans: plans ?? [], planTodos: planTodos ?? [], staff: session.role !== "worker",
+    season: season ?? null, growthTargets: targets ?? [], stages: stages ?? [], stageEvents: stageEvents ?? [],
   });
 }

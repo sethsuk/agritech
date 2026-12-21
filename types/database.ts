@@ -83,7 +83,11 @@ export type TaskType =
   | "harvest"
   | "problem_report"
   | "problem_treat"
-  | "problem_check";
+  | "problem_check"
+  /** 041: ribbons tied after the last thinning, one group (set) per colour. */
+  | "ribbon_tag"
+  /** 041: "I did this" for a growth stage (task_logs.stage_id, + set_id for a group stage). */
+  | "stage_check";
 
 export interface TaskField {
   field_id: string;
@@ -225,6 +229,8 @@ export interface DbTaskLog {
   /** The care plan and its step a care_* log belongs to (030); root rows only. */
   plan_id: string | null;
   plan_step_id: string | null;
+  /** The growth stage a stage_check log records (041); root rows only. */
+  stage_id: string | null;
 }
 
 export interface DbSet {
@@ -238,6 +244,8 @@ export interface DbSet {
   harvest_window_end: string;
   closed_at: string | null;
   close_reason: SetCloseReason | null;
+  /** The season's first-bloom log this ribbon group belongs to (041); NULL on older sets. */
+  season_log_id?: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -579,6 +587,73 @@ export interface SetState extends DbSet {
   stage: SetStage;
 }
 
+/** One stage of the bloom → harvest guide (041, seed 06). Day ranges are hints only. */
+export interface GrowthStage {
+  stage_id: string;
+  sort: number;
+  /** "tree" = the whole tree, before ribbons; "group" = one ribbon colour. */
+  level: "tree" | "group";
+  day_from: number;
+  day_to: number;
+  icon: string;
+  name_th: string; name_my: string; name_en: string;
+  looks_th: string; looks_my: string; looks_en: string;
+  todo_th: string; todo_my: string; todo_en: string;
+  caution_th: string | null; caution_my: string | null; caution_en: string | null;
+  suggested_products: string[];
+  no_product: boolean;
+  /** The form that records this stage, instead of "I did this" (bloom, ribbons, harvest). */
+  records_with: string | null;
+  /** A supervisor decides this stage (approve harvest / not yet). */
+  staff_approval: boolean;
+  /** Farm-confirmed; false shows a "draft" badge. */
+  confirmed: boolean;
+  active: boolean;
+}
+
+/** A tree's open season (041): its latest first-bloom record, until its groups are all picked. */
+export interface OpenSeason {
+  tree_id: string;
+  season_log_id: string;
+  bloom_at: string;
+  bloom_date: string;
+  day_n: number;
+  has_groups: boolean;
+}
+
+/** One thing to look at (041 growth_targets): a tree before ribbons (set_id null) or a group. */
+export interface GrowthTarget {
+  tree_id: string;
+  set_id: string | null;
+  color: GenerationColor | null;
+  season_log_id: string;
+  bloom_date: string;
+  level: "tree" | "group";
+  day_n: number;
+  last_stage_id: string | null;
+  last_at: string | null;
+  effective_day: number;
+  expected_stage_id: string | null;
+  nudge: boolean;
+}
+
+export interface GrowthStageEvent {
+  tree_id: string;
+  set_id: string | null;
+  stage_id: string;
+  at: string;
+  log_id: string | null;
+  worker_name: string | null;
+}
+
+/** /today's "go and check" rows (growth_nudges). */
+export interface GrowthNudgeTree {
+  tree_id: string;
+  zone: string;
+  ownZone: boolean;
+  items: { set_id: string | null; color: GenerationColor | null; expected_stage_id: string; last_stage_id: string | null; day_n: number }[];
+}
+
 export interface WorkerStats {
   worker_id: string;
   logs_total: number;
@@ -682,6 +757,8 @@ export interface Database {
       care_plan_steps: Table<Omit<CareTodo, "todo_key" | "plan_id" | "tree_id" | "zone" | "side" | "start_date" | "end_date" | "done_log_id" | "done" | "visible" | "overdue"> & { active: boolean; no_product: boolean }>;
       care_plans: Table<DbCarePlan>;
       zone_sprays: Table<DbZoneSpray>;
+      growth_stages: Table<GrowthStage>;
+      set_actions: Table<{ action_id: string; set_id: string; action: "approve_harvest" | "not_yet"; actor: string; note: string | null; created_at: string }>;
     };
     Views: {
       effective_task_logs: { Row: Flatten<EffectiveTaskLog>; Relationships: [] };
@@ -699,11 +776,18 @@ export interface Database {
       care_plan_state: { Row: Flatten<CarePlanState>; Relationships: [] };
       care_todos: { Row: Flatten<CareTodo>; Relationships: [] };
       care_plan_logs: { Row: Flatten<EffectiveTaskLog & { plan_id: string; plan_step_id: string }>; Relationships: [] };
+      open_seasons: { Row: Flatten<OpenSeason>; Relationships: [] };
+      growth_targets: { Row: Flatten<GrowthTarget>; Relationships: [] };
+      growth_stage_events: { Row: Flatten<GrowthStageEvent>; Relationships: [] };
     };
     Functions: {
       submit_task_log: { Args: { p: Record<string, unknown> }; Returns: RpcResult };
       /** 029: a problem report naming several problems → one report log + case each, one transaction. */
       submit_problem_report: { Args: { p: Record<string, unknown> }; Returns: RpcResult };
+      /** 041: ribbons — one log + group per colour, one transaction. */
+      submit_ribbon_tags: { Args: { p: Record<string, unknown> }; Returns: RpcResult };
+      manager_set_action: { Args: { p_set: string; p_actor: string; p_action: string; p_note?: string | null }; Returns: RpcResult };
+      growth_nudges: { Args: { p_zones: string[] | null; p_limit: number }; Returns: { total: number; rows: GrowthNudgeTree[] } };
       correct_task_log: {
         Args: {
           p_log_id: string; p_actor: string; p_staff: boolean; p_form: Record<string, unknown>;

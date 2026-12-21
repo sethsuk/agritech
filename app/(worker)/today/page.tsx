@@ -17,7 +17,9 @@ import { TreeIdForm } from "@/components/worker/TreeIdForm";
 import { useOpenTree } from "@/lib/client/useOpenTree";
 import { DueLabel } from "@/components/worker/CaseTodoLink";
 import { PlanDueLabel } from "@/components/worker/PlanTodoLink";
-import type { TodayPlanTree } from "@/types/database";
+import type { GrowthNudgeTree, TodayPlanTree } from "@/types/database";
+import { RIBBON_SWATCH } from "@/lib/ribbons";
+import { stageLabel } from "@/lib/growth";
 import { sprayKindIcon, sprayKindsOf } from "@/lib/zoneSprayKinds";
 import { todayBkk, bkkDate } from "@/lib/time";
 import { ErrorState } from "@/components/QueryState";
@@ -97,6 +99,15 @@ export default function TodayPage() {
             {data.planTrees.length > 0 && (
               <Section title={`${tr("todayPlanTitle")} (${data.planTreesTotal})`}>
                 {data.planTrees.map((row) => <PlanTreeRow key={row.tree_id} row={row} />)}
+              </Section>
+            )}
+
+            {data.growthTrees.length > 0 && (
+              // The bloom → harvest guide's nudges (041): trees whose likely stage is past the
+              // last one recorded. A hint to go and look — never overdue, never red.
+              <Section title={`${tr("goCheckTitle")} (${data.growthTreesTotal})`}>
+                <p className="text-sm text-muted">{tr("goCheckHint")}</p>
+                {data.growthTrees.map((row) => <GrowthTreeRow key={row.tree_id} row={row} stages={data.stages} />)}
               </Section>
             )}
           </>
@@ -222,6 +233,31 @@ function PlanTreeRow({ row }: { row: TodayPlanTree }) {
           )}
           {row.more > 0 && <span className="text-muted">{tr("todayPlanMore", { n: row.more })}</span>}
         </span>
+        <span className="mt-1 block text-sm text-muted">👉 {tr("openTreeTodo", { tree: row.tree_id })}</span>
+      </span>
+    </Link>
+  );
+}
+
+/** One tree to go and look at (041): the whole tree's likely stage, or each ribbon group's. */
+function GrowthTreeRow({ row, stages }: { row: GrowthNudgeTree; stages: Today["stages"] }) {
+  const { lang, tr } = useT();
+  return (
+    <Link
+      href={`/tree/${row.tree_id}`}
+      onClick={() => setWorkingTree({ treeId: row.tree_id, fromToday: true })}
+      data-testid="today-growth-tree"
+      className="flex min-h-15 items-start gap-3 rounded-lg border border-line bg-surface px-4 py-3 active:bg-surface-alt"
+    >
+      <span aria-hidden className="text-2xl">🌸</span>
+      <span className="min-w-0 flex-1">
+        <span className="block text-lg font-bold text-ink">{row.tree_id}</span>
+        {row.items.map((it) => (
+          <span key={it.set_id ?? "tree"} className="mt-0.5 flex items-center gap-2 text-base text-body">
+            {it.color && <span aria-hidden className={`h-3 w-3 flex-shrink-0 rounded-full border border-line ${RIBBON_SWATCH[it.color] ?? "bg-ribbon-white"}`} />}
+            {tr("guideProbably", { stage: stageLabel(stages, it.expected_stage_id, lang) })}
+          </span>
+        ))}
         <span className="mt-1 block text-sm text-muted">👉 {tr("openTreeTodo", { tree: row.tree_id })}</span>
       </span>
     </Link>

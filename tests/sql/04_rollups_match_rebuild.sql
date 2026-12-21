@@ -7,7 +7,7 @@ DECLARE r jsonb; s uuid; h uuid; w uuid; p uuid; diff int; a0 int; c0 int;
 BEGIN
   SELECT COALESCE(SUM(n) FILTER (WHERE grade = 'A'), 0), COALESCE(SUM(n) FILTER (WHERE grade = 'C'), 0) INTO a0, c0
   FROM public.daily_fruit WHERE zone = 'Z' AND worker_id = pg_temp.worker() AND day = (now() AT TIME ZONE 'Asia/Bangkok')::date;
-  r := pg_temp.submit('bloom_log_v1', 'bloom_log', '{"color":"yellow","flower_count":20}', 1);
+  r := pg_temp.group_on('ZQ1-1', 'yellow', 20, 1);
   s := (r->>'set_id')::uuid;
   h := (pg_temp.submit('harvest_log_v1', 'harvest', jsonb_build_object('set_id', s, 'grade_counts', '{"A":3,"B":2}'::jsonb), 2)->>'log_id')::uuid;
   w := (pg_temp.submit('watering_v1', 'watering', '{"duration_minutes": 30}', 3)->>'log_id')::uuid;

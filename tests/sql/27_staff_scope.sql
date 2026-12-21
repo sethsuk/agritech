@@ -45,7 +45,7 @@ END $$;
 DO $$
 DECLARE s uuid;
 BEGIN
-  s := (pg_temp.submit('bloom_log_v1', 'bloom_log', '{"color":"red","flower_count":9}', 1)->>'set_id')::uuid;
+  s := (pg_temp.group_on('ZQ1-1', 'red', 9, 1)->>'set_id')::uuid;
   PERFORM pg_temp.submit('harvest_log_v1', 'harvest', jsonb_build_object('set_id', s, 'grade_counts', '{"A":4}'::jsonb), 2);
   ASSERT public.log_total(NULL, NULL, NULL, NULL, NULL, NULL, ARRAY['ZL'])
        = (SELECT count(*) FROM public.effective_task_logs WHERE zone = 'Z' AND side = 'L'), 'log_total in ZL';
@@ -69,7 +69,7 @@ BEGIN
   UPDATE public.users SET role = 'admin' WHERE id = a;
 
   -- Last pick of every open set on the tree (an earlier block left one open) starts the plan.
-  PERFORM pg_temp.submit('bloom_log_v1', 'bloom_log', '{"color":"blue","flower_count":5}', 30);
+  PERFORM pg_temp.group_on('ZQ1-1', 'blue', 5, 30);
   FOR s IN SELECT set_id FROM public.sets WHERE tree_id = 'ZQ1-1' AND closed_at IS NULL LOOP
     PERFORM pg_temp.submit('harvest_log_v1', 'harvest', jsonb_build_object('set_id', s, 'grade_counts', '{"A":1}'::jsonb, 'final_pick', true), 31);
   END LOOP;

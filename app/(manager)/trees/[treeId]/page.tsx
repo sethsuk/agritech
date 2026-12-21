@@ -25,6 +25,7 @@ import { CaseStatusBadge } from "@/components/manager/CaseStatusBadge";
 import { t } from "@/lib/i18n/t";
 import { GpsField, PlantedDateField, VarietyField, varietyFromStored, varietyOf, type VarietyValue } from "@/components/manager/TreeFields";
 import { StartPlanForm } from "@/components/manager/StartPlanForm";
+import { GrowthPanel } from "@/components/manager/GrowthPanel";
 import type { CarePlanState, CareTodo, SetState } from "@/types/database";
 
 export default function ManagerTreeDetailPage() {
@@ -209,6 +210,8 @@ export default function ManagerTreeDetailPage() {
           </ul>
         )}
       </div>
+
+      <GrowthPanel treeId={tree.tree_id} />
 
       {/* Sets — bloom → fruit count → harvest, with derived counts */}
       <div className="mb-4 rounded-lg border border-line bg-surface p-5">

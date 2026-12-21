@@ -3,10 +3,11 @@ import { requireFieldWork } from "@/lib/auth/gate";
 import { actionableTodos } from "@/lib/derived/todos";
 import { todayBkk } from "@/lib/time";
 import { fetchAll } from "@/lib/supabase/fetchAll";
-import type { CaseTodo, ProblemCaseState, TodayPlanTree, ZoneTodo } from "@/types/database";
+import type { GrowthNudgeTree, CaseTodo, ProblemCaseState, TodayPlanTree, ZoneTodo } from "@/types/database";
 
 /** Most trees listed in "care plan steps" (a whole harvested zone can be on a plan at once). */
 const PLAN_TREES_SHOWN = 30;
+const GROWTH_TREES_SHOWN = 30;
 
 export type TodayCaseTodo = CaseTodo & {
   problem: Pick<ProblemCaseState, "name_th" | "name_my" | "name_en" | "icon" | "severity">;
@@ -38,7 +39,7 @@ export async function GET() {
 
   const { data: worker, error: workerErr } = await admin.from("workers").select("assigned_zones")
     .eq("worker_id", userId).maybeSingle<{ assigned_zones: string[] }>();
-  const [watering, dueQ, assignedQ, myCasesQ, planQ] = await Promise.all([
+  const [watering, dueQ, assignedQ, myCasesQ, planQ, growthQ, stagesQ] = await Promise.all([
     admin.from("zone_todos").select("*").order("zone").order("side").returns<ZoneTodo[]>(),
     fetchAll<CaseTodo>((from, to) => admin.from("case_todos").select("*").eq("done", false).lte("due_date", today)
       .order("due_date").order("todo_key").range(from, to).returns<CaseTodo[]>()),
@@ -49,9 +50,14 @@ export async function GET() {
     // One row per tree, built in SQL (030 today_plan_trees) so it never truncates at the
     // 1000-row cap; a worker doesn't see supervisor steps nor a "gone" awaiting confirmation.
     admin.rpc("today_plan_trees", { p_staff: role !== "worker", p_zones: worker?.assigned_zones ?? [], p_limit: PLAN_TREES_SHOWN }),
+    // "Go and check" (041): trees/ribbon groups whose likely stage is past the last one
+    // recorded — one row per tree, built in SQL like today_plan_trees. Never overdue.
+    admin.rpc("growth_nudges", { p_zones: worker?.assigned_zones ?? [], p_limit: GROWTH_TREES_SHOWN }),
+    admin.from("growth_stages").select("stage_id, icon, name_th, name_my, name_en").eq("active", true).order("sort"),
   ]);
   // A failed query must not look like "nothing to do" — the page shows its retry state.
-  const failed = workerErr ?? watering.error ?? dueQ.error ?? assignedQ.error ?? myCasesQ.error ?? planQ.error;
+  const failed = workerErr ?? watering.error ?? dueQ.error ?? assignedQ.error ?? myCasesQ.error ?? planQ.error
+    ?? growthQ.error ?? stagesQ.error;
   if (failed) {
     console.error("today load failed:", failed);
     return NextResponse.json({ error: "server_error" }, { status: 500 });
@@ -81,6 +87,7 @@ export async function GET() {
   }).sort((a, b) => rank(a) - rank(b));
 
   const plan = planQ.data as unknown as { total: number; rows: TodayPlanTree[] };
+  const growth = growthQ.data as unknown as { total: number; rows: GrowthNudgeTree[] };
 
   return NextResponse.json({
     today,
@@ -96,5 +103,8 @@ export async function GET() {
     todos: result,
     planTrees: plan.rows,
     planTreesTotal: plan.total,
+    growthTrees: growth.rows,
+    growthTreesTotal: growth.total,
+    stages: stagesQ.data ?? [],
   });
 }

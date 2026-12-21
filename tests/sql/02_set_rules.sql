@@ -2,9 +2,9 @@
 DO $$
 DECLARE r jsonb; s uuid; bloom uuid; fc uuid; h1 uuid; h2 uuid; st public.set_state;
 BEGIN
-  r := pg_temp.submit('bloom_log_v1', 'bloom_log', '{"color":"red","flower_count":30}', 1);
+  r := pg_temp.group_on('ZQ1-1', 'red', 30, 1);
   s := (r->>'set_id')::uuid; bloom := (r->>'log_id')::uuid;
-  ASSERT pg_temp.submit('bloom_log_v1', 'bloom_log', '{"color":"red","flower_count":5}', 2)->>'error' = 'ribbon_in_use', 'same ribbon blocked';
+  ASSERT pg_temp.group_on('ZQ1-1', 'red', 5, 2)->>'error' = 'ribbon_in_use', 'same ribbon blocked';
 
   r := pg_temp.submit('fruit_count_v1', 'fruit_check', jsonb_build_object('set_id', s, 'fruit_count', 31), 3);
   ASSERT r->>'error' = 'fruit_count_exceeds_remaining' AND (r->>'remaining')::int = 30, 'recount above flowers rejected: ' || r;

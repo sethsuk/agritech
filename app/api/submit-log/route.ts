@@ -39,6 +39,11 @@ const RPC_ERROR_STATUS: Record<string, number> = {
   step_staff_only: 403,
   step_already_done: 409,
   step_not_started: 409,
+  // 041: the bloom → harvest guide
+  bloom_already_recorded: 409,
+  no_bloom_recorded: 409,
+  empty_ribbons: 422,
+  invalid_stage: 422,
 };
 
 /**
@@ -94,7 +99,9 @@ export async function POST(request: Request) {
   const hydrated = await hydrateTaskDef(admin, rawDef);
   // A plan step that uses no product (040): its form has no product picker, so none is
   // required — and none is stored, whatever the request says.
-  const noProduct = await stepHidesProduct(admin, { stepId: token.stepId, planStep: !!token.planId });
+  const noProduct = token.stageId
+    ? await stepHidesProduct(admin, { stageId: token.stageId })
+    : await stepHidesProduct(admin, { stepId: token.stepId, planStep: !!token.planId });
   const taskDef = noProduct ? { ...hydrated, fields: withoutProduct(hydrated.fields) } : hydrated;
 
   // Numbers as JSON numbers ("5.0" → 5), so SQL's integer checks agree with validation.
@@ -126,8 +133,11 @@ export async function POST(request: Request) {
   }
 
   // A report may name several problems: submit_problem_report saves one report (and one
-  // case) per problem in a single transaction (029).
-  const rpcName = taskDef.task_type === "problem_report" ? "submit_problem_report" : "submit_task_log";
+  // case) per problem in a single transaction (029). Ribbons likewise: one log and one
+  // group per colour (041).
+  const rpcName = taskDef.task_type === "problem_report" ? "submit_problem_report"
+    : taskDef.task_type === "ribbon_tag" ? "submit_ribbon_tags"
+    : "submit_task_log";
   const { data: result, error: rpcErr } = await admin.rpc(rpcName, {
     p: {
       tree_id: token.treeId,
@@ -140,6 +150,9 @@ export async function POST(request: Request) {
       step_id: token.planId ? null : token.stepId ?? null,
       plan_id: token.planId ?? null,
       plan_step_id: token.planId ? token.stepId ?? null : null,
+      // "I did this" on a growth stage (041); set_id only for a group stage.
+      stage_id: token.stageId ?? null,
+      ...(token.stageId ? { set_id: token.setId ?? null } : {}),
       submitted_at: submittedAt.toISOString(),
       form_opened_at: token.formOpenedAt,
       qr_scanned_at: token.qrScannedAt,
@@ -174,6 +187,8 @@ export async function POST(request: Request) {
     validationStatus: result.validation_status,
     validationFlags: result.validation_flags,
     caseId: result.case_id ?? null,
+    /** Ribbons (041): the groups created, in farm order. */
+    setIds: Array.isArray(result.set_ids) ? result.set_ids : result.set_id ? [result.set_id] : [],
     /** Problems this report was added to, because they were already open on the tree (035). */
     mergedProblems: Array.isArray(result.merged_types) ? result.merged_types
       : result.merged ? [formData.problem_type].flat().filter(Boolean) : [],

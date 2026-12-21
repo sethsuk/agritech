@@ -23,7 +23,11 @@ export default async function globalTeardown() {
     const scope = `(tree_id LIKE 'Z%' OR worker_id IN (SELECT id FROM auth.users WHERE email LIKE 'e2e\\_%'))`;
     await pg.query(`DELETE FROM public.alerts WHERE ${scope} OR resolution_resolved_by IN (SELECT id FROM auth.users WHERE email LIKE 'e2e\\_%')`);
     await pg.query(`UPDATE public.task_logs SET set_id = NULL WHERE ${scope}`);
-    await pg.query(`DELETE FROM public.sets WHERE tree_id LIKE 'Z%' OR bloom_log_id IN (SELECT log_id FROM public.task_logs WHERE ${scope})`);
+    // Supervisor harvest approvals (041) point at sets, and may be by an e2e_ supervisor.
+    await pg.query(`DELETE FROM public.set_actions WHERE set_id IN (SELECT set_id FROM public.sets WHERE tree_id LIKE 'Z%')
+      OR actor IN (SELECT id FROM auth.users WHERE email LIKE 'e2e\\_%')`);
+    await pg.query(`DELETE FROM public.sets WHERE tree_id LIKE 'Z%' OR bloom_log_id IN (SELECT log_id FROM public.task_logs WHERE ${scope})
+      OR season_log_id IN (SELECT log_id FROM public.task_logs WHERE ${scope})`);
     // Problem cases (024) and their logs point at each other: unlink, then delete both.
     const cases = `(tree_id LIKE 'Z%' OR case_id IN (SELECT case_id FROM public.task_logs WHERE ${scope} AND case_id IS NOT NULL))`;
     await pg.query(`DELETE FROM public.todo_assignments WHERE todo_key LIKE 'zone:Z:%' OR worker_id IN (SELECT id FROM auth.users WHERE email LIKE 'e2e\\_%')

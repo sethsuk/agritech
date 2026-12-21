@@ -76,10 +76,24 @@ WHERE r.correction_of_log_id IS NULL
     WHERE v.correction_of_log_id = r.log_id AND v.correction_type = 'void'
   );
 
+-- set_start_count — the number a set (ribbon group) starts from, read from the log that
+-- created it: a ribbon log's count for its colour (041, farm Dec 2026: ribbons are tied after
+-- the last thinning, with a fruit count), or an old bloom log's flower count. NULL when
+-- there's none — set_state passes NULL for a voided creating log too.
+CREATE OR REPLACE FUNCTION public.set_start_count(p_type TEXT, p_form JSONB)
+RETURNS INTEGER LANGUAGE sql IMMUTABLE AS $$
+  SELECT CASE
+    WHEN p_type = 'ribbon_tag' THEN NULLIF(public.grade_total(p_form->'ribbon_counts'), 0)
+    WHEN (p_form->>'flower_count') ~ '^\d+$' THEN (p_form->>'flower_count')::int
+  END
+$$;
+
 -- ---------------------------------------------------------------------------------
 -- set_state — a set plus every count derived from its logs.
 --
---   bloom_flowers      flower_count on the (effective) bloom log; NULL if it was voided
+--   bloom_flowers      the set's STARTING count (set_start_count): its ribbon log's fruit
+--                      count, or an old bloom log's flowers; NULL if that log was voided.
+--                      (The name predates ribbon groups; a view can't rename a column.)
 --   latest_fruit_count most recent fruit-count check, if any
 --   remaining          what should still be on the tree:
 --                        (latest fruit count, or bloom flowers if never checked)
@@ -90,9 +104,11 @@ WHERE r.correction_of_log_id IS NULL
 CREATE OR REPLACE VIEW public.set_state WITH (security_invoker = true) AS
 WITH base AS (
   SELECT
-    s.*,
-    CASE WHEN (b.form_data->>'flower_count') ~ '^\d+$'
-         THEN (b.form_data->>'flower_count')::int END AS bloom_flowers,
+    -- sets' columns by name, not s.*: a column added to sets later (041's season_log_id)
+    -- would shift this view's columns, which CREATE OR REPLACE VIEW refuses.
+    s.set_id, s.tree_id, s.color, s.bloom_log_id, s.bloom_date, s.estimated_maturation_days,
+    s.harvest_window_start, s.harvest_window_end, s.closed_at, s.close_reason, s.created_at, s.updated_at,
+    public.set_start_count(b.task_type, b.form_data) AS bloom_flowers,
     fc.fruit_count                               AS latest_fruit_count,
     fc.submitted_at                              AS last_checked_at,
     COALESCE(h.harvested_total, 0)               AS harvested_total,
@@ -127,8 +143,8 @@ WITH base AS (
 SELECT
   base.*,
   COALESCE(base.latest_fruit_count, base.bloom_flowers, 0) - base.harvested_since_check AS remaining,
-  -- Flowers that never became harvested fruit, once the set is closed (any reason except
-  -- a voided bloom, which never had a real flower count).
+  -- Fruit (or, on old sets, flowers) that never got harvested, once the set is closed (any
+  -- reason except a voided creating log, which has no real starting count).
   CASE
     WHEN base.closed_at IS NOT NULL AND base.close_reason <> 'bloom_voided'
       THEN GREATEST(COALESCE(base.bloom_flowers, 0) - base.harvested_total, 0)

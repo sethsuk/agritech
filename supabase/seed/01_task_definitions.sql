@@ -40,23 +40,59 @@ VALUES
  ]'
 ),
 
--- 3. Bloom logging
+-- 3. First bloom — once per tree per season (farm, Dec 2026): the day the first flowers open,
+--    with a photo. No ribbon and no flower count: there are too many flowers and most are
+--    pruned; ribbons go on after the last fruit thinning (ribbon_tag_v1). Old bloom logs keep
+--    their colour and flower count in form_data (and the set they created).
 ('bloom_log_v1', 'bloom_log',
- 'บันทึกการออกดอก', 'ပန်းပွင့်မှတ်တမ်း', 'Bloom logging', '🌸',
- 'never', TRUE, 15, 25,
+ 'ดอกแรกบาน', 'ပထမဆုံး ပန်းပွင့်', 'First flowers open', '🌸',
+ 'never', TRUE, 10, 15,
  '[
-   {"field_id":"color","type":"color_picker","label_icon":"🎨",
-    "label":{"th":"สีเชือก","my":"အရောင်","en":"Ribbon color"},
-    "required":true,
+   {"field_id":"photo_bloom","type":"photo","label_icon":"📸",
+    "label":{"th":"รูปดอกที่บาน","my":"ပွင့်နေသော ပန်း ဓာတ်ပုံ","en":"Photo of the open flowers"},
+    "hint":{"th":"บันทึกครั้งเดียวต่อต้นต่อฤดู — วันนี้คือวันที่ 0","my":"ရာသီတစ်ခုလျှင် အပင်တစ်ပင် တစ်ကြိမ်သာ မှတ်ပါ — ယနေ့သည် နေ့ ၀ ဖြစ်သည်","en":"Record once per tree per season — today is day 0"},
+    "required":true,"max_photos":2}
+ ]'
+),
+
+-- Ribbons after the last fruit thinning (farm, Dec 2026): one colour per group of kept fruit
+-- at the same stage, with its fruit count. Colours in the farm's fixed order (lib/ribbons.ts):
+-- red = most advanced (picked first) → yellow → blue → white. submit_ribbon_tags (041) makes
+-- one log and one group (set) per colour.
+('ribbon_tag_v1', 'ribbon_tag',
+ 'ผูกเชือกสีและนับผล', 'ကြိုးအရောင်ချည်ပြီး အသီးရေတွက်ခြင်း', 'Tie ribbons and count fruit', '🎗️',
+ 'never', TRUE, 10, 15,
+ '[
+   {"field_id":"ribbon_counts","type":"grade_counter","label_icon":"🎗️",
+    "label":{"th":"จำนวนผลของแต่ละสี","my":"အရောင်တစ်ခုစီ၏ အသီးအရေအတွက်","en":"Fruit per ribbon colour"},
+    "hint":{"th":"แดง = รุ่นที่แก่ที่สุด (เก็บก่อน) → เหลือง → น้ำเงิน → ขาว","my":"အနီ = အရင့်ဆုံးအုပ်စု (အရင်ခူး) → အဝါ → အပြာ → အဖြူ","en":"Red = most advanced group (picked first) → yellow → blue → white"},
+    "required":true,"min":0,"max":500,"step":1,
     "options":[
-      {"value":"red","icon":"🔴","label":{"th":"แดง","my":"အနီ","en":"Red"}},
-      {"value":"blue","icon":"🔵","label":{"th":"น้ำเงิน","my":"အပြာ","en":"Blue"}},
-      {"value":"yellow","icon":"🟡","label":{"th":"เหลือง","my":"အဝါ","en":"Yellow"}},
-      {"value":"white","icon":"⚪","label":{"th":"ขาว","my":"အဖြူ","en":"White"}}
+      {"value":"red","icon":"🔴","label":{"th":"แดง (รุ่น 1)","my":"အနီ (အုပ်စု ၁)","en":"Red (1st)"}},
+      {"value":"yellow","icon":"🟡","label":{"th":"เหลือง (รุ่น 2)","my":"အဝါ (အုပ်စု ၂)","en":"Yellow (2nd)"}},
+      {"value":"blue","icon":"🔵","label":{"th":"น้ำเงิน (รุ่น 3)","my":"အပြာ (အုပ်စု ၃)","en":"Blue (3rd)"}},
+      {"value":"white","icon":"⚪","label":{"th":"ขาว (รุ่น 4)","my":"အဖြူ (အုပ်စု ၄)","en":"White (4th)"}}
     ]},
-   {"field_id":"flower_count","type":"numeric_counter","label_icon":"🌼",
-    "label":{"th":"จำนวนดอก","my":"ပန်းအရေအတွက်","en":"Flower count"},
-    "required":true,"min":0,"max":500,"warn_above":200,"step":1}
+   {"field_id":"photo_ribbons","type":"photo","label_icon":"📸",
+    "label":{"th":"รูปผลที่ผูกเชือกแล้ว (ถ้ามี)","my":"ကြိုးချည်ပြီး အသီး ဓာတ်ပုံ (ရှိလျှင်)","en":"Photo of the tied fruit (optional)"},
+    "required":false,"max_photos":4}
+ ]'
+),
+
+-- "I did this" for a growth stage (041): the stage (and ribbon group) come from the signed
+-- log token, so the form only holds photos, an optional product and a note.
+('stage_check_v1', 'stage_check',
+ 'บันทึกงานตามระยะ', 'အဆင့်အလိုက် လုပ်ငန်း မှတ်တမ်း', 'Log the work for this stage', '🌿',
+ 'never', TRUE, 5, 10,
+ '[
+   {"field_id":"product","type":"product_picker","label_icon":"🧴",
+    "label":{"th":"ปุ๋ย/สารที่ใช้ (ถ้ามี)","my":"အသုံးပြုသည့် မြေဩဇာ/ဆေး (ရှိလျှင်)","en":"Fertiliser / product used (if any)"},
+    "required":false},
+   {"field_id":"photo_work","type":"photo","label_icon":"📸",
+    "label":{"th":"รูปงานที่ทำ (ถ้ามี)","my":"လုပ်ဆောင်ချက် ဓာတ်ပုံ (ရှိလျှင်)","en":"Photos of the work (optional)"},
+    "required":false,"max_photos":4},
+   {"field_id":"note","type":"text","label_icon":"📝",
+    "label":{"th":"หมายเหตุ","my":"မှတ်ချက်","en":"Note"},"required":false}
  ]'
 ),
 
@@ -373,4 +409,5 @@ UPDATE public.task_definitions SET active = FALSE WHERE task_def_id IN ('pest_in
 -- inactive by an earlier experiment would otherwise stay hidden).
 UPDATE public.task_definitions SET active = TRUE
 WHERE task_def_id IN ('problem_report_v1', 'problem_treat_v1', 'problem_check_v1',
-                      'care_task_v1', 'care_group_v1', 'care_pest_check_v1', 'care_approval_v1');
+                      'care_task_v1', 'care_group_v1', 'care_pest_check_v1', 'care_approval_v1',
+                      'bloom_log_v1', 'ribbon_tag_v1', 'stage_check_v1');

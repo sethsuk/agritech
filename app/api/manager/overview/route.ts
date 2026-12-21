@@ -23,7 +23,7 @@ export async function GET() {
   const gate = await requireStaff();
   if (!gate.ok) return gate.response;
 
-  const [snap, fresh] = await Promise.all([
+  const [snap, fresh, growth] = await Promise.all([
     gate.admin.rpc("dashboard_snapshot", { p_stale_days: STALE_TREE_DAYS, p_sides: gate.scope }),
     // Problems reported today and still live, for the "new today" tile (farm, Dec 2026). A
     // handful of rows by date; loading the whole Problems list here doubled the dashboard's
@@ -31,11 +31,20 @@ export async function GET() {
     gate.admin.from("problem_cases").select("trees(zone, side)")
       .in("status", ["open", "ready_to_close"]).gte("opened_at", rangeStart("today")!.toISOString())
       .returns<{ trees: { zone: string; side: string } | null }[]>(),
+    // Trees the bloom → harvest guide says to go and look at (041), for a "trees to check"
+    // link. Only open seasons and open ribbon groups are in growth_targets: a few rows.
+    gate.admin.from("growth_targets").select("tree_id").eq("nudge", true).returns<{ tree_id: string }[]>(),
   ]);
-  if (snap.error || fresh.error) {
-    console.error("dashboard_snapshot failed:", snap.error ?? fresh.error);
+  if (snap.error || fresh.error || growth.error) {
+    console.error("dashboard_snapshot failed:", snap.error ?? fresh.error ?? growth.error);
     return NextResponse.json({ error: "server_error" }, { status: 500 });
   }
   const newProblems = (fresh.data ?? []).flatMap((r) => (r.trees && inScope(r.trees, gate.scope) ? [r.trees] : []));
-  return NextResponse.json({ ...(snap.data as Record<string, unknown>), newProblems });
+  const growthIds = [...new Set((growth.data ?? []).map((g) => g.tree_id))];
+  const { data: growthTrees } = growthIds.length
+    ? await gate.admin.from("trees").select("zone, side").in("tree_id", growthIds).eq("status", "active")
+        .returns<{ zone: string; side: string }[]>()
+    : { data: [] };
+  const treesToCheck = (growthTrees ?? []).filter((tr) => inScope(tr, gate.scope));
+  return NextResponse.json({ ...(snap.data as Record<string, unknown>), newProblems, treesToCheck });
 }

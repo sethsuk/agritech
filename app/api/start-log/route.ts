@@ -17,6 +17,9 @@ const BodySchema = z.object({
   stepId: z.string().max(100).optional(),
   /** Care-plan step forms (030): the plan; stepId is then the plan step. */
   planId: z.string().uuid().optional(),
+  /** "I did this" on a growth stage (041): the stage, and the ribbon group for a group stage. */
+  stageId: z.string().max(100).optional(),
+  setId: z.string().uuid().optional(),
 });
 
 /** Task types logged against a problem case (024). */
@@ -62,9 +65,34 @@ export async function POST(request: Request) {
   const caseId = parsed.data.caseId ?? null;
   const stepId = parsed.data.stepId ?? null;
   const planId = parsed.data.planId ?? null;
+  const stageId = parsed.data.stageId ?? null;
+  const setId = parsed.data.setId ?? null;
   // The step uses no product (040): the form hides its product picker.
   let hideProduct = false;
-  if (PLAN_TASK_TYPES.includes(taskDef.task_type)) {
+  if (taskDef.task_type === "stage_check") {
+    // A growth stage (041): an active stage done by "I did this" (not one with its own form),
+    // on the tree's open season — or, for a group stage, an open ribbon group on this tree.
+    // submit_task_log re-checks it (check_stage_log).
+    if (!stageId || caseId || stepId || planId) return NextResponse.json({ error: "invalid_stage" }, { status: 422 });
+    const { data: stage } = await admin.from("growth_stages").select("level, no_product, records_with")
+      .eq("stage_id", stageId).eq("active", true)
+      .maybeSingle<{ level: "tree" | "group"; no_product: boolean; records_with: string | null }>();
+    if (!stage || stage.records_with || (stage.level === "group") !== !!setId) {
+      return NextResponse.json({ error: "invalid_stage" }, { status: 422 });
+    }
+    if (setId) {
+      const { data: set } = await admin.from("sets").select("set_id").eq("set_id", setId).eq("tree_id", treeId)
+        .is("closed_at", null).maybeSingle();
+      if (!set) return NextResponse.json({ error: "set_not_open" }, { status: 409 });
+    } else {
+      const { data: season } = await admin.from("open_seasons").select("has_groups").eq("tree_id", treeId)
+        .maybeSingle<{ has_groups: boolean }>();
+      if (!season) return NextResponse.json({ error: "no_bloom_recorded" }, { status: 409 });
+    }
+    hideProduct = stage.no_product;
+  } else if (stageId || setId) {
+    return NextResponse.json({ error: "bad_request" }, { status: 400 });
+  } else if (PLAN_TASK_TYPES.includes(taskDef.task_type)) {
     // A care-plan step: this tree's open plan, one of its steps that opens this form, a
     // supervisor for staff-only steps. submit_task_log re-checks all of it (and "done").
     if (!planId || !stepId || caseId) return NextResponse.json({ error: "plan_not_open" }, { status: 409 });
@@ -128,6 +156,7 @@ export async function POST(request: Request) {
     prev.payload.workerId === userId && prev.payload.treeId === treeId && prev.payload.taskDefId === taskDefId &&
     (prev.payload.caseId ?? null) === caseId && (prev.payload.stepId ?? null) === stepId &&
     (prev.payload.planId ?? null) === planId &&
+    (prev.payload.stageId ?? null) === stageId && (prev.payload.setId ?? null) === setId &&
     now.getTime() - Date.parse(prev.payload.formOpenedAt) < RENEW_WINDOW_HOURS * 3_600_000
       ? prev.payload
       : null;
@@ -149,6 +178,8 @@ export async function POST(request: Request) {
         caseId,
         stepId,
         planId,
+        stageId,
+        setId,
         expiresAt,
       };
   const token = signToken(payload);

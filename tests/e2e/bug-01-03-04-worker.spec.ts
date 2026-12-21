@@ -33,7 +33,7 @@ test.describe("worker screens", () => {
     await page.goto(`/tree/${treeId}`);
     await expect(page.getByRole("link", { name: /ใส่ปุ๋ย/ })).toBeVisible();
     const text = await page.locator("main").innerText();
-    for (const code of ["bloom_log", "fertilizer", "harvest", "pest_inspection", "soil_check", "watering", "fruit_check", "problem_report"]) {
+    for (const code of ["bloom_log", "ribbon_tag", "stage_check", "fertilizer", "harvest", "pest_inspection", "soil_check", "watering", "fruit_check", "problem_report"]) {
       expect(text).not.toContain(code);
     }
     // And in English, English names — still no codes.
