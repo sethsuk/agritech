@@ -110,6 +110,9 @@ test.describe("problems", () => {
     // …and its form keeps the picker: two products mixed together + the photo.
     await page.getByTestId("problem-case").getByRole("link", { name: new RegExp(`^${th("todoTreat")}:`) }).click();
     const products = field(page, "ผลิตภัณฑ์ที่ใช้");
+    // "Other (write it in the note)" is retired (owner, Dec 2026): only products and "no product".
+    await expect(products.getByRole("checkbox", { name: "ไม่ใช้ผลิตภัณฑ์" })).toBeVisible();
+    await expect(products.getByRole("checkbox", { name: /อื่น ๆ/ })).toHaveCount(0);
     // "No product" and a product exclude each other; products combine.
     await products.getByRole("checkbox", { name: "ไม่ใช้ผลิตภัณฑ์" }).click();
     await products.getByRole("checkbox", { name: /#46/ }).click();

@@ -84,7 +84,14 @@ SELECT id, th, th, en, form, rate_th, rate_en, ord, TRUE FROM (VALUES
   ('R54', '#54 ไฮบริด เอสบี (ปรับสภาพน้ำ)', '#54 Hybrid SB (water conditioner)', 'liquid', '10–40 ซีซี/น้ำ 20 ลิตร ตามความกระด้างของน้ำ', '10–40 cc / 20 L depending on water hardness', 54),
   ('R56', '#56 แพ็คดิค โกลด์ แพกโคลบิวทราซอล 25% SC', '#56 Pacdic Gold paclobutrazol 25% SC', 'liquid', '60–120 ซีซี/น้ำ 20 ลิตร ตามอายุต้น', '60–120 cc / 20 L by tree age', 56),
   ('R57', '#57 โซเดียมไนโตรฟีโนเลต', '#57 Sodium nitrophenolate', 'powder', 'ตามฉลาก', 'Per label', 57),
-  ('R58', '#58 วีตอล (สารจับใบ)', '#58 Vitol (sticker / spreader)', 'liquid', '10–20 ซีซี/น้ำ 20 ลิตร', '10–20 cc / 20 L', 58)
+  ('R58', '#58 วีตอล (สารจับใบ)', '#58 Vitol (sticker / spreader)', 'liquid', '10–20 ซีซี/น้ำ 20 ลิตร', '10–20 cc / 20 L', 58),
+  -- Added 21 Dec 2026 (owner): products the plans call for that the farm has but the sheet
+  -- didn't list, so no step needs "other". Generic names until the farm sends the package
+  -- names and photos; #59+ are this app's numbers, not the farm sheet's.
+  ('R59', '#59 ไตรโคเดอร์มา (ชีวภัณฑ์)', '#59 Trichoderma (biological)', 'powder', 'ตามฉลาก (ราดโคนหรือคลุกปุ๋ยหมัก)', 'Per label (soil drench or mixed into compost)', 59),
+  ('R60', '#60 ปุ๋ยหมัก (หมักจนสลายดี)', '#60 Compost (fully rotted)', 'granule', 'ใส่รอบทรงพุ่ม ไม่กองชิดโคนต้น', 'Spread around the canopy, not against the trunk', 60),
+  ('R61', '#61 กำมะถันผง (ปรับดิน)', '#61 Sulfur powder (soil)', 'powder', 'ใช้ตามผลตรวจดินเท่านั้น', 'Only the amount the soil test says', 61),
+  ('R62', '#62 เหล็กคีเลต Fe-EDDHA', '#62 Iron chelate Fe-EDDHA', 'powder', 'ตามฉลาก เมื่อใบเหลืองเส้นเขียว', 'Per label, for yellow leaves with green veins', 62)
 ) AS v(id, th, en, form, rate_th, rate_en, ord)
 ON CONFLICT (product_id) DO UPDATE SET
   name_th = EXCLUDED.name_th, name_my = EXCLUDED.name_my, name_en = EXCLUDED.name_en,
@@ -154,7 +161,11 @@ FROM (VALUES
   ('R55', 'other',       'กระสอบ', 'sack', '{}'),
   ('R56', 'other',       NULL, NULL, '{hormone}'),
   ('R57', 'other',       'ฉลากภาษาจีน', 'Chinese label', '{hormone}'),
-  ('R58', 'other',       NULL, NULL, '{}')
+  ('R58', 'other',       NULL, NULL, '{}'),
+  ('R59', 'root_rot',    NULL, NULL, '{root_rot}'),
+  ('R60', 'fertiliser',  NULL, NULL, '{}'),
+  ('R61', 'other',       NULL, NULL, '{}'),
+  ('R62', 'fertiliser',  NULL, NULL, '{}')
 ) AS v(id, grp, pkg_th, pkg_en, kinds)
 WHERE p.product_id = v.id;
 
@@ -275,7 +286,7 @@ SELECT id, pt, kind, day, th, th, en, prods, conf, TRUE FROM (VALUES
   ('root_rot_c3', 'root_rot', 'check', 3, 'ตรวจอาการใบและโคนต้น', 'Check the leaves and the trunk base', '{}', FALSE),
   ('root_rot_w2', 'root_rot', 'treat', 7, 'ประเมินเชื้อ (ไฟทอปธอรา) และใช้ยาตามฉลาก', 'Assess for Phytophthora and apply a fungicide per its label', '{R46,R47}', TRUE),
   ('root_rot_w3', 'root_rot', 'check', 14, 'ตรวจใบร่วงและรากฝอย', 'Check leaf drop and fine roots', '{}', TRUE),
-  ('root_rot_w4', 'root_rot', 'treat', 21, 'ใช้ชีวภัณฑ์ไตรโคเดอร์มา (ไม่มีในทะเบียนของไร่)', 'Apply Trichoderma (not in the farm register)', '{}', TRUE),
+  ('root_rot_w4', 'root_rot', 'treat', 21, 'ใช้ชีวภัณฑ์ไตรโคเดอร์มา', 'Apply Trichoderma', '{R59}', TRUE),
   ('root_rot_w5', 'root_rot', 'treat', 28, 'ตรวจรากใหม่ ปรับสภาพดิน', 'Check new roots; condition the soil', '{R20,R22}', TRUE),
   ('root_rot_w6', 'root_rot', 'treat', 35, 'เริ่มปุ๋ยปริมาณต่ำเมื่อรากฟื้น', 'Start low-rate fertiliser once roots recover', '{R1}', FALSE),
   ('root_rot_w7', 'root_rot', 'check', 42, 'ตรวจยอดใหม่', 'Check new shoots', '{}', FALSE),
@@ -376,7 +387,7 @@ SELECT id, pt, kind, day, th, th, en, prods, conf, TRUE FROM (VALUES
   ('psyllid_c14', 'psyllid', 'check', 14, 'ประเมินปิดปัญหา', 'Assess whether the problem can be closed', '{}', FALSE),
 
   ('scale_d0', 'scale', 'treat', 0, 'ตรวจใต้ใบ กิ่งอ่อน กิ่งแก่ ลำต้น ระบาดน้อย: ใช้แปรงอ่อนขัดออกโดยไม่ทำลายเปลือก ระบาดหนัก: ตัดกิ่งออก ควบคุมมดที่ช่วยปกป้องเพลี้ย', 'Check leaf undersides, young and old branches and the trunk; light: brush off with a soft brush without damaging the bark; heavy: cut the branch off; control the ants that protect them', '{}', FALSE),
-  ('scale_d0b', 'scale', 'treat', 0, 'ถ้าระบาดมาก พ่นไวท์ออยล์หรือปิโตรเลียมออยล์ตามฉลาก หรือยาที่ขึ้นทะเบียนตรงชนิดเพลี้ย (ห้ามพ่นออยล์ตอนแดดจัด ต้นขาดน้ำ หรือผสมกับสารที่ฉลากห้าม)', 'If heavy, spray white oil or petroleum oil per label, or a product registered for this scale (never spray oil in strong sun, on a thirsty tree, or mixed with products the label rules out)', '{}', FALSE),
+  ('scale_d0b', 'scale', 'treat', 0, 'ถ้าระบาดมาก พ่นสารฆ่าแมลงตามฉลาก (ไม่พ่นตอนแดดจัดหรือตอนต้นขาดน้ำ)', 'If heavy, spray an insecticide per its label (not in strong sun or on a thirsty tree)', '{R31,R37,R38}', FALSE),
   ('scale_c3', 'scale', 'check', 3, 'ตรวจตัวอ่อนและเพลี้ยที่ยังมีชีวิต (ดูว่ายังมีชีวิต ไม่ใช่นับเปลือก)', 'Check for nymphs and live insects (whether they are alive, not just counting shells)', '{}', FALSE),
   ('scale_c7', 'scale', 'check', 7, 'ตรวจตัวอ่อนและเพลี้ยที่ยังมีชีวิต', 'Check for nymphs and live insects', '{}', FALSE),
   ('scale_c14', 'scale', 'check', 14, 'ตรวจเพลี้ยมีชีวิตและการระบาดไปกิ่งใหม่', 'Check for live insects and spread to new branches', '{}', FALSE),
@@ -417,7 +428,7 @@ SELECT id, pt, kind, day, th, th, en, prods, conf, TRUE FROM (VALUES
   ('soil_acidic_c90', 'soil_acidic', 'check', 90, 'ประเมินปิดปัญหา', 'Assess whether the problem can be closed', '{}', FALSE),
 
   ('soil_alkaline_d0', 'soil_alkaline', 'treat', 0, 'เก็บดินหลายจุดรอบทรงพุ่มวัด pH ตรวจ pH น้ำที่ใช้รด หยุดใส่ปูนขาว โดโลไมท์ และขี้เถ้า แจ้งหัวหน้าคนงาน', 'Take soil from several spots around the canopy and measure pH; check the pH of the watering water; stop lime, dolomite and ash; tell the supervisor', '{}', FALSE),
-  ('soil_alkaline_w2', 'soil_alkaline', 'treat', 7, 'เพิ่มอินทรียวัตถุด้วยปุ๋ยหมักที่สลายตัวสมบูรณ์ ถ้าผลตรวจดินแนะนำ ใช้กำมะถันผงตามปริมาณที่คำนวณ ใบเหลืองเส้นเขียว: เหล็กคีเลต Fe-EDDHA (ห้ามเทกรดลงดิน)', 'Add fully rotted compost; if the soil test says so, apply the calculated amount of sulfur powder; yellow leaves with green veins: Fe-EDDHA iron chelate (never pour acid on the soil)', '{}', FALSE),
+  ('soil_alkaline_w2', 'soil_alkaline', 'treat', 7, 'เพิ่มอินทรียวัตถุด้วยปุ๋ยหมักที่สลายตัวสมบูรณ์ ถ้าผลตรวจดินแนะนำ ใช้กำมะถันผงตามปริมาณที่คำนวณ ใบเหลืองเส้นเขียว: เหล็กคีเลต Fe-EDDHA (ห้ามเทกรดลงดิน)', 'Add fully rotted compost; if the soil test says so, apply the calculated amount of sulfur powder; yellow leaves with green veins: Fe-EDDHA iron chelate (never pour acid on the soil)', '{R60,R61,R62}', FALSE),
   ('soil_alkaline_c14', 'soil_alkaline', 'check', 14, 'ตรวจอาการใบ', 'Check the leaves', '{}', FALSE),
   ('soil_alkaline_c30', 'soil_alkaline', 'check', 30, 'วัด pH ซ้ำ ปรับแผนตามผลตรวจ', 'Re-measure pH; adjust the plan to the result', '{}', FALSE),
   ('soil_alkaline_c60', 'soil_alkaline', 'check', 60, 'วัด pH ซ้ำ ปรับแผนตามผลตรวจ', 'Re-measure pH; adjust the plan to the result', '{}', FALSE),

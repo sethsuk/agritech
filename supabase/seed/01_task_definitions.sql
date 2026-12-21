@@ -242,7 +242,6 @@ VALUES
  '[
    {"field_id":"product","type":"product_picker","label_icon":"🧴",
     "label":{"th":"ปุ๋ย/สาร/วัสดุที่ใช้ (ถ้ามี)","my":"အသုံးပြုသည့် မြေဩဇာ/ဆေး/ပစ္စည်း (ရှိလျှင်)","en":"Fertiliser / product / material used (if any)"},
-    "hint":{"th":"ไม่มีในรายการ เลือก “อื่น ๆ” แล้วเขียนในหมายเหตุ","my":"စာရင်းတွင် မပါလျှင် “အခြား” ကို ရွေးပြီး မှတ်ချက်တွင် ရေးပါ","en":"Not listed? Choose “Other” and write it in the note"},
     "required":false},
    {"field_id":"photo_work","type":"photo","label_icon":"📸",
     "label":{"th":"รูปงานที่ทำ (1–4 รูป)","my":"လုပ်ဆောင်ချက် ဓာတ်ပုံ (၁–၄ ပုံ)","en":"Photos of the work (1–4)"},

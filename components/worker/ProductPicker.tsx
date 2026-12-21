@@ -9,12 +9,15 @@ import { PRODUCT_NONE } from "@/lib/validation/fields";
 import { ProductThumb } from "./ProductChips";
 
 const SPECIAL = ["none", "other"];
+const OTHER = "other";
 
 /**
  * The products actually used — any number, since the farm often mixes several into one
  * application. The plan step's suggested products come first; the rest of the farm
- * register is one tap away ("show all products"), with "no product" and "other" always
- * visible. "No product" clears the others and vice versa. Nothing here prescribes a dose —
+ * register is one tap away ("show all products"), with "no product" always visible.
+ * "Other (write it in the note)" is retired (owner, 21 Dec 2026: workers found it confusing;
+ * the register now holds what the plans call for): it shows only on an older record that
+ * has it ticked, so a correction can untick it. The server still accepts it on old records. "No product" clears the others and vice versa. Nothing here prescribes a dose —
  * the farm deferred rates, and only the product is recorded (no amount — farm, Dec 2026).
  */
 export function ProductPicker({
@@ -30,7 +33,7 @@ export function ProductPicker({
 }) {
   const { lang, tr } = useT();
   const products = options.filter((o) => !SPECIAL.includes(o.value));
-  const special = options.filter((o) => SPECIAL.includes(o.value));
+  const special = options.filter((o) => SPECIAL.includes(o.value) && (o.value !== OTHER || value.includes(OTHER)));
   const top = products.filter((o) => suggested.includes(o.value));
   const rest = products.filter((o) => !suggested.includes(o.value));
   // Show everything when nothing is suggested, or when a ticked product isn't suggested.
