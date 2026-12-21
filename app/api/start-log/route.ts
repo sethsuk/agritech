@@ -62,6 +62,8 @@ export async function POST(request: Request) {
   const caseId = parsed.data.caseId ?? null;
   const stepId = parsed.data.stepId ?? null;
   const planId = parsed.data.planId ?? null;
+  // The step uses no product (040): the form hides its product picker.
+  let hideProduct = false;
   if (PLAN_TASK_TYPES.includes(taskDef.task_type)) {
     // A care-plan step: this tree's open plan, one of its steps that opens this form, a
     // supervisor for staff-only steps. submit_task_log re-checks all of it (and "done").
@@ -69,10 +71,11 @@ export async function POST(request: Request) {
     const { data: plan } = await admin.from("care_plans").select("plan_type_id, status")
       .eq("plan_id", planId).eq("tree_id", treeId).maybeSingle<{ plan_type_id: string; status: string }>();
     if (!plan || plan.status !== "open") return NextResponse.json({ error: "plan_not_open" }, { status: 409 });
-    const { data: step } = await admin.from("care_plan_steps").select("staff_only")
+    const { data: step } = await admin.from("care_plan_steps").select("staff_only, no_product")
       .eq("step_id", stepId).eq("plan_type_id", plan.plan_type_id).eq("task_def_id", taskDefId).eq("active", true)
-      .maybeSingle<{ staff_only: boolean }>();
+      .maybeSingle<{ staff_only: boolean; no_product: boolean }>();
     if (!step) return NextResponse.json({ error: "invalid_step" }, { status: 422 });
+    hideProduct = step.no_product;
     if (step.staff_only && role === "worker") return NextResponse.json({ error: "step_staff_only" }, { status: 403 });
     // Refuse a done or not-yet-started step now, before the worker fills in the form and
     // takes photos (submit re-checks both).
@@ -90,10 +93,11 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "case_not_open" }, { status: 409 });
     }
     if (stepId) {
-      const { data: step } = await admin.from("problem_steps").select("step_id")
+      const { data: step } = await admin.from("problem_steps").select("no_product")
         .eq("step_id", stepId).eq("problem_type_id", pcase.problem_type_id)
-        .eq("kind", taskDef.task_type === "problem_treat" ? "treat" : "check").maybeSingle();
+        .eq("kind", taskDef.task_type === "problem_treat" ? "treat" : "check").maybeSingle<{ no_product: boolean }>();
       if (!step) return NextResponse.json({ error: "invalid_step" }, { status: 422 });
+      hideProduct = step.no_product;
     }
   } else if (caseId || stepId) {
     return NextResponse.json({ error: "bad_request" }, { status: 400 });
@@ -156,5 +160,6 @@ export async function POST(request: Request) {
     formOpenedAt: payload.formOpenedAt,
     workerTrustTier: trustTier,
     renewed: renewable !== null,
+    hideProduct,
   });
 }

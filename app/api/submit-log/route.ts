@@ -5,6 +5,7 @@ import { verifyToken } from "@/lib/logToken";
 import { validate } from "@/lib/validation";
 import { normalizeFormData } from "@/lib/validation/normalize";
 import { hydrateTaskDef } from "@/lib/server/taskDefs";
+import { stepHidesProduct, withoutProduct } from "@/lib/server/stepProducts";
 import { isOwnPhotoUrl, photoFieldsAreOwn } from "@/lib/server/photos";
 import type { DbTree, DbTaskDefinition } from "@/types/database";
 
@@ -90,10 +91,15 @@ export async function POST(request: Request) {
   if (!tree) return NextResponse.json({ error: "tree_not_found" }, { status: 404 });
   if (!rawDef) return NextResponse.json({ error: "task_not_found" }, { status: 404 });
   // Problem / product pickers validate against the live DB lists.
-  const taskDef = await hydrateTaskDef(admin, rawDef);
+  const hydrated = await hydrateTaskDef(admin, rawDef);
+  // A plan step that uses no product (040): its form has no product picker, so none is
+  // required — and none is stored, whatever the request says.
+  const noProduct = await stepHidesProduct(admin, { stepId: token.stepId, planStep: !!token.planId });
+  const taskDef = noProduct ? { ...hydrated, fields: withoutProduct(hydrated.fields) } : hydrated;
 
   // Numbers as JSON numbers ("5.0" → 5), so SQL's integer checks agree with validation.
   const formData = normalizeFormData(parsed.data.formData, taskDef.fields);
+  if (noProduct) for (const f of hydrated.fields) if (f.type === "product_picker") delete formData[f.field_id];
   // Photo fields (problem reports, treatments, checks) follow the same own-folder rule.
   if (!photoFieldsAreOwn(formData, taskDef.fields, userId)) {
     return NextResponse.json({ error: "bad_request" }, { status: 400 });

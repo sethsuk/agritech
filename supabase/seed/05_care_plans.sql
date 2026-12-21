@@ -130,3 +130,9 @@ ON CONFLICT (step_id) DO UPDATE SET
   detail_th = EXCLUDED.detail_th, detail_my = EXCLUDED.detail_my, detail_en = EXCLUDED.detail_en,
   note_th = EXCLUDED.note_th, note_my = EXCLUDED.note_my, note_en = EXCLUDED.note_en,
   staff_only = EXCLUDED.staff_only, sort_order = EXCLUDED.sort_order, repeat_days = EXCLUDED.repeat_days, active = TRUE;
+
+-- Check / assess / hands-on steps on the shared care_task form: no product picker (040;
+-- owner, 21 Dec 2026). PH-05, 07, 11 and 13 apply fertiliser or organic matter and keep it.
+UPDATE public.care_plan_steps SET no_product = step_id IN (
+  'PH-02', 'PH-03', 'PH-04', 'PH-06', 'PH-09', 'PH-10', 'PH-12', 'PH-14'
+);

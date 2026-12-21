@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { requireStaff } from "@/lib/auth/gate";
 import { itemInScope } from "@/lib/auth/scope";
 import { personName } from "@/lib/personName";
+import { stepHidesProduct } from "@/lib/server/stepProducts";
 
 // GET /api/manager/logs/:logId — one record as it stands now (effective_task_logs) plus
 // its full audit trail (original + corrections + void) and any alerts it raised. This
@@ -30,7 +31,7 @@ export async function GET(_request: Request, ctx: { params: Promise<{ logId: str
     // the name is two hops away. (`users:worker_id(…)` looked up display_name on workers,
     // failed, and — unchecked — left `root` null, so every log page showed an error.)
     admin.from("task_logs")
-      .select("log_id, tree_id, task_def_id, task_type, worker_id, submitted_at, gps_delta_meters, photo_url, validation_flags, form_data, qr_value, workers(users!worker_id(display_name, display_name_en)), set:sets!task_logs_set_id_fkey(color, bloom_date)")
+      .select("log_id, tree_id, task_def_id, task_type, worker_id, submitted_at, gps_delta_meters, photo_url, validation_flags, form_data, qr_value, step_id, plan_step_id, workers(users!worker_id(display_name, display_name_en)), set:sets!task_logs_set_id_fkey(color, bloom_date)")
       .eq("log_id", rootId)
       .maybeSingle(),
   ]);
@@ -44,8 +45,13 @@ export async function GET(_request: Request, ctx: { params: Promise<{ logId: str
   const { workers, ...rootRow } = root.data as unknown as Record<string, unknown> & {
     workers: { users: { display_name: string; display_name_en: string | null } | null } | null;
   };
+  // The record's step uses no product (040): the correction form hides the picker.
+  const hideProduct = await stepHidesProduct(admin, rootRow.plan_step_id
+    ? { stepId: rootRow.plan_step_id as string, planStep: true }
+    : { stepId: rootRow.step_id as string | null, planStep: false });
   return NextResponse.json({
     rootId,
+    hideProduct,
     // Null when the record was voided — the root row is still returned for the trail.
     effective: effective.data,
     root: { ...rootRow, worker_name: workers?.users ? personName(workers.users) : null },

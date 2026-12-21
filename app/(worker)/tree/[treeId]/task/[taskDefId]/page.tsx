@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -28,6 +28,8 @@ interface StartLogResponse {
   logToken: string;
   photoRequired: boolean;
   photoRequirementReason: string;
+  /** The step uses no product (040): hide the product picker. */
+  hideProduct?: boolean;
 }
 
 type GpsState = { status: "reading" } | { status: "ok"; lat: number; long: number; accuracy: number } | { status: "off" };
@@ -53,9 +55,15 @@ function TaskForm() {
   const { lang, tr } = useT();
   const treeQuery = useWorkerTree(treeId);
   const defsQuery = useTaskDefs();
-  const taskDef = defsQuery.data?.find((d) => d.task_def_id === taskDefId);
+  const baseDef = defsQuery.data?.find((d) => d.task_def_id === taskDefId);
 
   const [startLog, setStartLog] = useState<StartLogResponse | null>(null);
+  // A plan step that uses no product (040; owner, Dec 2026: the picker confused workers on
+  // checks and hands-on steps): the form drops its product picker. The step's instructions
+  // are shown above the form.
+  const taskDef = useMemo(() => baseDef && startLog?.hideProduct
+    ? { ...baseDef, fields: baseDef.fields.filter((f) => f.type !== "product_picker") }
+    : baseDef, [baseDef, startLog?.hideProduct]);
   const [startError, setStartError] = useState<unknown>(null);
   const [formData, setFormData] = useState<Record<string, unknown>>({});
   const [photoUrl, setPhotoUrl] = useState<string | null>(null);

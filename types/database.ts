@@ -309,6 +309,8 @@ export interface DbProblemStep {
   suggested_products: string[];
   confirmed: boolean;
   active: boolean;
+  /** 040: hands-on step — the treat form hides its product picker. */
+  no_product: boolean;
 }
 
 /** problem_case_state — a case plus its derived severity, last outcome and counts. */
@@ -677,7 +679,7 @@ export interface Database {
       todo_assignments: Table<{ todo_key: string; worker_id: string; assigned_by: string; assigned_at: string }>;
       problem_case_assignments: Table<{ case_id: string; worker_id: string; assigned_by: string; assigned_at: string }>;
       care_plan_types: Table<{ plan_type_id: string; name_th: string; name_my: string; name_en: string; icon: string; length_days: number; active: boolean }>;
-      care_plan_steps: Table<Omit<CareTodo, "todo_key" | "plan_id" | "tree_id" | "zone" | "side" | "start_date" | "end_date" | "done_log_id" | "done" | "visible" | "overdue"> & { active: boolean }>;
+      care_plan_steps: Table<Omit<CareTodo, "todo_key" | "plan_id" | "tree_id" | "zone" | "side" | "start_date" | "end_date" | "done_log_id" | "done" | "visible" | "overdue"> & { active: boolean; no_product: boolean }>;
       care_plans: Table<DbCarePlan>;
       zone_sprays: Table<DbZoneSpray>;
     };

@@ -34,6 +34,16 @@ async function addPhoto(page: Page, label: string) {
   await expect(retake).toHaveCount(before + 1);
 }
 
+/**
+ * Tick "no product" when the treatment form has a product picker. Hands-on steps (040, e.g.
+ * root rot day 0) have none; which problem's to-do comes first isn't fixed.
+ */
+async function noProductIfAsked(page: Page) {
+  await field(page, "รูปผลิตภัณฑ์และอัตราผสม").waitFor(); // the form has loaded
+  const products = field(page, "ผลิตภัณฑ์ที่ใช้");
+  if (await products.count()) await products.getByRole("checkbox", { name: "ไม่ใช้ผลิตภัณฑ์" }).click();
+}
+
 test.describe("problems", () => {
   let treeId: string;
   test.beforeAll(async () => { treeId = await freshTree(); });
@@ -71,18 +81,12 @@ test.describe("problems", () => {
     await todo.click();
     await expect(page).toHaveURL(new RegExp(`/tree/${treeId}$`));
 
-    // Log it from the tree page: the form names the step; record two products mixed
-    // together + the photo.
+    // Log it from the tree page: the form names the step. Day 0 is hands-on work (040; owner,
+    // Dec 2026): no product picker — the instructions box and a photo of the work.
     await page.getByTestId("problem-case").getByRole("link", { name: new RegExp(`^${th("todoTreat")}:`) }).click();
     await expect(page.getByText("ตรวจราก ความชื้น การระบายน้ำ")).toBeVisible();
-    const products = field(page, "ผลิตภัณฑ์ที่ใช้");
-    // "No product" and a product exclude each other; products combine.
-    await products.getByRole("checkbox", { name: "ไม่ใช้ผลิตภัณฑ์" }).click();
-    await products.getByRole("checkbox", { name: /#46/ }).click();
-    await products.getByRole("checkbox", { name: /#20/ }).click();
-    await expect(products.getByRole("checkbox", { name: "ไม่ใช้ผลิตภัณฑ์" })).not.toBeChecked();
-    await expect(products.getByRole("checkbox", { name: /#46/ })).toBeChecked();
-    await expect(products.getByRole("checkbox", { name: /#20/ })).toBeChecked();
+    await expect(field(page, "รูปผลิตภัณฑ์และอัตราผสม")).toBeVisible();
+    await expect(field(page, "ผลิตภัณฑ์ที่ใช้")).toHaveCount(0);
     await addPhoto(page, "รูปผลิตภัณฑ์และอัตราผสม");
     await submitTask(page);
     await expect(page).toHaveURL(new RegExp(`/tree/${treeId}\\?saved=1$`));
@@ -90,12 +94,12 @@ test.describe("problems", () => {
     const { data: c } = await admin.from("problem_case_state").select("case_id, treat_count, status")
       .eq("tree_id", treeId).eq("problem_type_id", "root_rot").single();
     expect(c?.treat_count).toBe(1);
-    const { data: treat } = await admin.from("problem_case_logs").select("form_data")
+    const { data: day0 } = await admin.from("problem_case_logs").select("form_data")
       .eq("case_id", c!.case_id).eq("task_type", "problem_treat").single();
-    expect([...(treat?.form_data as { product: string[] }).product].sort()).toEqual(["R20", "R46"]);
+    expect((day0?.form_data as { product?: unknown }).product).toBeUndefined();
 
     // A week on, the week-2 treatment shows the products to fetch from the shelf (R46, R47)
-    // right under its to-do, with the bottle description where the register has one.
+    // right under its to-do, with the bottle description where the register has one…
     const { data: pc } = await admin.from("problem_cases").select("plan_started_at").eq("case_id", c!.case_id).single();
     await admin.from("problem_cases").update({ plan_started_at: new Date(Date.now() - 7 * 86400_000).toISOString() }).eq("case_id", c!.case_id);
     await go(page, `/tree/${treeId}`);
@@ -103,6 +107,22 @@ test.describe("problems", () => {
     await expect(chips).toContainText("#46");
     await expect(chips).toContainText("#47");
     await expect(chips).toContainText("ตรากระรอกแดง");
+    // …and its form keeps the picker: two products mixed together + the photo.
+    await page.getByTestId("problem-case").getByRole("link", { name: new RegExp(`^${th("todoTreat")}:`) }).click();
+    const products = field(page, "ผลิตภัณฑ์ที่ใช้");
+    // "No product" and a product exclude each other; products combine.
+    await products.getByRole("checkbox", { name: "ไม่ใช้ผลิตภัณฑ์" }).click();
+    await products.getByRole("checkbox", { name: /#46/ }).click();
+    await products.getByRole("checkbox", { name: /#47/ }).click();
+    await expect(products.getByRole("checkbox", { name: "ไม่ใช้ผลิตภัณฑ์" })).not.toBeChecked();
+    await expect(products.getByRole("checkbox", { name: /#46/ })).toBeChecked();
+    await expect(products.getByRole("checkbox", { name: /#47/ })).toBeChecked();
+    await addPhoto(page, "รูปผลิตภัณฑ์และอัตราผสม");
+    await submitTask(page);
+    await expect(page).toHaveURL(new RegExp(`/tree/${treeId}\\?saved=1$`));
+    const { data: week2 } = await admin.from("problem_case_logs").select("form_data")
+      .eq("case_id", c!.case_id).eq("step_id", "root_rot_w2").single();
+    expect([...(week2?.form_data as { product: string[] }).product].sort()).toEqual(["R46", "R47"]);
     await admin.from("problem_cases").update({ plan_started_at: pc!.plan_started_at }).eq("case_id", c!.case_id);
     await go(page, `/tree/${treeId}`);
 
@@ -176,7 +196,7 @@ test.describe("problems", () => {
       const next = page.getByTestId("saved-next-here");
       await expect(next).toContainText(th("moreWorkHere", { n: 2 }));
       await next.getByRole("link", { name: new RegExp(th("todoTreat")) }).click();
-      await field(page, "ผลิตภัณฑ์ที่ใช้").getByRole("checkbox", { name: "ไม่ใช้ผลิตภัณฑ์" }).click();
+      await noProductIfAsked(page);
       await addPhoto(page, "รูปผลิตภัณฑ์และอัตราผสม");
       await submitTask(page);
       await expect(page).toHaveURL(new RegExp(`/tree/${tree}\\?saved=1$`));
@@ -186,7 +206,7 @@ test.describe("problems", () => {
     const next = page.getByTestId("saved-next-here");
     await expect(next).toContainText(th("moreWorkHere", { n: 1 }));
     await next.getByRole("link", { name: new RegExp(th("todoTreat")) }).click();
-    await field(page, "ผลิตภัณฑ์ที่ใช้").getByRole("checkbox", { name: "ไม่ใช้ผลิตภัณฑ์" }).click();
+    await noProductIfAsked(page);
     await addPhoto(page, "รูปผลิตภัณฑ์และอัตราผสม");
     await submitTask(page);
     // Nothing left: back to the usual "scan the next tree" — and it says what's next, and when.
@@ -224,7 +244,7 @@ test.describe("problems", () => {
 
     // Treat one, then the header's Back: to /today (where the tree was opened), not the scanner.
     await page.getByTestId("problem-case").first().getByRole("link", { name: new RegExp(`^${th("todoTreat")}:`) }).click();
-    await field(page, "ผลิตภัณฑ์ที่ใช้").getByRole("checkbox", { name: "ไม่ใช้ผลิตภัณฑ์" }).click();
+    await noProductIfAsked(page);
     await addPhoto(page, "รูปผลิตภัณฑ์และอัตราผสม");
     await submitTask(page);
     await expect(page).toHaveURL(new RegExp(`/tree/${tree}\\?saved=1$`));

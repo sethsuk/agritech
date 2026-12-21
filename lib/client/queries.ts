@@ -367,6 +367,8 @@ export function useLogGrades(filters: Omit<LogFilters, "page">, enabled: boolean
 }
 
 export interface LogDetail {
+  /** The record's step uses no product (040): the correction form hides the picker. */
+  hideProduct?: boolean;
   rootId: string;
   effective: EffectiveTaskLog | null;
   root: {
@@ -423,7 +425,7 @@ export function useMyLogs() {
 export function useMyLogTrail(logId: string) {
   return useQuery({
     queryKey: qk.myLog(logId),
-    queryFn: () => api<{ rootLogId: string; trail: import("@/types/database").DbTaskLog[] }>(`/api/my-logs/${logId}`),
+    queryFn: () => api<{ rootLogId: string; trail: import("@/types/database").DbTaskLog[]; hideProduct?: boolean }>(`/api/my-logs/${logId}`),
     staleTime: 0,
   });
 }
