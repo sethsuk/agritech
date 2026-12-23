@@ -65,7 +65,11 @@ Thai, because a worker's first sign-in otherwise switches to the language their 
 `playwright.config.ts` refuses to start if `.env.local` points at the same Supabase project
 as `.env.prod` (`tests/e2e/dev-db-guard.ts`). Run order: smoke → quick → full. `test:e2e` and `:quick` stop after 5 failures (`--max-failures`)
 — a widespread break shouldn't fail every test one 90 s timeout at a time; run one spec without
-the flag to see all its failures. Judge a run by Playwright's own exit code — piping it through `tail` hides failures (a `bug-14` failure slipped through that way). A production build (`next build` + `next start`)
+the flag to see all its failures. Don't re-run iPhone specs on their own against a fresh dev
+server: each page's first compile pushes a hot-reload to the open tab, WebKit fails to fetch
+it, Next reloads the page, and the spec's next `page.goto` dies "interrupted by another
+navigation" (Dec 2026). Run `--project=pixel --project=iphone` together (Pixel builds the
+pages first), as the full suite does. Judge a run by Playwright's own exit code — piping it through `tail` hides failures (a `bug-14` failure slipped through that way). A production build (`next build` + `next start`)
 was tried for speed and shelved (Dec 2026): it prefetches links as they scroll into view, and the
 extra requests made the small dev database time out (`dashboard_snapshot`, 8 s); tests that count
 requests already ignore `next-router-prefetch` ones.
