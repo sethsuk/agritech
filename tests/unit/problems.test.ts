@@ -16,6 +16,7 @@ const catalog: Catalog = {
     { problem_type_id: "root_rot", problem_group: "disease", name_th: "รากเน่า", name_my: "รากเน่า", name_en: "Root rot", icon: "🫚" },
     { problem_type_id: "unknown", problem_group: "other", name_th: "ไม่แน่ใจ", name_my: "ไม่แน่ใจ", name_en: "Not sure", icon: "❓" },
   ],
+  people: [],
   products: [
     { product_id: "R46", name_th: "#46", name_my: "#46", name_en: "#46", package_th: null, package_my: null, package_en: null, spray_kinds: ["root_rot"] },
     { product_id: "R42", name_th: "#42", name_my: "#42", name_en: "#42", package_th: "กล่องม่วง", package_my: "ခရမ်းရောင်ဘူး", package_en: "purple box", spray_kinds: ["fungicide"] },

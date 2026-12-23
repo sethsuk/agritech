@@ -1,11 +1,10 @@
 import { test, expect, type Page } from "@playwright/test";
-import { admin, freshTree, loginAs, th, workerId } from "./helpers";
-import { personName } from "../../lib/personName";
+import { admin, freshTree, loginAs, rpcReportCase, rpcSubmit, th, workerId } from "./helpers";
 
 /**
- * The crew lead's side of problems (manager account, desktop): find a case from the
- * dashboard, change its severity, close it with a photo; assign a to-do and see it top the
- * worker's /today list.
+ * The crew lead's side of problems (manager account, desktop): sort worker reports into
+ * problems (042), find a case from the dashboard, change its severity, close it with a photo.
+ * Nobody is assigned a problem any more — the supervisor directs the work in person.
  */
 
 const JPEG = Buffer.from(
@@ -35,7 +34,7 @@ async function fakeUploads(page: Page, owner: string) {
 test("crew lead closes a problem a worker proposed closing", async ({ page }) => {
   const treeId = await freshTree();
   const w = await workerId("worker1");
-  const { case_id } = await submit(treeId, w, "problem_report", { problem_type: "thrips", location: ["leaf"], severity: "2", photo_spot: "https://x/a.jpg" });
+  const { case_id } = await rpcReportCase(treeId, w, "thrips");
   await submit(treeId, w, "problem_check", { outcome: "better", severity: "1", photo_check: "https://x/b.jpg", ready_to_close: true }, case_id);
 
   await loginAs(page, "manager");
@@ -64,11 +63,37 @@ test("crew lead closes a problem a worker proposed closing", async ({ page }) =>
   await expect(page.getByRole("button", { name: new RegExp(th("reopenCaseButton")) })).toBeVisible();
 });
 
-test("a problem assigned to a worker: on the list, and its to-dos top their list", async ({ page, browser }) => {
+test("a report nobody has sorted: its alert opens the sorting page; 'no problem found' closes it", async ({ page }) => {
   const treeId = await freshTree();
-  const w = await workerId("worker1");
-  const { case_id } = await submit(treeId, w, "problem_report", { problem_type: "root_rot", location: ["root"], severity: "1", photo_spot: "https://x/a.jpg" });
+  const report = await rpcSubmit(treeId, await workerId("worker1"), "problem_report", "problem_report_v1",
+    { severity: "3", photo_spot: ["https://x/a.jpg"], note: "ใบไหม้" });
 
+  await loginAs(page, "manager");
+  // On the Problems list, under "New reports".
+  await page.goto("/problems");
+  await expect(page.getByTestId("new-reports").getByTestId("new-report-row").filter({ hasText: treeId })).toBeVisible();
+  // The alert (severity 3 → urgent) links to the sorting page.
+  await page.goto("/alerts");
+  const card = page.getByTestId("alert-card").filter({ hasText: treeId });
+  await card.getByTestId("alert-sort-report").click();
+  await expect(page).toHaveURL(new RegExp(`/problems/reports/${report.log_id}$`));
+  await expect(page.getByTestId("report-card")).toContainText("ใบไหม้");
+  await page.getByTestId("sort-no-problem").click();
+  await page.getByRole("dialog").getByRole("button", { name: th("sortNoProblem") }).click();
+  await expect(page.getByTestId("report-sorted")).toContainText(th("sortedNoProblem"));
+
+  expect((await admin.from("problem_cases").select("case_id").eq("tree_id", treeId)).data).toHaveLength(0);
+  expect((await admin.from("problem_report_inbox").select("log_id").eq("log_id", report.log_id)).data).toHaveLength(0);
+  const { data: alert } = await admin.from("alerts").select("status, resolution_action_taken").eq("triggered_by_log_id", report.log_id).single();
+  expect(alert?.resolution_action_taken).toBe("report_no_problem");
+  expect(alert?.status).toBe("resolved");
+  await page.goto("/problems");
+  await expect(page.getByTestId("new-report-row").filter({ hasText: treeId })).toHaveCount(0);
+});
+
+test("the case page: suggested products by name and photo; no assignee anywhere", async ({ page }) => {
+  const treeId = await freshTree();
+  const { case_id } = await rpcReportCase(treeId, await workerId("worker1"), "root_rot", 1);
   await loginAs(page, "manager");
   await page.goto(`/problems/${case_id}`);
   // Suggested products show by name, photo and shelf hint — not bare register numbers.
@@ -76,33 +101,60 @@ test("a problem assigned to a worker: on the list, and its to-dos top their list
   await expect(chips).toContainText("#46 ฟอสอีทิล-อะลูมิเนียม 80%");
   await expect(chips).toContainText("ตรากระรอกแดง");
   await expect(chips.getByTestId("product-thumb").first()).toBeVisible();
-  // The whole problem (owner, Dec 2026) — one choice for the case, none per to-do.
-  await expect(page.getByRole("combobox", { name: th("assignToLabel") })).toHaveCount(1);
-  await page.getByTestId("case-assignee").selectOption(w);
-  const { data: u } = await admin.from("users").select("display_name, display_name_en").eq("id", w).single();
-  await expect(page.getByText(th("caseAssignedToast", { name: personName(u) }))).toBeVisible();
-  await expect.poll(async () => (await admin.from("problem_case_assignments").select("worker_id")
-    .eq("case_id", case_id).maybeSingle()).data?.worker_id).toBe(w);
+  // Assigning problems is gone (farm, Dec 2026): the supervisor directs the work in person.
+  await expect(page.getByTestId("case-assignee")).toHaveCount(0);
+  // The report it came from is on the timeline, not marked as an added one.
+  await expect(page.getByTestId("added-report")).toHaveCount(0);
   await page.goto("/problems");
-  await expect(page.getByTestId("problem-row").filter({ hasText: treeId }).getByTestId("problem-assignee"))
-    .toHaveText(`👤 ${th("assignedToName", { name: personName(u) })}`);
+  await expect(page.getByTestId("problem-row").filter({ hasText: treeId }).getByTestId("problem-assignee")).toHaveCount(0);
+  await page.goto("/dashboard");
+  await expect(page.getByTestId("tile-unassigned")).toHaveCount(0);
+  await expect(page.locator("#workers-behind")).toHaveCount(0);
+});
 
-  // The worker on their own phone (a fresh browser context).
-  const phone = await (await browser.newContext()).newPage();
-  await loginAs(phone, "worker1");
-  await expect(phone.getByRole("heading", { name: th("todayAssignedTitle") })).toBeVisible();
-  const first = phone.getByTestId("today-problem-todo").first();
-  await expect(first).toContainText(treeId);
-  await expect(first).toContainText(th("todoAssignedToYou"));
-  await phone.context().close();
+test("the Staff page shows each supervisor's problem progress; a number opens their zones' problems", async ({ page }) => {
+  const treeId = await freshTree();
+  const { case_id } = await rpcReportCase(treeId, await workerId("worker1"), "root_rot", 2);
+  // Started 10 days ago → overdue visits in zone Z.
+  const ago = new Date(Date.now() - 10 * 86400_000).toISOString();
+  await admin.from("problem_cases").update({ plan_started_at: ago, opened_at: ago }).eq("case_id", case_id);
+  const { data: z } = await admin.from("zone_problem_progress").select("live, overdue_visits").eq("zone", "Z").eq("side", "L").single();
+  expect(z!.live).toBeGreaterThan(0);
+  expect(z!.overdue_visits).toBeGreaterThan(0);
+
+  await loginAs(page, "owner");
+  await page.goto("/managers");
+  await expect(page.getByTestId("farm-progress").getByTestId("staff-progress")).toBeVisible();
+  // The seeded supervisor looks after AL, AN, AR, ZL, ZR.
+  const { data: sup } = await admin.from("users").select("id, zone_sides").eq("role", "manager").contains("zone_sides", ["ZL"]).limit(1).single();
+  const zones = (sup!.zone_sides as string[]).join(",");
+  const row = page.getByTestId("staff-progress").filter({ has: page.locator(`a[href="/problems?show=overdue&zones=${zones}"]`) }).first();
+  await expect(row).toBeVisible();
+  await row.locator(`a[href="/problems?show=overdue&zones=${zones}"]`).click();
+  await expect(page).toHaveURL(new RegExp(`/problems\\?show=overdue&zones=${zones}`));
+  await expect(page.getByTestId("problems-zones-filter")).toBeVisible();
+  await expect(page.getByTestId("problem-row").filter({ hasText: treeId })).toBeVisible();
+});
+
+test("the Bloom page: a tree under its stage, ribbon groups under theirs; tapping a stage lists its trees", async ({ page }) => {
+  const treeId = await freshTree();
+  const w = await workerId("worker1");
+  await rpcSubmit(treeId, w, "bloom_log", "bloom_log_v1", {}, -1);
+  await loginAs(page, "manager");
+  await page.goto("/bloom");
+  const side = page.getByTestId("bloom-side-ZL");
+  await expect(side).toBeVisible();
+  await side.getByTestId("bloom-stage-bloom").click();
+  await side.getByTestId("bloom-stage-trees").getByRole("link", { name: treeId }).click();
+  await expect(page).toHaveURL(new RegExp(`/trees/${treeId}$`));
 });
 
 test("problems reported today: a dashboard tile and a 'New today' list, newest first", async ({ page }) => {
   // Farm question (Dec 2026): where does the supervisor see the problems the crew found today?
   const [older, newer] = [await freshTree(), await freshTree()];
   const w = await workerId("worker1");
-  await submit(older, w, "problem_report", { problem_type: "thrips", location: ["leaf"], severity: "1", photo_spot: "https://x/a.jpg" });
-  await submit(newer, w, "problem_report", { problem_type: "thrips", location: ["leaf"], severity: "2", photo_spot: "https://x/b.jpg" });
+  await rpcReportCase(older, w, "thrips", 1);
+  await rpcReportCase(newer, w, "thrips", 2);
 
   await loginAs(page, "manager");
   const tile = page.getByTestId("problem-tiles").getByRole("link", { name: new RegExp(th("statNewProblems")) });
@@ -120,8 +172,8 @@ test("problems reported today: a dashboard tile and a 'New today' list, newest f
 test("a problem two workers reported: one case, 'reported by 2' on the list, the second report marked", async ({ page }) => {
   const treeId = await freshTree();
   const [w1, w2] = [await workerId("worker1"), await workerId("worker2")];
-  const { case_id } = await submit(treeId, w1, "problem_report", { problem_type: "thrips", location: ["leaf"], severity: "2", photo_spot: "https://x/a.jpg" });
-  const second = await submit(treeId, w2, "problem_report", { problem_type: "thrips", location: ["leaf"], severity: "1", photo_spot: "https://x/b.jpg" });
+  const { case_id } = await rpcReportCase(treeId, w1, "thrips", 2);
+  const second = await rpcReportCase(treeId, w2, "thrips", 1);
   expect(second.case_id).toBe(case_id);
 
   await loginAs(page, "manager");
@@ -141,7 +193,7 @@ test("a problem reported from another phone shows on an already-open tree page",
   await page.goto(`/trees/${treeId}`);
   await expect(page.getByTestId("tree-problems")).toContainText(th("noProblemsOnTree"));
 
-  const { case_id } = await submit(treeId, await workerId("worker1"), "problem_report", { problem_type: "thrips", location: ["leaf"], severity: "2", photo_spot: "https://x/a.jpg" });
+  const { case_id } = await rpcReportCase(treeId, await workerId("worker1"), "thrips", 2);
   await page.getByRole("button", { name: th("refreshButton") }).click();
   await expect(page.getByTestId("tree-problems").getByRole("link")).toHaveAttribute("href", `/problems/${case_id}`);
 });
@@ -149,7 +201,7 @@ test("a problem reported from another phone shows on an already-open tree page",
 test("the case page's Back returns to where it was opened from; opened directly, to the list", async ({ page }) => {
   const treeId = await freshTree();
   const w = await workerId("worker1");
-  const { case_id } = await submit(treeId, w, "problem_report", { problem_type: "thrips", location: ["leaf"], severity: "2", photo_spot: "https://x/a.jpg" });
+  const { case_id } = await rpcReportCase(treeId, w, "thrips", 2);
   await loginAs(page, "manager");
 
   // From the tree page (farm report: Back went to the problems list instead).
@@ -168,7 +220,7 @@ test("the case page's Back returns to where it was opened from; opened directly,
 test("the case page lists the plan in step order: done steps first, overdue still red", async ({ page }) => {
   const treeId = await freshTree();
   const w = await workerId("worker1");
-  const { case_id } = await submit(treeId, w, "problem_report", { problem_type: "root_rot", location: ["root"], severity: "1", photo_spot: "https://x/a.jpg" });
+  const { case_id } = await rpcReportCase(treeId, w, "root_rot", 1);
   // Week 1 done (day 0); the plan started 10 days ago, so week 2 (day 7) is overdue.
   const at = new Date().toISOString();
   const { data: treat, error } = await admin.rpc("submit_task_log", { p: {
@@ -193,92 +245,3 @@ test("the case page lists the plan in step order: done steps first, overdue stil
   expect(done.lastIndexOf("true")).toBeLessThan(done.indexOf("false"));
 });
 
-/**
- * Every problem should have someone (owner, Dec 2026: problems open to anyone get
- * neglected). New problems start unassigned; the dashboard and the Problems list show them
- * until a supervisor assigns one or a worker takes it.
- */
-test("an unassigned problem: dashboard tile → Unassigned list → assigned → off the list", async ({ page }) => {
-  const treeId = await freshTree();
-  const { case_id } = await submit(treeId, await workerId("worker1"), "problem_report", { problem_type: "thrips", location: ["leaf"], severity: "2", photo_spot: "https://x/a.jpg" });
-
-  await loginAs(page, "manager");
-  await page.getByTestId("tile-unassigned").getByRole("link").click();
-  await expect(page).toHaveURL(/\/problems\?show=unassigned/);
-  const row = page.getByTestId("problem-row").filter({ hasText: treeId });
-  await expect(row.getByTestId("problem-unassigned")).toBeVisible();
-
-  await row.click();
-  await expect(page).toHaveURL(new RegExp(`/problems/${case_id}$`));
-  await page.getByTestId("case-assignee").selectOption(await workerId("worker2"));
-  await expect.poll(async () => (await admin.from("problem_case_assignments").select("worker_id").eq("case_id", case_id).maybeSingle()).data?.worker_id)
-    .toBe(await workerId("worker2"));
-  await page.goto("/problems?show=unassigned");
-  await expect(page.getByTestId("problem-row").filter({ hasText: treeId })).toHaveCount(0);
-});
-
-test("alerts flag a problem nobody is assigned to; assigning it clears the badge", async ({ page }) => {
-  const treeId = await freshTree();
-  const { case_id } = await submit(treeId, await workerId("worker1"), "problem_report", { problem_type: "thrips", location: ["leaf"], severity: "2", photo_spot: "https://x/a.jpg" });
-
-  await loginAs(page, "manager");
-  await page.goto("/alerts");
-  const card = page.getByTestId("alert-card").filter({ hasText: treeId });
-  await expect(card.getByTestId("alert-unassigned")).toHaveText(`⚠️ ${th("statUnassignedProblems")}`);
-  await card.getByRole("link", { name: th("assignProblemLink") }).click();
-  await expect(page).toHaveURL(new RegExp(`/problems/${case_id}$`));
-  await page.getByTestId("case-assignee").selectOption(await workerId("worker2"));
-  await expect.poll(async () => (await admin.from("problem_case_assignments").select("worker_id").eq("case_id", case_id).maybeSingle()).data?.worker_id)
-    .toBe(await workerId("worker2"));
-
-  await page.goto("/alerts");
-  await expect(card).toBeVisible();
-  await expect(card.getByTestId("alert-unassigned")).toHaveCount(0);
-  await expect(card.getByRole("link", { name: th("viewProblemLink") })).toBeVisible();
-});
-
-test("a worker takes an unassigned problem on the tree page; nobody else can take it then", async ({ page, browser }) => {
-  const treeId = await freshTree();
-  const { case_id } = await submit(treeId, await workerId("worker2"), "problem_report", { problem_type: "thrips", location: ["leaf"], severity: "2", photo_spot: "https://x/a.jpg" });
-
-  await loginAs(page, "worker1");
-  // /today nudges: nobody has this tree's problem yet.
-  await expect(page.getByTestId("today-problem-tree").filter({ hasText: treeId }).getByTestId("today-unclaimed")).toBeVisible();
-  await page.goto(`/tree/${treeId}`);
-  const card = page.getByTestId("problem-case");
-  await card.getByRole("button", { name: th("claimProblemButton") }).click();
-  await expect(page.getByText(th("claimedToast"))).toBeVisible();
-  await expect(card.getByTestId("case-owner")).toHaveText(`👤 ${th("todoAssignedToYou")}`);
-  await expect(card.getByTestId("claim-problem")).toHaveCount(0);
-  expect((await admin.from("problem_case_assignments").select("worker_id").eq("case_id", case_id).single()).data?.worker_id)
-    .toBe(await workerId("worker1"));
-
-  // A second worker is too late — the first tap won.
-  const other = await (await browser.newContext()).newPage();
-  await loginAs(other, "worker2");
-  const res = await other.request.post(`/api/problems/${case_id}/claim`);
-  expect(res.status()).toBe(409);
-  expect((await res.json()).error).toBe("case_already_assigned");
-  await other.goto(`/tree/${treeId}`);
-  await expect(other.getByTestId("case-owner")).toContainText(th("assignedToName", { name: "" }).trim());
-  await other.context().close();
-});
-
-test("who is behind: the dashboard card and the Workers list lead to that worker's overdue problems", async ({ page }) => {
-  const treeId = await freshTree();
-  const w1 = await workerId("worker1");
-  const { case_id } = await submit(treeId, w1, "problem_report", { problem_type: "root_rot", location: ["root"], severity: "2", photo_spot: "https://x/a.jpg" });
-  // Reported 10 days ago → its early steps are overdue; worker1 has it.
-  const ago = new Date(Date.now() - 10 * 86400_000).toISOString();
-  await admin.from("problem_cases").update({ plan_started_at: ago, opened_at: ago }).eq("case_id", case_id);
-  await admin.from("problem_case_assignments").insert({ case_id, worker_id: w1, assigned_by: w1 });
-
-  await loginAs(page, "manager");
-  await page.locator(`#workers-behind a[href*="worker=${w1}"]`).click();
-  await expect(page).toHaveURL(new RegExp(`/problems\\?show=overdue&worker=${w1}`));
-  await expect(page.getByTestId("problem-row").filter({ hasText: treeId })).toBeVisible();
-  await expect(page.getByTestId("problems-worker-filter")).toHaveValue(w1);
-
-  await page.goto("/workers");
-  await expect(page.locator(`table a[href="/problems?worker=${w1}"]`).getByTestId("worker-problem-load")).toContainText("⏰");
-});

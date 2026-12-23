@@ -53,15 +53,21 @@ test.describe("post-harvest care plan", () => {
     expect(data).toMatchObject({ started: 1 });
   });
 
-  test("a worker logs a plan step; supervisor steps are locked for them", async ({ page }) => {
-    await loginAs(page, "worker1");
-    await fakeUploads(page, await workerId("worker1"));
+  test("a supervisor logs plan steps; a worker's tree page doesn't show the plan", async ({ page, browser }) => {
+    // Workers only report problems and do the problem work they're told to (042).
+    const phone = await (await browser.newContext()).newPage();
+    await loginAs(phone, "worker1");
+    await scanTree(phone, treeId);
+    await expect(phone.getByRole("link", { name: new RegExp(th("reportProblemButton")) })).toBeVisible();
+    await expect(phone.getByTestId("care-plan")).toHaveCount(0);
+    await phone.context().close();
+
+    await loginAs(page, "manager");
+    await fakeUploads(page, await workerId("manager"));
     await scanTree(page, treeId);
 
     const plan = page.getByTestId("care-plan");
     await expect(plan).toContainText(th("planDayN", { n: 20, total: 120 }));
-    // PH-01 (day-1 group) is a supervisor step: shown locked, not a link.
-    await expect(plan.getByTestId("plan-todo-locked").filter({ hasText: "PH-01" })).toBeVisible();
     // PH-02 (day 1–3) is overdue on day 20; PH-07 (day 15–30) is open.
     const ph02 = plan.getByTestId("plan-todo").filter({ hasText: "PH-02" });
     await expect(ph02).toContainText(th("todoOverdue", { n: 17 }));
@@ -96,9 +102,10 @@ test.describe("post-harvest care plan", () => {
       .eq("tree_id", treeId).eq("step_id", "PH-08").single();
     expect(ph08).toMatchObject({ repeat_round: 1, done: false, start_date: bkkDate(-7) });
 
-    // It's on the worker's home list too, by tree (PH-03 is now the most urgent).
+    // It's on the supervisor's "My work" list too, by tree. The supervisor-only day-1 health
+    // check (PH-01, logged in the next test) is now the most urgent.
     await go(page, "/today");
-    await expect(page.getByTestId("today-plan-todo").filter({ hasText: treeId })).toContainText("PH-03");
+    await expect(page.getByTestId("today-plan-todo").filter({ hasText: treeId })).toContainText("PH-01");
   });
 
   test("a supervisor sets the health group, then cancels and restarts the plan", async ({ page }) => {

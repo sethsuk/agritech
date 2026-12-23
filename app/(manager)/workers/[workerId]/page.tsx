@@ -74,7 +74,7 @@ export default function ManagerWorkerDetailPage() {
     );
   }
 
-  const { worker, recentLogs, reliability, timeliness, problemLoad } = detail.data;
+  const { worker, recentLogs, reliability, timeliness, jobs } = detail.data;
   const name = worker.users?.display_name ?? "—";
   const nameEn = worker.users?.display_name_en ?? "";
   const tier = TRUST_TIER[worker.trust_tier];
@@ -142,7 +142,7 @@ export default function ManagerWorkerDetailPage() {
             {[
               { label: tr("timelinessOnTime"), value: timeliness.on_time, color: "text-primary-ink" },
               { label: tr("timelinessLate"), value: timeliness.late, color: "text-caution-ink" },
-              { label: tr("timelinessAssignedOverdue"), value: timeliness.assigned_overdue, color: "text-warning-ink" },
+              { label: tr("jobsRecent"), value: jobs.recent, color: "text-ink" },
             ].map(({ label, value, color }) => (
               <div key={label} className="rounded-lg bg-surface-alt p-2">
                 <dt className="text-xs text-muted">{label}</dt>
@@ -150,11 +150,6 @@ export default function ManagerWorkerDetailPage() {
               </div>
             ))}
           </dl>
-          {/* The problems assigned to them (036/037) — the list filtered to this worker. */}
-          <Link href={`/problems?worker=${worker.worker_id}`} data-testid="worker-problems-link"
-            className={`mt-3 flex min-h-11 items-center justify-between rounded-lg border border-line px-3 text-sm font-semibold active:bg-surface-alt ${problemLoad.overdue > 0 ? "text-warning-ink" : "text-primary-ink"}`}>
-            <span>{tr("workerProblemLoad", { n: problemLoad.assigned, m: problemLoad.overdue })}</span><span aria-hidden>→</span>
-          </Link>
         </div>
       </div>
 

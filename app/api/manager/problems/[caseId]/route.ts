@@ -3,12 +3,11 @@ import { z } from "zod";
 import { requireStaff } from "@/lib/auth/gate";
 import { itemInScope } from "@/lib/auth/scope";
 import { isOwnPhotoUrl } from "@/lib/server/photos";
-import type { CaseAssignee } from "@/types/database";
 
 /**
  * GET   /api/manager/problems/:caseId — one case: its state, every live log (report,
- *       treatments, checks — photos are in form_data), the manager's actions, the plan's
- *       to-dos, who the case is assigned to (036), and the problem list (for re-diagnosis).
+ *       treatments, checks — photos are in form_data; the worker reports it was sorted from,
+ *       042), the manager's actions, the plan's to-dos, and the problem list (for re-diagnosis).
  * PATCH /api/manager/problems/:caseId — manager_case_action: set_severity, set_problem_type,
  *       extend, close (photo required — the crew lead's own upload), reopen.
  */
@@ -20,7 +19,7 @@ export async function GET(_request: Request, ctx: { params: Promise<{ caseId: st
   const { admin } = gate;
   if (!(await itemInScope(admin, "problem_cases", caseId, gate.scope))) return NextResponse.json({ error: "not_found" }, { status: 404 });
 
-  const [pcase, logs, actions, todos, problemTypes, assignee] = await Promise.all([
+  const [pcase, logs, actions, todos, problemTypes, sources] = await Promise.all([
     admin.from("problem_case_state").select("*").eq("case_id", caseId).maybeSingle(),
     admin.from("problem_case_logs")
       .select("log_id, task_def_id, task_type, step_id, worker_id, worker_name, submitted_at, form_data, validation_status, validation_flags, latest_correction_id")
@@ -30,21 +29,24 @@ export async function GET(_request: Request, ctx: { params: Promise<{ caseId: st
     admin.from("case_todos").select("*").eq("case_id", caseId).order("due_date").order("day_offset"),
     admin.from("problem_types").select("problem_type_id, problem_group, name_th, name_my, name_en, icon")
       .eq("active", true).order("sort_order"),
-    admin.from("problem_case_assignments").select("worker_id, workers(users!worker_id(display_name, display_name_en))")
-      .eq("case_id", caseId).maybeSingle(),
+    // The worker reports a supervisor sorted into this case (042) — they carry no case_id.
+    admin.from("problem_case_reports").select("report_log_id").eq("case_id", caseId),
   ]);
+  const sourceIds = (sources.data ?? []).map((r) => r.report_log_id);
+  const { data: sourceLogs } = sourceIds.length
+    ? await admin.from("effective_task_logs")
+        .select("log_id, task_def_id, task_type, worker_id, worker_name, submitted_at, form_data, validation_status, validation_flags, latest_correction_id")
+        .in("log_id", sourceIds)
+    : { data: [] };
   if (!pcase.data) return NextResponse.json({ error: "not_found" }, { status: 404 });
 
 
   return NextResponse.json({
     case: pcase.data,
-    logs: logs.data ?? [],
+    logs: [...(logs.data ?? []), ...(sourceLogs ?? []).map((l) => ({ ...l, step_id: null }))]
+      .sort((a, b) => a.submitted_at.localeCompare(b.submitted_at)),
     actions: actions.data ?? [],
     todos: todos.data ?? [],
-    // { worker_id, users } — the same shape as the Problems list's `assignee`.
-    assignee: assignee.data
-      ? { worker_id: assignee.data.worker_id, users: (assignee.data.workers as unknown as { users: CaseAssignee["users"] } | null)?.users ?? null }
-      : null,
     problemTypes: problemTypes.data ?? [],
   });
 }

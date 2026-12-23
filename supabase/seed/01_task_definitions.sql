@@ -167,32 +167,18 @@ VALUES
  ]'
 ),
 
--- 8. Report a problem — opens a problem case on the tree; its treatment plan starts at
---    once and the crew lead (a manager account) is alerted (024_problems.sql). The problem
---    list (problem_picker) comes from the problem_types table.
+-- 8. Report a problem — photos + how bad + a note; workers don't diagnose (farm, 21 Dec
+--    2026). The zone's supervisor is alerted and sorts it into problems (042_report_sorting.sql).
 ('problem_report_v1', 'problem_report',
  'แจ้งปัญหา', 'ပြဿနာ သတင်းပို့ခြင်း', 'Report a problem', '🩺',
  'never', TRUE, 15, 20,
  '[
-   {"field_id":"problem_type","type":"problem_picker","label_icon":"🩺",
-    "label":{"th":"ปัญหาที่พบ (เลือกได้หลายข้อ)","my":"တွေ့ရှိသော ပြဿနာ (အများရွေးနိုင်)","en":"Problems found (pick all that apply)"},
-    "hint":{"th":"โรคคล้ายกันแยกไม่ออก เลือก “ไม่แน่ใจ” ถ่ายรูปจุดที่สงสัย บันทึกแล้วกด “ส่งรูปเข้าไลน์กลุ่ม” ให้กลุ่มทิพย์วิมานช่วยดู","my":"ဆင်တူရောဂါများကို ခွဲမရလျှင် “မသေချာ” ကို ရွေးပါ၊ သံသယရှိသောနေရာကို ဓာတ်ပုံရိုက်ပါ၊ မှတ်ပြီးနောက် “LINE အုပ်စုသို့ ဓာတ်ပုံ ပို့” ကို နှိပ်ပြီး တိဗ်ဝိမာန် အုပ်စုကို ကူကြည့်ခိုင်းပါ","en":"Cannot tell similar diseases apart? Choose “Not sure”, photograph the doubtful spot, and after saving tap “Send the photos to the LINE group” for the Thipwiman group to look"},
-    "required":true},
-   {"field_id":"location","type":"multi_choice","label_icon":"📍",
-    "label":{"th":"พบที่ส่วนไหน (เลือกได้หลายข้อ)","my":"ဘယ်နေရာမှာ တွေ့သလဲ (အများရွေးနိုင်)","en":"Where on the tree (pick all that apply)"},
-    "required":true,
-    "options":[
-      {"value":"leaf","icon":"🍃","label":{"th":"ใบ","my":"အရွက်","en":"Leaves"}},
-      {"value":"shoot","icon":"🌱","label":{"th":"ยอดอ่อน","my":"အညွန့်","en":"Young shoots"}},
-      {"value":"branch","icon":"🌿","label":{"th":"กิ่ง","my":"အကိုင်း","en":"Branches"}},
-      {"value":"trunk","icon":"🪵","label":{"th":"ลำต้น","my":"ပင်စည်","en":"Trunk"}},
-      {"value":"base","icon":"⬇️","label":{"th":"โคนต้น","my":"ပင်ခြေ","en":"Trunk base"}},
-      {"value":"root","icon":"🫚","label":{"th":"ราก","my":"အမြစ်","en":"Roots"}},
-      {"value":"flower","icon":"🌸","label":{"th":"ดอก","my":"ပန်း","en":"Flowers"}},
-      {"value":"fruit","icon":"🥭","label":{"th":"ผล","my":"အသီး","en":"Fruit"}}
-    ]},
+   {"field_id":"photo_spot","type":"photo","label_icon":"📸",
+    "label":{"th":"ถ่ายรูปจุดที่มีปัญหา","my":"ပြဿနာရှိသောနေရာကို ဓာတ်ပုံရိုက်ပါ","en":"Photos of the problem"},
+    "hint":{"th":"ถ่ายได้หลายรูปตามต้องการ ทั้งใกล้ ๆ และไกลออกมาให้เห็นทั้งกิ่งหรือทั้งต้น หัวหน้าคนงานจะดูรูปแล้วบอกว่าเป็นอะไร","my":"လိုသလောက် ဓာတ်ပုံများစွာ ရိုက်နိုင်သည် — အနီးကပ်နှင့် အကိုင်း သို့မဟုတ် အပင်တစ်ပင်လုံး မြင်ရအောင် အဝေးမှ။ ကြီးကြပ်သူက ဓာတ်ပုံကြည့်ပြီး ဘာဖြစ်သလဲ ပြောပါမည်","en":"Take as many photos as you like — close up, and from further back so the branch or whole tree shows. The supervisor looks at them and decides what it is"},
+    "required":true,"max_photos":10},
    {"field_id":"severity","type":"severity_picker","label_icon":"⚠️",
-    "label":{"th":"ความรุนแรง","my":"ပြင်းထန်မှု","en":"Severity"},
+    "label":{"th":"หนักแค่ไหน","my":"ဘယ်လောက် ဆိုးသလဲ","en":"How bad is it"},
     "hint":{"th":"1 = บางใบ/บางกิ่ง · 2 = หลายกิ่ง · 3 = ทั่วต้น · 4 = ต้นทรุด กิ่งแห้ง","my":"1 = အရွက်/အကိုင်းအနည်းငယ် · 2 = အကိုင်းများစွာ · 3 = တစ်ပင်လုံး · 4 = အပင်ယိုယွင်း၊ အကိုင်းခြောက်","en":"1 = a few leaves/branches · 2 = several branches · 3 = the whole tree · 4 = tree declining, branches dying"},
     "required":true,
     "options":[
@@ -201,15 +187,8 @@ VALUES
       {"value":"3","icon":"🟠","label":{"th":"3 รุนแรง","my":"3 ပြင်းထန်","en":"3 Severe"}},
       {"value":"4","icon":"🔴","label":{"th":"4 วิกฤต","my":"4 အရေးပေါ်","en":"4 Critical"}}
     ]},
-   {"field_id":"photo_spot","type":"photo","label_icon":"📸",
-    "label":{"th":"รูปจุดที่เป็น (1–4 รูป)","my":"ထိခိုက်သည့်နေရာ ဓာတ်ပုံ (၁–၄ ပုံ)","en":"Photos of the affected spot (1–4)"},
-    "required":true,"max_photos":4},
-   {"field_id":"photo_tree","type":"photo","label_icon":"🌳",
-    "label":{"th":"รูปทั้งต้น","my":"အပင်တစ်ပင်လုံး ဓာတ်ပုံ","en":"Photo of the whole tree"},"required":false},
-   {"field_id":"photo_base","type":"photo","label_icon":"⬇️",
-    "label":{"th":"รูปโคนต้น","my":"ပင်ခြေ ဓာတ်ပုံ","en":"Photo of the trunk base"},"required":false},
    {"field_id":"note","type":"text","label_icon":"📝",
-    "label":{"th":"หมายเหตุ","my":"မှတ်ချက်","en":"Note"},"required":false}
+    "label":{"th":"หมายเหตุ (ถ้ามี)","my":"မှတ်ချက် (ရှိလျှင်)","en":"Note (optional)"},"required":false}
  ]'
 ),
 
@@ -220,6 +199,9 @@ VALUES
  'บันทึกการรักษา', 'ကုသမှု မှတ်တမ်း', 'Log a treatment', '💊',
  'never', TRUE, 15, 20,
  '[
+   {"field_id":"doers","type":"worker_multi_picker","label_icon":"👷",
+    "label":{"th":"ใครทำงานนี้ (เลือกได้หลายคน)","my":"ဘယ်သူတွေ လုပ်ခဲ့သလဲ (အများရွေးနိုင်)","en":"Who did it (pick everyone)"},
+    "required":true},
    {"field_id":"product","type":"product_picker","label_icon":"🧴",
     "label":{"th":"ผลิตภัณฑ์ที่ใช้","my":"အသုံးပြုသည့် ထုတ်ကုန်","en":"Product used"},
     "hint":{"th":"ใส่ใต้ทรงพุ่ม ไม่ราดชิดโคนต้น","my":"ရွက်အုပ်အောက်တွင် ထည့်ပါ၊ ပင်ခြေနားကပ်၍ မလောင်းပါနှင့်","en":"Apply under the canopy, not against the trunk base"},
@@ -240,6 +222,9 @@ VALUES
  'ตรวจติดตามอาการ', 'နောက်ဆက်တွဲ စစ်ဆေးခြင်း', 'Follow-up check', '🔍',
  'never', TRUE, 10, 15,
  '[
+   {"field_id":"doers","type":"worker_multi_picker","label_icon":"👷",
+    "label":{"th":"ใครทำงานนี้ (เลือกได้หลายคน)","my":"ဘယ်သူတွေ လုပ်ခဲ့သလဲ (အများရွေးနိုင်)","en":"Who did it (pick everyone)"},
+    "required":true},
    {"field_id":"outcome","type":"severity_picker","label_icon":"📈",
     "label":{"th":"อาการเทียบกับครั้งก่อน","my":"ယခင်နှင့် နှိုင်းယှဉ်လျှင်","en":"Compared with last time"},
     "required":true,

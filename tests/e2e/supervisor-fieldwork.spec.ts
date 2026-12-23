@@ -53,7 +53,7 @@ test("a supervisor can't reset the owner's PIN or deactivate another supervisor"
 
 test("a worker's header name is not a link to the supervisor dashboard", async ({ page }) => {
   await loginAs(page, "worker1");
-  await expect(page).toHaveURL(/\/today/);
+  await expect(page).toHaveURL(/\/scan/);
   await expect(page.getByTestId("signed-in-as")).toBeVisible();
   await expect(page.getByTestId("header-dashboard-link")).toHaveCount(0);
 });

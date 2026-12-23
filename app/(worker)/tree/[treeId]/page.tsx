@@ -2,17 +2,12 @@
 
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect } from "react";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { toast } from "sonner";
-import { api, errorBody } from "@/lib/client/api";
-import { errorMessage } from "@/lib/i18n/labels";
-import { personName } from "@/lib/personName";
 import Link from "next/link";
 import { taskDisplayName } from "@/lib/i18n/t";
 import { useT } from "@/lib/i18n/LanguageContext";
 import { colorName, sortTaskDefs } from "@/lib/i18n/labels";
 import { varietyName } from "@/lib/i18n/varieties";
-import { qk, useTaskDefs, useWorkerTree, type WorkerTree } from "@/lib/client/queries";
+import { useTaskDefs, useWorkerTree, type WorkerTree } from "@/lib/client/queries";
 import { clearScan } from "@/lib/client/scanContext";
 import { getWorkingTree, noteTreeOpened } from "@/lib/client/workingTree";
 import { zoneKey } from "@/lib/treeId";
@@ -97,7 +92,7 @@ function TreeDetail() {
     );
   }
 
-  const { tree, sets, cases, todos, plans, planTodos, staff } = treeQuery.data;
+  const { tree, sets, cases, todos, plans, planTodos, staff, waitingReports } = treeQuery.data;
   const defs = (defsQuery.data ?? []).filter((d) => d.active);
   const tasks = sortTaskDefs(defs.filter((d) => !PROBLEM_TASKS.has(d.task_type) && !GUIDE_TASKS.has(d.task_type)));
 
@@ -113,14 +108,16 @@ function TreeDetail() {
   };
   const openCases = new Set(cases.filter((c) => c.status !== "ready_to_close").map((c) => c.case_id));
   const caseLeft = treatDef && checkDef ? actionableTodos(todos).filter((td) => openCases.has(td.case_id)) : [];
-  const planLeft = planTodos.filter((td) => td.visible && !td.done && !td.awaiting_confirmation && !(td.staff_only && !staff));
+  // Workers only report problems and, when told to, record a problem's treat/check (farm,
+  // Dec 2026); everything else on a tree is a supervisor's.
+  const planLeft = !staff ? [] : planTodos.filter((td) => td.visible && !td.done && !td.awaiting_confirmation && !(td.staff_only && !staff));
   const workLeft = caseLeft.length + planLeft.length;
 
   // Nothing due now: what's next on this tree, and when (farm, Dec 2026) — the earliest
   // upcoming step of a live problem or a care-plan step whose window hasn't opened yet.
   const nextCase = [...openCases].map((id) => nextUpcomingTodo(todos, id))
     .filter((td): td is CaseTodo => td !== null).sort((a, b) => a.due_date.localeCompare(b.due_date))[0];
-  const nextPlan = planTodos.filter((td) => !td.done && !td.visible && !(td.staff_only && !staff))
+  const nextPlan = !staff ? undefined : planTodos.filter((td) => !td.done && !td.visible && !(td.staff_only && !staff))
     .sort((a, b) => a.start_date.localeCompare(b.start_date))[0];
   const nextUp = nextCase && (!nextPlan || nextCase.due_date <= nextPlan.start_date)
     ? { date: nextCase.due_date, what: `${nextCase.kind === "treat" ? "💊" : "🔍"} ${tr(nextCase.kind === "treat" ? "todoTreat" : "todoCheck")} · ${caseName(nextCase.case_id) ?? ""}` }
@@ -192,14 +189,15 @@ function TreeDetail() {
           )}
         </div>
 
-        <GrowthSection treeId={tree.tree_id} data={treeQuery.data} bloomDefId={defs.find((d) => d.task_type === "bloom_log")?.task_def_id} />
+        {staff && <GrowthSection treeId={tree.tree_id} data={treeQuery.data} bloomDefId={defs.find((d) => d.task_type === "bloom_log")?.task_def_id} />}
 
-        {plans.map((p) => (
+        {staff && plans.map((p) => (
           <PlanCard key={p.plan_id} plan={p} todos={planTodos.filter((td) => td.plan_id === p.plan_id)} staff={staff} />
         ))}
 
-        <ProblemsSection treeId={tree.tree_id} cases={cases} todos={todos} defs={defs} />
+        <ProblemsSection treeId={tree.tree_id} cases={cases} todos={todos} defs={defs} waitingReports={waitingReports} />
 
+        {staff && <>
         <h2 className="mb-3 text-base font-semibold text-body">{tr("chooseTask")}</h2>
         <ul className="space-y-3">
           {tasks.map((def) => {
@@ -233,6 +231,7 @@ function TreeDetail() {
             );
           })}
         </ul>
+        </>}
 
         <button
           onClick={backToScan}
@@ -246,42 +245,13 @@ function TreeDetail() {
   );
 }
 
-/** "🙋 Take this problem" — the first worker to tap gets it; anyone else is told it's taken. */
-function ClaimProblem({ treeId, caseId }: { treeId: string; caseId: string }) {
-  const { lang, tr } = useT();
-  const queryClient = useQueryClient();
-  const claim = useMutation({
-    mutationFn: () => api(`/api/problems/${caseId}/claim`, { method: "POST" }),
-    onSuccess: () => toast.success(tr("claimedToast")),
-    onError: (err) => toast.error(errorMessage(errorBody(err), lang)),
-    // Either way the card must show who has it now.
-    onSettled: () => {
-      queryClient.invalidateQueries({ queryKey: qk.workerTree(treeId) });
-      queryClient.invalidateQueries({ queryKey: qk.today });
-    },
-  });
-  return (
-    <div className="mt-3 rounded-lg border-2 border-dashed border-warning bg-warning-tint p-3" data-testid="claim-problem">
-      <p className="text-sm font-semibold text-warning-ink">⚠️ {tr("claimProblemHint")}</p>
-      <button
-        type="button"
-        onClick={() => claim.mutate()}
-        disabled={claim.isPending}
-        className="mt-2 flex h-15 w-full items-center justify-center rounded-lg bg-primary text-lg font-semibold text-white active:bg-primary-press disabled:opacity-60"
-      >
-        {tr("claimProblemButton")}
-      </button>
-    </div>
-  );
-}
-
 /**
  * The tree's live problem cases, each with what's due now (as big buttons into the matching
- * form), and "Report a problem". Extra treatments/checks outside the plan are a small link.
+ * form), a note while a report waits to be sorted, and "Report a problem". Extra treatments/checks outside the plan are a small link.
  */
 function ProblemsSection({
-  treeId, cases, todos, defs,
-}: { treeId: string; cases: WorkerTree["cases"]; todos: CaseTodo[]; defs: DbTaskDefinition[] }) {
+  treeId, cases, todos, defs, waitingReports,
+}: { treeId: string; cases: WorkerTree["cases"]; todos: CaseTodo[]; defs: DbTaskDefinition[]; waitingReports: number }) {
   const { lang, tr } = useT();
   const defOf = (type: string) => defs.find((d) => d.task_type === type)?.task_def_id;
   const report = defOf("problem_report");
@@ -317,15 +287,6 @@ function ProblemsSection({
                 )}
               </div>
               <p className="mt-1 text-sm text-muted">{tr("problemOpenedOn", { date: formatDate(c.opened_at, lang) })}</p>
-              {/* Who has this problem (036): nobody → "take it" (owner, Dec 2026: problems open to
-                  anyone were neglected); me; or someone else. */}
-              {c.assignee === null ? (
-                <ClaimProblem treeId={treeId} caseId={c.case_id} />
-              ) : (
-                <p className="mt-1 text-sm font-semibold text-status-ink" data-testid="case-owner">
-                  👤 {c.assigned_to_me ? tr("todoAssignedToYou") : tr("assignedToName", { name: personName(c.assignee.users) })}
-                </p>
-              )}
 
               {c.status === "ready_to_close" ? (
                 <p className="mt-3 rounded-lg bg-primary-tint p-3 text-base font-semibold text-primary-ink">🏁 {tr("caseWaitingToClose")}</p>
@@ -360,6 +321,14 @@ function ProblemsSection({
             </div>
           );
         })}
+
+        {/* A report waits for the supervisor to say what it is (042) — so nobody reports it again. */}
+        {waitingReports > 0 && (
+          <p role="status" data-testid="report-waiting"
+            className="rounded-lg border-2 border-caution bg-caution-tint p-3 text-base font-semibold text-caution-ink">
+            ⏳ {tr("reportWaitingNote")}
+          </p>
+        )}
 
         <Link
           href={`/tree/${treeId}/task/${report}`}

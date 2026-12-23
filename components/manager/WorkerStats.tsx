@@ -6,10 +6,10 @@ import { formatAvgCompletion, formatFlagRate, type ReliabilityWindow } from "@/l
 
 /**
  * One person's work stats as cards — records, "needs review" rate and average time, last
- * 90 days with all-time in brackets — plus the live problems assigned to them. Used by the
+ * 90 days with all-time in brackets — plus the problem jobs they were ticked on (042). Used by the
  * Workers list (phones) and the Staff page (supervisors and admins log work too, 027).
  */
-export function WorkerStatsGrid({ w }: { w: Pick<WorkerRow, "reliability" | "problemLoad"> }) {
+export function WorkerStatsGrid({ w }: { w: Pick<WorkerRow, "reliability" | "jobs"> }) {
   const { tr } = useT();
   return (
     <>
@@ -22,17 +22,17 @@ export function WorkerStatsGrid({ w }: { w: Pick<WorkerRow, "reliability" | "pro
           <Metric label={tr("avgPrefix")} value={secs(w.reliability.recent, tr("secondsUnit"))} sub={secs(w.reliability.allTime, tr("secondsUnit"))} />
         </dl>
       )}
-      {w.problemLoad.assigned > 0 && <ProblemLoad w={w} />}
+      {w.jobs.total > 0 && <JobCount w={w} />}
     </>
   );
 }
 
-/** "📋 3 problems · ⏰ 1 overdue" — the live problems assigned to the person (037). */
-export function ProblemLoad({ w }: { w: Pick<WorkerRow, "problemLoad"> }) {
+/** "🧰 Problem jobs: 5 (12)" — treatments/checks the person was ticked on, 90 days (all time). */
+export function JobCount({ w }: { w: Pick<WorkerRow, "jobs"> }) {
   const { tr } = useT();
   return (
-    <p data-testid="worker-problem-load" className={`mt-2 text-xs font-semibold sm:mt-0 ${w.problemLoad.overdue > 0 ? "text-warning-ink" : "text-body"}`}>
-      {tr("workerProblemLoad", { n: w.problemLoad.assigned, m: w.problemLoad.overdue })}
+    <p data-testid="worker-jobs" className="mt-2 text-xs font-semibold text-body sm:mt-0">
+      🧰 {tr("workerJobs", { n: w.jobs.recent, m: w.jobs.total })}
     </p>
   );
 }

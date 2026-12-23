@@ -11,12 +11,14 @@ type Tab = { href: string; labelKey: DictKey; icon: string; desktopOnly?: boolea
 const TABS: Tab[] = [
   { href: "/dashboard", labelKey: "navOverview", icon: "📊" },
   { href: "/alerts",    labelKey: "navAlerts",   icon: "🔔" },
-  { href: "/logs",      labelKey: "navLogs",     icon: "📝" },
+  // Bloom took Logs' place on the phone bar (owner, Dec 2026); Logs stays on desktop and /work.
+  { href: "/bloom",     labelKey: "navBloom",    icon: "🌸" },
   { href: "/workers",   labelKey: "navWorkers",  icon: "👷" },
   { href: "/trees",     labelKey: "navTrees",    icon: "🌳" },
   // Phones reach Daily work from the link at the top of the dashboard, Problems from its
   // problem tiles and the Map from the Problems page: a 6th/7th bottom tab is too narrow to tap at 375 px.
   { href: "/work",      labelKey: "navWork",     icon: "📋", desktopOnly: true },
+  { href: "/logs",      labelKey: "navLogs",     icon: "📝", desktopOnly: true },
   { href: "/problems",  labelKey: "navProblems", icon: "🩺", desktopOnly: true },
   { href: "/map",       labelKey: "mapTitle",    icon: "🗺️", desktopOnly: true },
   { href: "/plans",     labelKey: "plansTitle",  icon: "🌱", desktopOnly: true },

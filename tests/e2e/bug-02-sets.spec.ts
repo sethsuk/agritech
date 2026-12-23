@@ -15,7 +15,7 @@ const JPEG = Buffer.from(
 
 async function fakeUploads(page: Page) {
   let n = 0;
-  const folder = await workerId("worker1"); // photos must be in the worker's own folder
+  const folder = await workerId("manager"); // photos must be in the recorder's own folder
   await page.route("**/api/upload-photo", (route) =>
     route.fulfill({ json: { url: `${process.env.NEXT_PUBLIC_SUPABASE_URL}/storage/v1/object/public/task-photos/${folder}/${Date.now()}${n++}.jpg` } }));
 }
@@ -24,7 +24,8 @@ test.describe.serial("first bloom → stages → ribbons → fruit count → har
   let treeId: string;
 
   test.beforeAll(async () => { treeId = await freshTree(); });
-  test.beforeEach(async ({ page }) => { await loginAs(page, "worker1"); });
+  // Bloom, ribbons, fruit counts and harvests are recorded by a supervisor (042).
+  test.beforeEach(async ({ page }) => { await loginAs(page, "manager"); });
 
   const redSet = async () => {
     const { data } = await admin.from("set_state").select("*").eq("tree_id", treeId).eq("color", "red").is("closed_at", null).maybeSingle();

@@ -6,8 +6,8 @@ import { reliabilityByWorker, emptyReliability } from "@/lib/derived";
 import { isSupervisorId } from "@/lib/server/staff";
 
 // GET  /api/manager/workers — every worker (active and deactivated) with live
-//      reliability stats from the worker_stats view, and the live problems assigned to them
-//      (worker_problem_load, 037), in one response. A supervisor gets only their own team
+//      reliability stats from the worker_stats view, and the problem jobs they were ticked
+//      on ("Who did it", worker_jobs, 042), in one response. A supervisor gets only their own team
 //      (workers.supervisor_id, 039) and themselves; admins and owners get everyone.
 // POST /api/manager/workers — create a worker account. Workers have no email access,
 //      so we mint a pseudo-email `${username}@farm.local` (same convention as
@@ -24,12 +24,12 @@ export async function GET() {
   const [{ data: workers, error }, reliability, load] = await Promise.all([
     workersQ.order("created_at", { ascending: true }),
     reliabilityByWorker(admin),
-    // Live problems assigned to each worker and how many are overdue (037).
-    admin.from("worker_problem_load").select("worker_id, assigned_live, overdue_cases")
-      .returns<{ worker_id: string; assigned_live: number; overdue_cases: number }[]>(),
+    // Problem treatments/checks each person was ticked on as a doer (042).
+    admin.from("worker_jobs").select("worker_id, jobs_total, jobs_90d")
+      .returns<{ worker_id: string; jobs_total: number; jobs_90d: number }[]>(),
   ]);
-  if (load.error) console.error("worker problem load failed:", load.error);
-  const loadOf = new Map((load.data ?? []).map((l) => [l.worker_id, l]));
+  if (load.error) console.error("worker jobs failed:", load.error);
+  const jobsOf = new Map((load.data ?? []).map((l) => [l.worker_id, l]));
   if (error) {
     console.error("workers load failed:", error);
     return NextResponse.json({ error: "server_error" }, { status: 500 });
@@ -39,7 +39,7 @@ export async function GET() {
     workers: (workers ?? []).map((w) => ({
       ...w,
       reliability: reliability.get(w.worker_id) ?? emptyReliability(),
-      problemLoad: { assigned: loadOf.get(w.worker_id)?.assigned_live ?? 0, overdue: loadOf.get(w.worker_id)?.overdue_cases ?? 0 },
+      jobs: { recent: jobsOf.get(w.worker_id)?.jobs_90d ?? 0, total: jobsOf.get(w.worker_id)?.jobs_total ?? 0 },
     })),
   });
 }

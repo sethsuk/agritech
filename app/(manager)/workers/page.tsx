@@ -7,7 +7,7 @@ import { replaceQuery } from "@/lib/client/replaceQuery";
 import { useT } from "@/lib/i18n/LanguageContext";
 import { useWorkers, type WorkerRow } from "@/lib/client/queries";
 import { formatFlagRate } from "@/lib/derived/reliability";
-import { ProblemLoad, WorkerStatsGrid, secs } from "@/components/manager/WorkerStats";
+import { JobCount, WorkerStatsGrid, secs } from "@/components/manager/WorkerStats";
 import { chipClass, TRUST_TIER } from "@/lib/ui/badges";
 import { InfoTip } from "@/components/InfoTip";
 import { ErrorState, RefreshBar } from "@/components/QueryState";
@@ -128,7 +128,7 @@ function Workers() {
                 <Th label={tr("colTotalLogs")} />
                 <Th label={tr("colFlagRate")} help={tr("help_flagRate")} />
                 <Th label={tr("colAvgTime")} help={tr("help_avgTime")} />
-                <th className="px-4 py-3 font-semibold">🩺 {tr("navProblems")}</th>
+                <th className="px-4 py-3 font-semibold"><span className="inline-flex items-center gap-1">🧰 {tr("colJobs")} <InfoTip text={tr("help_jobs")} /></span></th>
                 <th className="px-4 py-3 font-semibold">
                   <span className="inline-flex items-center gap-1">{tr("colTrustTier")} <InfoTip text={tr("help_trustTier")} /></span>
                 </th>
@@ -145,9 +145,7 @@ function Workers() {
                   <Pair a={formatFlagRate(w.reliability.recent)} b={formatFlagRate(w.reliability.allTime)} />
                   <Pair a={secs(w.reliability.recent, tr("secondsUnit"))} b={secs(w.reliability.allTime, tr("secondsUnit"))} />
                   <td className="px-4 py-3">
-                    {w.problemLoad.assigned > 0
-                      ? <Link href={`/problems?worker=${w.worker_id}`} className="hover:underline"><ProblemLoad w={w} /></Link>
-                      : <span className="text-muted">—</span>}
+                    {w.jobs.total > 0 ? <JobCount w={w} /> : <span className="text-muted">—</span>}
                   </td>
                   <td className="px-4 py-3"><TierBadge w={w} /></td>
                 </tr>

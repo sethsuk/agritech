@@ -1,14 +1,26 @@
 import { test, expect } from "@playwright/test";
-import { admin, fillQuickTask, freshTree, loginAs, openTask, QUICK_TASK, submitTask, th, workerId } from "./helpers";
+import { admin, field, freshTree, loginAs, openTask, submitTask, th, workerId } from "./helpers";
+
+// A 1×1 JPEG — enough for the photo picker's compression step.
+const JPEG = Buffer.from(
+  "/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP//////////////////////////////////////////////////////////////////////////////////////wgALCAABAAEBAREA/8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAAgBAQABPxA=",
+  "base64",
+);
 
 test("bug 9 — a worker's new log shows up in the manager's workers view", async ({ page }) => {
   const id = await workerId("worker2");
   const { data: before } = await admin.from("worker_stats").select("logs_total").eq("worker_id", id).single();
   const treeId = await freshTree();
 
+  // A problem report — a worker's own form since 042 (photos + how bad).
   await loginAs(page, "worker2");
-  await openTask(page, treeId, QUICK_TASK);
-  await fillQuickTask(page);
+  await page.route("**/api/upload-photo", (route) => route.fulfill({
+    json: { url: `${process.env.NEXT_PUBLIC_SUPABASE_URL}/storage/v1/object/public/task-photos/${id}/${Date.now()}.jpg` },
+  }));
+  await openTask(page, treeId, "problem_report_v1");
+  await field(page, "ถ่ายรูปจุดที่มีปัญหา").locator('input[type="file"]').last().setInputFiles({ name: "p.jpg", mimeType: "image/jpeg", buffer: JPEG });
+  await expect(field(page, "ถ่ายรูปจุดที่มีปัญหา").getByRole("button", { name: th("photoRetake") })).toHaveCount(1);
+  await field(page, "หนักแค่ไหน").getByRole("radio", { name: /1 เล็กน้อย/ }).click();
   await submitTask(page);
   await expect(page).toHaveURL(new RegExp(`/tree/${treeId}(\\?saved=1)?$`));
 

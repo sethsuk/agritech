@@ -1,13 +1,14 @@
 import { NextResponse } from "next/server";
 import { getSession } from "@/lib/auth/gate";
 import { createAdminClient } from "@/lib/supabase/admin";
-import type { CaseAssignee, GrowthStage, GrowthStageEvent, GrowthTarget, OpenSeason, CarePlanState, CareTodo, CaseTodo, DbTree, ProblemCaseReporters, ProblemCaseState, SetState } from "@/types/database";
+import type { GrowthStage, GrowthStageEvent, GrowthTarget, OpenSeason, CarePlanState, CareTodo, CaseTodo, DbTree, ProblemCaseState, SetState } from "@/types/database";
 
 // GET /api/trees/:id — look up an active tree by tree_id OR qr_code, plus its OPEN sets
 // with live counts (remaining fruit etc. from the set_state view). The worker's harvest
 // and fruit-count forms pick from these sets, and bloom greys out ribbons in use.
 // Also its live problem cases (open / waiting to close) and their plan to-dos (024), and its
 // open care plans with their steps (030). `staff`: the viewer may log staff-only steps.
+// `waitingReports`: problem reports here not yet sorted by a supervisor (042).
 // And the bloom → harvest guide (041): the open season, what to look at (the tree before
 // ribbons, then each ribbon group) with its likely stage, the stage list, and this season's
 // stage history.
@@ -58,28 +59,13 @@ export async function GET(_req: Request, ctx: { params: Promise<{ id: string }> 
         .gte("at", season.bloom_at).order("at", { ascending: false }).limit(100).returns<GrowthStageEvent[]>()
     : { data: [] as GrowthStageEvent[] };
 
-  // Which live cases the viewer has reported: the report form greys those out (the same
-  // person can't report a live problem twice); anyone else's report is added to the case (035).
-  const caseIds = (cases ?? []).map((c) => c.case_id);
-  // And who has each case (036): the card offers "take this problem" when nobody does.
-  const [{ data: reporters }, { data: assigned }] = caseIds.length
-    ? await Promise.all([
-        admin.from("problem_case_reporters").select("case_id, reporter_ids").in("case_id", caseIds)
-          .returns<Pick<ProblemCaseReporters, "case_id" | "reporter_ids">[]>(),
-        admin.from("problem_case_assignments").select("case_id, worker_id, workers(users!worker_id(display_name, display_name_en))").in("case_id", caseIds),
-      ])
-    : [{ data: [] }, { data: [] }];
-  const mine = new Set((reporters ?? []).filter((r) => r.reporter_ids.includes(session.userId)).map((r) => r.case_id));
-  const assigneeOf = new Map((assigned ?? []).map((a) => [a.case_id as string, {
-    worker_id: a.worker_id as string,
-    users: (a.workers as unknown as { users: CaseAssignee["users"] } | null)?.users ?? null,
-  } satisfies CaseAssignee]));
+  // Reports on this tree still waiting for a supervisor to sort them (042): the tree page
+  // says so, so nobody reports the same thing again.
+  const { count: waitingReports } = await admin.from("problem_report_inbox")
+    .select("log_id", { count: "exact", head: true }).eq("tree_id", tree.tree_id);
 
   return NextResponse.json({
-    tree, sets: sets ?? [], cases: (cases ?? []).map((c) => {
-      const assignee = assigneeOf.get(c.case_id) ?? null;
-      return { ...c, reported_by_me: mine.has(c.case_id), assignee, assigned_to_me: assignee?.worker_id === session.userId };
-    }), todos: todos ?? [],
+    tree, sets: sets ?? [], cases: cases ?? [], todos: todos ?? [], waitingReports: waitingReports ?? 0,
     plans: plans ?? [], planTodos: planTodos ?? [], staff: session.role !== "worker",
     season: season ?? null, growthTargets: targets ?? [], stages: stages ?? [], stageEvents: stageEvents ?? [],
   });

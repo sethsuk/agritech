@@ -13,11 +13,7 @@ DECLARE
   rep jsonb; c uuid; r jsonb; again jsonb; sub uuid := gen_random_uuid();
 BEGIN
   -- A leaf-spot case on ZQ1-1 (row 1): its day-0 treatment is due.
-  rep := public.submit_task_log(jsonb_build_object(
-    'tree_id', 'ZQ1-1', 'task_def_id', 'problem_report_v1', 'task_type', 'problem_report',
-    'worker_id', pg_temp.worker(), 'submitted_at', now(), 'form_opened_at', now(), 'qr_scanned_at', now(),
-    'qr_value', 'QR_ZQ1-1_v1', 'validation_status', 'passed', 'validation_flags', '[]'::jsonb,
-    'form_data', '{"problem_type":"leaf_spot","location":["leaf"],"severity":"1","photo_spot":"x"}'::jsonb));
+  rep := pg_temp.report_case('{"problem_type":"leaf_spot","location":["leaf"],"severity":"1","photo_spot":"x"}'::jsonb, 0, 'ZQ1-1');
   c := (rep->>'case_id')::uuid;
   ASSERT NOT (SELECT done FROM public.case_todos WHERE case_id = c AND step_id = 'leaf_spot_d0'), 'treatment due';
 
@@ -27,6 +23,9 @@ BEGIN
   ASSERT (SELECT done FROM public.case_todos WHERE case_id = c AND step_id = 'leaf_spot_d0'), 'treatment done by the spray';
   ASSERT (SELECT zone_spray_id FROM public.task_logs WHERE case_id = c AND task_type = 'problem_treat') = (r->>'spray_id')::uuid, 'treat log linked';
   ASSERT (SELECT qr_value FROM public.task_logs WHERE case_id = c AND task_type = 'problem_treat') = '', 'not scanned';
+  -- "Who did it" (042): the person who logged the spray, so a later correction passes the form's checks.
+  ASSERT (SELECT form_data->'doers' = jsonb_build_array(worker_id::text) FROM public.task_logs
+          WHERE case_id = c AND task_type = 'problem_treat'), 'the sprayer is the doer';
 
   -- A retry returns the same spray; spraying again treats nothing new (step already done).
   again := pg_temp.spray(1, 1, 'leaf_spot', sub);
@@ -56,11 +55,7 @@ DO $$
 DECLARE
   rep jsonb; c uuid; r jsonb;
 BEGIN
-  rep := public.submit_task_log(jsonb_build_object(
-    'tree_id', 'ZQ1-1', 'task_def_id', 'problem_report_v1', 'task_type', 'problem_report',
-    'worker_id', pg_temp.worker(), 'submitted_at', now(), 'form_opened_at', now(), 'qr_scanned_at', now(),
-    'qr_value', 'QR_ZQ1-1_v1', 'validation_status', 'passed', 'validation_flags', '[]'::jsonb,
-    'form_data', '{"problem_type":"root_rot","location":["root"],"severity":"2","photo_spot":"x"}'::jsonb));
+  rep := pg_temp.report_case('{"problem_type":"root_rot","location":["root"],"severity":"2","photo_spot":"x"}'::jsonb, 0, 'ZQ1-1');
   c := (rep->>'case_id')::uuid;
   ASSERT c IS NOT NULL, 'root rot case: ' || rep;
 
@@ -91,11 +86,7 @@ DO $$
 DECLARE
   rep jsonb; c uuid; r jsonb;
 BEGIN
-  rep := public.submit_task_log(jsonb_build_object(
-    'tree_id', 'ZQ1-1', 'task_def_id', 'problem_report_v1', 'task_type', 'problem_report',
-    'worker_id', pg_temp.worker(), 'submitted_at', now(), 'form_opened_at', now(), 'qr_scanned_at', now(),
-    'qr_value', 'QR_ZQ1-1_v1', 'validation_status', 'passed', 'validation_flags', '[]'::jsonb,
-    'form_data', '{"problem_type":"leafhopper","location":["leaf"],"severity":"2","photo_spot":"x"}'::jsonb));
+  rep := pg_temp.report_case('{"problem_type":"leafhopper","location":["leaf"],"severity":"2","photo_spot":"x"}'::jsonb, 0, 'ZQ1-1');
   c := (rep->>'case_id')::uuid;
   ASSERT c IS NOT NULL, 'leafhopper case: ' || rep::text;
 

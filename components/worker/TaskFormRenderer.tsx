@@ -15,6 +15,7 @@ import { Toggle } from "./Toggle";
 import { ProblemPicker } from "./ProblemPicker";
 import { ProductPicker } from "./ProductPicker";
 import { MultiChoice } from "./MultiChoice";
+import { WorkerMultiPicker } from "./WorkerMultiPicker";
 import { PhotoSet } from "./PhotoSet";
 import { photoUrls } from "@/lib/photoValue";
 import { PhotoCapture } from "./PhotoCapture";
@@ -128,6 +129,12 @@ export function TaskFormRenderer({ fields, formData, onChange, openSets = [], er
             <MultiChoice labelledBy={labelId} options={field.options ?? []}
               value={Array.isArray(raw) ? (raw as string[]) : []}
               // An empty selection is "not filled in", not [] — keeps drafts and required checks simple.
+              onChange={(v) => onChange(field.field_id, v.length ? v : undefined)} />
+          );
+        } else if (field.type === "worker_multi_picker") {
+          control = (
+            <WorkerMultiPicker labelledBy={labelId} options={field.options ?? []}
+              value={Array.isArray(raw) ? (raw as string[]) : []}
               onChange={(v) => onChange(field.field_id, v.length ? v : undefined)} />
           );
         } else if (field.type === "photo") {

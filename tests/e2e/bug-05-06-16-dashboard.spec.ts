@@ -1,12 +1,12 @@
 import { test, expect } from "@playwright/test";
 import type { Request } from "@playwright/test";
-import { admin, freshTree, loginAs, th } from "./helpers";
+import { admin, freshTree, go, loginAs, th } from "./helpers";
 
 const isPrefetch = (r: Request) => r.headers()["next-router-prefetch"] === "1";
 
 test.beforeEach(async ({ page }) => {
   await loginAs(page, "manager");
-  await page.goto("/dashboard");
+  await go(page, "/dashboard");
   await expect(page.getByRole("button", { name: th("rangeToday") })).toBeVisible();
   await page.waitForLoadState("networkidle");
 });
@@ -38,7 +38,7 @@ test("bug 5 — switching time range and zone makes no requests of any kind", as
 });
 
 test("bug 5 — Trees filters are instant and survive opening a tree and going Back", async ({ page }) => {
-  await page.goto("/trees");
+  await go(page, "/trees");
   await expect(page.getByRole("button", { name: "AL", exact: true })).toBeVisible();
   await page.waitForLoadState("networkidle");
 

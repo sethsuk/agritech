@@ -28,6 +28,10 @@ export function isMissing(field: TaskField, raw: unknown): boolean {
  */
 const OPTION_FIELD_TYPES = ["dropdown", "color_picker", "severity_picker"];
 
+/** The most people one record can name (worker_multi_picker). */
+export const DOERS_MAX = 50;
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 /** product_picker's "no product" choice — it can't be ticked together with a product. */
 export const PRODUCT_NONE = "none";
 
@@ -106,6 +110,14 @@ export function checkFields(formData: Record<string, unknown>, fields: TaskField
       const bad = picks.find((v) => typeof v !== "string" || (allowed.length > 0 && !allowed.includes(v)));
       if (bad !== undefined) return fail("field_invalid_option", String(bad));
       if (new Set(picks).size !== picks.length) return fail("field_invalid_option");
+    }
+
+    // Everyone who did the work (042): worker ids, at least one. Whether each is an active
+    // worker is checked by the RPC (invalid_doer) — the option list here includes old staff.
+    if (field.type === "worker_multi_picker") {
+      if (!Array.isArray(raw) || raw.length === 0 || raw.length > DOERS_MAX) return fail("field_invalid_option");
+      if (raw.some((v) => typeof v !== "string" || !UUID_RE.test(v))) return fail("field_invalid_option");
+      if (new Set(raw).size !== raw.length) return fail("field_invalid_option");
     }
 
     if (field.type === "multi_choice") {

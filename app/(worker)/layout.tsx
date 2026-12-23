@@ -13,7 +13,7 @@ export default async function WorkerLayout({ children }: { children: ReactNode }
   if (!me.active) redirect("/login?reason=inactive");
 
   return (
-    <SignedInProvider name={me.displayName} staff={me.role !== "worker"}>
+    <SignedInProvider name={me.displayName} staff={me.role !== "worker"} userId={me.userId}>
       <div className="min-h-dvh bg-surface-alt">
         {children}
       </div>

@@ -2,10 +2,12 @@ import { test, expect } from "@playwright/test";
 import { admin, fillQuickTask, freshTree, loginAs, openTask, QUICK_TASK, submitTask, th } from "./helpers";
 import { formatDateTime } from "../../lib/time";
 
-test.describe("worker screens", () => {
+// The field screens (tree page, task form, my logs), used by a supervisor since 042 — a
+// worker's only forms are problem ones (bug-problems).
+test.describe("field screens", () => {
   let treeId: string;
   test.beforeAll(async () => { treeId = await freshTree(); });
-  test.beforeEach(async ({ page }) => { await loginAs(page, "worker1"); });
+  test.beforeEach(async ({ page }) => { await loginAs(page, "manager"); });
 
   // Bug 1: a phone set to US Eastern time must still see Bangkok time.
   test.describe("in a non-Thai device timezone", () => {

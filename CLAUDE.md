@@ -33,6 +33,7 @@ ENV_FILE=.env.prod npm run seed:demo -- --reset --remove-accounts   # remove ALL
 ALLOW_DB_RESET=true npm run db:reset:dev   # DEV ONLY: wipe public schema → migrate → both seeds
 
 npm run test:e2e        # full suite before merging: starts `dev:test`, runs desktop + Pixel 7 + iPhone 14
+npm run test:e2e:smoke  # FIRST (~3 min): one login per role + the main flows — catches a broken login/landing before a long run
 npm run test:e2e:quick  # while working: desktop + Pixel only (iPhone is ~40% of the tests; run the full suite at merge)
 npx playwright test --project=pixel tests/e2e/bug-02-sets.spec.ts   # one spec, one device
 ```
@@ -62,7 +63,13 @@ Specs create their own trees in the e2e-only zone `Z` (`helpers.freshTree()`) an
 tests comes from the dictionary (`th("key")`), not hardcoded Thai. `loginWith()` pins the UI to
 Thai, because a worker's first sign-in otherwise switches to the language their manager set.
 `playwright.config.ts` refuses to start if `.env.local` points at the same Supabase project
-as `.env.prod` (`tests/e2e/dev-db-guard.ts`). Judge a run by Playwright's own exit code — piping it through `tail` hides failures (a `bug-14` failure slipped through that way). A production build (`next build` + `next start`)
+as `.env.prod` (`tests/e2e/dev-db-guard.ts`). Run order: smoke → quick → full. `test:e2e` and `:quick` stop after 5 failures (`--max-failures`)
+— a widespread break shouldn't fail every test one 90 s timeout at a time; run one spec without
+the flag to see all its failures. Don't re-run iPhone specs on their own against a fresh dev
+server: each page's first compile pushes a hot-reload to the open tab, WebKit fails to fetch
+it, Next reloads the page, and the spec's next `page.goto` dies "interrupted by another
+navigation" (Dec 2026). Run `--project=pixel --project=iphone` together (Pixel builds the
+pages first), as the full suite does. Judge a run by Playwright's own exit code — piping it through `tail` hides failures (a `bug-14` failure slipped through that way). A production build (`next build` + `next start`)
 was tried for speed and shelved (Dec 2026): it prefetches links as they scroll into view, and the
 extra requests made the small dev database time out (`dashboard_snapshot`, 8 s); tests that count
 requests already ignore `next-router-prefetch` ones.
@@ -73,8 +80,9 @@ RealtimeClient eagerly and Node < 22 has no native WebSocket. The app itself doe
 
 Dummy logins (after seeding): `owner@farm.local` / `owner1234`, `manager@farm.local` /
 `manager1234`, `worker1` / `1111` (and worker2/2222, worker3/3333). The login field takes a bare
-username and appends `@farm.local`. Root `/` redirects by role: workers → `/today` (their
-to-do home; the scanner is one tap in, at `/scan`), managers/owners → `/dashboard`.
+username and appends `@farm.local`. Root `/` redirects by role: workers → `/scan` (their
+home since `042`: scan → tree → report a problem; "My logs" is linked there), managers/owners
+→ `/dashboard`.
 
 **Worker PINs and Supabase's password minimum:** Supabase Auth rejects passwords under 6
 characters, so a 4–6 digit PIN is stored as `pin-<PIN>` (`lib/auth/pin.ts` `toAuthPassword`).
@@ -109,7 +117,7 @@ The farm is a closed system, so the owner accepts both.
   Tables: `users`, `workers`, `trees`, `task_definitions`, `assignments`, `task_logs`, `sets`,
   `alerts`, `products`, `problem_types`, `problem_steps`, `problem_cases`, `problem_case_actions`,
   `zone_routine_logs`, `todo_assignments`, `problem_case_assignments`, `care_plan_types`, `care_plan_steps`, `care_plans`,
-  `care_plan_actions`, plus the rollups `daily_log_counts` / `daily_fruit` (`016`). Views:
+  `care_plan_actions`, `problem_report_reviews`, `problem_case_reports` (`042`), plus the rollups `daily_log_counts` / `daily_fruit` (`016`). Views:
   `effective_task_logs`, `set_state` (`013`), `worker_stats`, `tree_summary` (`016`). Functions
   (`014`): `submit_task_log`, `correct_task_log`, `void_task_log`, `manager_set_failed`,
   `sync_set`, `set_available_at`, `dashboard_snapshot`; (`016`) `rollup_apply`, `rollup_rebuild`,
@@ -167,10 +175,13 @@ team; rules in `lib/auth/hierarchy.ts` (`canEditAccount`, `canAssignTo`, `creata
   `scopeOrFilter()` (`lib/auth/scope.ts`); routes taking an id check `itemInScope()` /
   `treeInScope()` and answer **404** out of scope. `dashboard_snapshot`, `fruit_by_grade`,
   `log_total` take `p_sides` (NULL = all). A new manager API must apply the scope.
-- **Teams:** `workers.supervisor_id`. A supervisor's Workers list and case-assignee picker are
-  their team (+ themselves; `not_your_team` 403); workers still scan/do/take problems anywhere.
+- **Teams:** `workers.supervisor_id`. A supervisor's Workers list is their team (+ themselves;
+  `not_your_team` 403); workers still scan and report anywhere. The "Who did it" picker lists
+  the recorder's team first.
 - **Staff page** (`/managers`, owners + admins): create/edit admins and supervisors, roles
-  (owner only), zones. `workers` has TWO FKs to `users` now, so embeds must name the column:
+  (owner only), zones; each supervisor's (and the whole farm's) problem progress — live + new
+  reports, overdue visits, on-time rate and closed in 30 days — from `zone_problem_progress`
+  (`042`) summed over their `zone_sides`, each number linking to `/problems?zones=…`. `workers` has TWO FKs to `users` now, so embeds must name the column:
   `users!worker_id(...)`, `workers!worker_id(...)`.
 - SQL role checks use `role <> 'worker'` for "staff" (migrations before `038` can't name 'admin').
 
@@ -180,6 +191,11 @@ words were renamed; the role value, `/api/manager/*`, `(manager)` and `requireSt
 their names. A supervisor is a worker who also gets the supervisor screens: every staff
 account has a `workers` row (`027`; created with the account), so they can scan, log tasks,
 use `/today` and "my logs" — those routes use `requireFieldWork()` (worker + manager + owner).
+**What a worker (role `worker`) can do** (farm, Dec 2026 — workers don't plan their own day,
+the supervisor tells them in person): report a problem, and record a live problem's
+treatment/check on that tree when told to. `start-log` refuses every other form
+(`staff_only_task`); `/today` and `/zone-spray` redirect workers to `/scan` (their server
+layouts); the worker tree page hides the growth guide, care plans and the task list.
 Staff land on `/dashboard`; "My work" in their header and "Go to the supervisor dashboard" on
 `/today` link the two. The Workers page lists only role `worker`. Auth is Supabase Auth
 (email/password, email confirmation off since workers have no email access).
@@ -352,17 +368,29 @@ ribbon colour per tree (partial unique index), so a harvest always maps to exact
 
 A **problem case** is one problem (root rot, thrips…) on one tree. Like sets: identity and
 lifecycle in `problem_cases`, everything else derived. At most one live case per problem per tree.
-- **Report** (`problem_report_v1`) opens the case and starts its plan **immediately** — no
-  approval (owner's ruling); the crew lead is alerted (`problem_reported`: severity 3–4 tier 1,
-  1–2 tier 2). One report may name **several problems** (`problem_picker` holds a list):
-  `submit_problem_report` (`029`) splits it into one report log + case + alert per problem in
-  one transaction (all or nothing), sharing the photos/location/severity, so every other rule
-  stays per problem. **A problem already open on the tree** (`035`): another worker's report is
-  *added* to that case (`merged`; not its `report_log_id`) — it can only raise severity
-  (`case_severity_at`, then a `problem_worsening` alert), ticks off no to-do, and can always be
-  voided; the same worker gets `problem_already_reported` until the case closes (a check is how
-  they update it). `problem_case_reporters` lists who reported a case. The spot photo takes 1–4 photos (`max_photos`; such a field stores a
-  `string[]`, read through `photoUrls()` in `lib/photoValue.ts`). The crew lead (หัวหน้าคนงาน) is a **supervisor** (the `manager` role); there is no lead role.
+- **Report → sort** (`042_report_sorting.sql`, farm feedback Dec 2026: workers can't
+  diagnose). A worker's report (`problem_report_v1`) is photos (1–10, `max_photos`; such a field
+  stores a `string[]`, read through `photoUrls()` in `lib/photoValue.ts`), how bad (1–4) and an
+  optional note — **no problem type, no case**; `submit_task_log` strips any `problem_type`.
+  The supervisor is alerted (`problem_reported`: severity 3–4 tier 1, 1–2 tier 2) and the tree
+  page says it's waiting. The report sits in `problem_report_inbox` (no case, no
+  `problem_report_reviews` row) — "New reports" on `/problems`, a dashboard tile, the alert —
+  until a supervisor **sorts** it at `/problems/reports/[logId]` (`sort_problem_report`, staff
+  only, all or nothing): each row (problem + how bad) opens a case and starts its plan now
+  (`manager_open_case`), or, for a problem already live on the tree, links the report to it
+  (raising severity if higher); or "no problem found". `problem_case_reports` links reports to
+  cases (many to many); sorting resolves the alert. A worker can't void/correct a sorted report
+  (`report_already_sorted`); staff can, and the cases stand. Pre-042 reports (with `case_id`,
+  `submit_problem_report` `029` / merges `035`) keep their rules; `029` is a pass-through now.
+  `problem_case_reporters` counts both kinds. The crew lead (หัวหน้าคนงาน) is a **supervisor**
+  (the `manager` role); there is no lead role.
+- **"Who did it"** (`042`): treat/check forms start with a required `worker_multi_picker`
+  field `doers` (worker ids; options = every workers row, hydrated by `lib/server/taskDefs.ts`;
+  `components/worker/WorkerMultiPicker.tsx` ticks the recorder and lists their team first).
+  Stored in `form_data.doers` — no table; `check_doers()` refuses unknown ids (`invalid_doer`),
+  `log_doers()` falls back to the recorder for old logs and zone-spray treatments. Each person
+  named gets one job (`worker_jobs` view; Workers list and worker page). The rollups and
+  `worker_stats` still credit the recorder, so record counts aren't inflated.
 - **Burmese** for problem names/symptoms/steps lives in `supabase/seed/04_problems_my.sql`
   (runs after `03`, which fills `_my` with Thai); machine-translated, a fix is a seed edit.
 - **Products** are the farm's register (58, `product_id` `R27` = register #27; seed `03`).
@@ -405,29 +433,20 @@ lifecycle in `problem_cases`, everything else derived. At most one live case per
 - A manager can open a case without a report (`manager_open_case`, `026`; action `open`
   carries the severity) — `scripts/open-survey-cases.ts` (dry run; `--apply --actor <email>`)
   does this for the survey's recorded problems.
-- A manager assigns a **whole case** to one worker (`problem_case_assignments`, owner, Dec
-  2026 — not a worker per to-do; `036` moved the old per-to-do rows over): every to-do of it,
-  follow-ups included, tops that worker's `/today`; anyone may still do them. Set on the case
-  page (`problems/:caseId/assignee`), shown on the Problems list. `todo_assignments` now only
-  holds zone watering to-dos (`zone:` keys).
-  **Every problem should have an owner** (owner, Dec 2026: open-to-anyone problems got
-  neglected). A new case starts unassigned — no auto-assignment; a supervisor picks, or a
-  worker taps "take this problem" on the tree page (`POST /api/problems/:caseId/claim`, first
-  tap wins, `case_already_assigned` otherwise); `/today` tags trees with an unclaimed problem.
-  The dashboard's `problems` rows are split by `worker_id` (null = unassigned): an Unassigned
-  tile (→ `/problems?show=unassigned`), the overdue list names each owner, and a "workers with
-  overdue problems" card links to `/problems?show=overdue&worker=<id|none>`.
-  `worker_problem_load` (`037`: live / overdue assigned cases per worker) feeds the Workers
-  list and worker page. Helpers in `lib/derived/problemOwners.ts`.
+- **Nobody is assigned a problem** (farm, Dec 2026: the supervisor directs the work in
+  person; "take this problem" and the case assignee were removed in `042`'s PR). The
+  `036`/`037` tables and views (`problem_case_assignments`, `worker_problem_load`) stay,
+  unused; `todo_assignments` still holds zone watering to-dos (`zone:` keys). The dashboard's
+  overdue list is grouped by zone side.
   Alerts have no "Seen" button any more (owner); old `reviewed` alerts stay on the Open tab.
 - **Manager screens** (`025_problem_reports.sql`): `/problems` (list from `problem_case_list`:
   case state + overdue count / next due) and `/problems/[caseId]` (timeline with photos,
-  before/after photo comparison, plan to-dos, who the case is assigned to, and the `manager_case_action`
+  before/after photo comparison, plan to-dos, the reports it was sorted from, and the `manager_case_action`
   actions; the closing photo must be the manager's own upload). Reached from the dashboard's
   problem tiles (`dashboard_snapshot` `problems` / `overdueProblems`), the tree page, problem
-  alerts (they link to the case) and the desktop top nav — the phone bottom bar stays at five
-  tabs. `worker_problem_timeliness` (plan steps on time / late over 90 days, assigned overdue)
-  is on the worker page.
+  alerts (they link to the case, or to the sorting page) and the desktop top nav — the phone
+  bottom bar stays at five tabs. `worker_problem_timeliness` (plan steps on time / late over 90
+  days) is on the worker page.
 
 ### Bloom → harvest guide (`041_growth_stages.sql`)
 
@@ -452,7 +471,10 @@ shows what it looks like, what to do and what to avoid. Day ranges are only hint
   recorded, the tree shows under "🌸 Go and check" on `/today`, plus a dashboard link. It is
   never overdue; each tree/group runs on its own clock.
 - Screens: the season/group cards on the tree page (`components/worker/GrowthGuide.tsx`),
-  `/tree/[treeId]/stage?set=` (picker + instructions), the supervisor's `GrowthPanel`.
+  `/tree/[treeId]/stage?set=` (picker + instructions), the supervisor's `GrowthPanel`, and the
+  **Bloom page** `/bloom` (`042` `bloom_progress(p_sides)`): per zone side, trees and ribbon
+  groups at each stage (their last recorded one), trees with no first bloom, the harvest
+  window; tapping a stage lists its trees. The dashboard's "trees to check" link opens it.
 
 ### Care plans — a fixed schedule from a Day 0 (`030_care_plans.sql`)
 
@@ -593,7 +615,8 @@ Three languages (`th` default, `my` Burmese, `en`). `lib/i18n/t.ts` resolves an 
 `app/(worker)/` and `app/(manager)/` are Next.js route groups with independent layouts/role guards
 (see Auth section). They don't share a navigation shell — worker is a bottom-nav-free mobile flow,
 manager has a top nav plus a mobile bottom nav, both rendered from the one tab list in
-`components/manager/ManagerBottomNav.tsx`. Manager pages are client components on the query
+`components/manager/ManagerBottomNav.tsx` (phone bar: Overview, Alerts, Bloom, Workers, Trees —
+Logs is desktop-only since `042`, reached on phones from "All records" on `/work`). Manager pages are client components on the query
 hooks; filters live in the URL (`?zone=AL&range=week`), so Back and shared links keep the view.
 Change them with `replaceQuery()` (`lib/client/replaceQuery.ts`, native `history.replaceState`),
 never `router.replace`: that is a navigation, and refetched the page from the server on every tap.

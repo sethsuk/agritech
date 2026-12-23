@@ -8,10 +8,12 @@ import { useMyLogs, useTaskDefs } from "@/lib/client/queries";
 import { formatDateTime } from "@/lib/time";
 import { WorkerHeader } from "@/components/worker/WorkerHeader";
 import { ErrorState } from "@/components/QueryState";
+import { useSignedInIsStaff } from "@/components/worker/SignedInContext";
 
 /** The worker's own records, newest first, marked when corrected or voided. */
 export default function MyLogsPage() {
   const router = useRouter();
+  const staff = useSignedInIsStaff();
   const { lang, tr } = useT();
   const logs = useMyLogs();
   const defs = useTaskDefs();
@@ -19,7 +21,7 @@ export default function MyLogsPage() {
 
   return (
     <div className="flex min-h-dvh flex-col">
-      <WorkerHeader variant="back" title={tr("myLogsTitle")} onBack={() => router.push("/today")} />
+      <WorkerHeader variant="back" title={tr("myLogsTitle")} onBack={() => router.push(staff ? "/today" : "/scan")} />
 
       <main className="mx-auto w-full max-w-md flex-1 px-4 py-6">
         {logs.isError && <ErrorState error={logs.error} onRetry={() => logs.refetch()} />}

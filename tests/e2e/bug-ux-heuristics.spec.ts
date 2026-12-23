@@ -1,11 +1,14 @@
 import { test, expect } from "@playwright/test";
 import { field, fillQuickTask, freshTree, loginAs, openTask, QUICK_TASK, submitTask, th } from "./helpers";
 
-/** Phase 3 usability fixes (Nielsen heuristics), on a phone. */
-test.describe("worker usability", () => {
+/**
+ * Phase 3 usability fixes (Nielsen heuristics), on a phone. The task-form tests sign in as a
+ * supervisor — these forms are theirs since 042; a worker's only forms are problem ones.
+ */
+test.describe("field form usability", () => {
   let treeId: string;
   test.beforeAll(async () => { treeId = await freshTree(); });
-  test.beforeEach(async ({ page }) => { await loginAs(page, "worker1"); });
+  test.beforeEach(async ({ page }) => { await loginAs(page, "manager"); });
 
   test("entries survive leaving the form and are restored, with a way to start over", async ({ page }) => {
     await openTask(page, treeId, "fertilizer_application_v1");
@@ -57,14 +60,6 @@ test.describe("worker usability", () => {
     await expect(page).toHaveURL(/\/scan/);
   });
 
-  test("opening the login page while signed in offers one tap to continue", async ({ page }) => {
-    await page.goto("/login");
-    const banner = page.getByTestId("already-signed-in");
-    await expect(banner).toBeVisible();
-    await banner.getByRole("button", { name: th("continueAsSignedIn") }).click();
-    await expect(page).toHaveURL(/\/today$/);
-  });
-
   test("a home-screen shortcut opens the home page, not the login page (manifest start_url)", async ({ page, request }) => {
     const href = await page.locator('link[rel="manifest"]').getAttribute("href");
     expect(href).toBeTruthy();
@@ -82,17 +77,30 @@ test.describe("worker usability", () => {
     await expect(page).not.toHaveURL(/\/task\//);
   });
 
-  test("unknown pages show a translated not-found screen with a way home", async ({ page }) => {
-    await page.goto("/this-page-does-not-exist");
-    await expect(page.getByRole("heading", { name: th("notFoundTitle") })).toBeVisible();
-    await page.getByRole("link", { name: th("goHome") }).click();
-    await expect(page).toHaveURL(/\/today/);
-  });
-
   test("pinch-zoom is allowed (no maximum-scale / user-scalable=no)", async ({ page }) => {
     await page.goto("/scan");
     const viewport = await page.locator('meta[name="viewport"]').getAttribute("content");
     expect(viewport).not.toMatch(/maximum-scale|user-scalable=no/);
     expect(viewport).toContain("viewport-fit=cover");
+  });
+});
+
+/** A worker's home is the scanner (042). */
+test.describe("worker usability", () => {
+  test.beforeEach(async ({ page }) => { await loginAs(page, "worker1"); });
+
+  test("opening the login page while signed in offers one tap to continue", async ({ page }) => {
+    await page.goto("/login");
+    const banner = page.getByTestId("already-signed-in");
+    await expect(banner).toBeVisible();
+    await banner.getByRole("button", { name: th("continueAsSignedIn") }).click();
+    await expect(page).toHaveURL(/\/scan$/);
+  });
+
+  test("unknown pages show a translated not-found screen with a way home", async ({ page }) => {
+    await page.goto("/this-page-does-not-exist");
+    await expect(page.getByRole("heading", { name: th("notFoundTitle") })).toBeVisible();
+    await page.getByRole("link", { name: th("goHome") }).click();
+    await expect(page).toHaveURL(/\/scan/);
   });
 });

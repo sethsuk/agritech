@@ -3,9 +3,11 @@ import { fillQuickTask, loginAs, QUICK_TASK, QUICK_TASK_NAME, setNumber, th } fr
 
 const TREE_ID = "AL5-5";
 
-test.describe.serial("worker submission, correction, and void flow", () => {
+// Field work by a supervisor (042: a worker only reports problems and records the problem
+// work they're told to; bug-problems covers that). AL5-5 is in the dummy supervisor's zones.
+test.describe.serial("field submission, correction, and void flow", () => {
   test.beforeEach(async ({ page }) => {
-    await loginAs(page, "worker1");
+    await loginAs(page, "manager");
   });
 
   test("scan → pick a task → submit", async ({ page }) => {

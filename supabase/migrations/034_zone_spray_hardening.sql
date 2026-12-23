@@ -116,6 +116,8 @@ BEGIN
         'validation_status', 'passed', 'validation_flags', '[]'::jsonb,
         'form_data', jsonb_strip_nulls(jsonb_build_object(
           'product', COALESCE(p->'products', '[]'::jsonb),
+          -- "Who did it" (042) is required on the treatment form: the person who logged the spray.
+          'doers', jsonb_build_array(p->>'worker_id'),
           -- Over the treatment form's own max: kept on the spray, left off the log.
           'amount', CASE WHEN NULLIF(p->>'amount', '')::numeric <= 10000 THEN NULLIF(p->>'amount', '')::numeric END,
           'unit', NULLIF(p->>'unit', ''),

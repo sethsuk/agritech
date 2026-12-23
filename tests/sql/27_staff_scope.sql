@@ -16,7 +16,8 @@ END $$;
 DO $$
 DECLARE snap jsonb; snap_all jsonb; k text; bad int;
 BEGIN
-  PERFORM pg_temp.submit('problem_report_v1', 'problem_report', '{"problem_type":"root_rot","location":["root"],"severity":"3","photo_spot":"x"}', 10);
+  PERFORM pg_temp.report_case('{"problem_type":"root_rot","severity":"3","photo_spot":["x"]}', 10);
+  PERFORM pg_temp.report_case('{"severity":"3","photo_spot":["x"]}', 15); -- unsorted: its alert stays open
   PERFORM pg_temp.submit('soil_acidity_check_v1', 'soil_acidity_check', '{"ph":6,"moisture":40}', 20);
 
   snap := public.dashboard_snapshot(3, ARRAY['ZL']);

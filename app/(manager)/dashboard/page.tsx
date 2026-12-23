@@ -9,7 +9,6 @@ import { t } from "@/lib/i18n/t";
 import { alertSubtypeLabel, colorName, COLOR_ICON, flagLabel, taskLabel } from "@/lib/i18n/labels";
 import { useOverview, usePlans, useTaskDefs, useWorkReport, type Overview } from "@/lib/client/queries";
 import { summarizeWork } from "@/lib/derived/workSummary";
-import { unassignedCount, unassignedOverdue, workersBehind } from "@/lib/derived/problemOwners";
 import { parseZoneKey, zoneKey } from "@/lib/treeId";
 import { daysBetween, daysSince, formatDate, formatDateTime, RANGE_KEYS, todayBkk, type RangeKey } from "@/lib/time";
 import { ALERT_CATEGORY_ICON, ALERT_TIER, validationBadgeClass } from "@/lib/ui/badges";
@@ -150,12 +149,12 @@ function Dashboard() {
       {view && (
         <div className="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-5" data-testid="problem-tiles">
           {[
+            // Worker reports waiting to be sorted into problems (farm, Dec 2026): the supervisor's first job.
+            { label: tr("statNewReports"), help: tr("help_newReports"), value: view.newReports, color: "text-warning-ink", href: `/problems${zone ? `?zone=${zone}` : ""}`, testId: "tile-new-reports" },
             { label: tr("statNewProblems"), help: tr("help_newProblems"), value: view.problemsNew, color: "text-status-ink", href: `/problems?show=new${zone ? `&zone=${zone}` : ""}` },
             { label: tr("statOpenProblems"), help: tr("help_openProblems"), value: view.problemsOpen, color: "text-caution-ink", href: `/problems${zone ? `?zone=${zone}` : ""}` },
             { label: tr("statReadyToClose"), help: tr("help_readyToClose"), value: view.problemsReady, color: "text-primary-ink", href: `/problems?show=ready${zone ? `&zone=${zone}` : ""}` },
             { label: tr("statOverdueProblems"), help: tr("help_overdueProblems"), value: view.problemsOverdue, color: "text-warning-ink", href: `/problems?show=overdue${zone ? `&zone=${zone}` : ""}` },
-            // Problems nobody has (owner, Dec 2026): they get neglected, so they're a tile of their own.
-            { label: tr("statUnassignedProblems"), help: tr("help_unassignedProblems"), value: view.problemsUnassigned, color: "text-warning-ink", href: `/problems?show=unassigned${zone ? `&zone=${zone}` : ""}`, testId: "tile-unassigned" },
           ].map(({ label, help, value, color, href, testId }) => (
             <div key={label} className="relative rounded-lg border border-line bg-surface" data-testid={testId}>
               <Link href={href} className="block h-full rounded-lg p-4 pr-10 active:bg-surface-alt">
@@ -169,8 +168,8 @@ function Dashboard() {
       )}
 
       {view && view.treesToCheck > 0 && (
-        // The bloom → harvest guide's nudges (041) — the same list as "Go and check" on /today.
-        <Link href="/today" data-testid="tile-trees-to-check"
+        // The bloom → harvest guide's nudges (041), shown on the Bloom page.
+        <Link href="/bloom" data-testid="tile-trees-to-check"
           className="mb-6 flex min-h-11 items-center justify-between gap-3 rounded-lg border border-line bg-surface p-4 active:bg-surface-alt">
           <span className="text-sm text-body">🌸 {tr("goCheckTreesTile")}</span>
           <span className="text-2xl font-bold text-caution-ink">{view.treesToCheck} ›</span>
@@ -234,7 +233,7 @@ function Dashboard() {
                 href={`/problems/${p.case_id}`}
                 icon={p.icon}
                 title={`${p.tree_id} · ${t({ th: p.name_th, my: p.name_my, en: p.name_en }, lang)}`}
-                subtitle={`${zoneKey(p.zone, p.side)}${p.severity ? ` · ${tr("severityLevel", { n: p.severity })}` : ""} · ${p.worker_name ? `👤 ${p.worker_name}` : `⚠️ ${tr("statUnassignedProblems")}`}`}
+                subtitle={`${zoneKey(p.zone, p.side)}${p.severity ? ` · ${tr("severityLevel", { n: p.severity })}` : ""}`}
               >
                 <span className="rounded-full bg-warning-tint px-2 py-0.5 text-xs font-semibold text-warning-ink">
                   {tr("todoOverdue", { n: daysBetween(p.oldest_overdue, todayBkk()) })}
@@ -243,28 +242,6 @@ function Dashboard() {
             ))}
           </Section>
 
-          {/* Who is behind on the problems they were given (owner, Dec 2026). */}
-          <Section
-            id="workers-behind"
-            title={tr("workersBehindTitle")}
-            empty={tr("noWorkersBehind")}
-            count={view.workersBehind.length + (view.unassignedOverdue > 0 ? 1 : 0)}
-          >
-            {view.workersBehind.map((w) => (
-              <Row key={w.workerId} href={`/problems?show=overdue&worker=${w.workerId}${zone ? `&zone=${zone}` : ""}`} icon="👤" title={w.name}>
-                <span className="rounded-full bg-warning-tint px-2 py-0.5 text-xs font-semibold text-warning-ink">
-                  {tr("overdueProblemsCount", { n: w.overdue })}
-                </span>
-              </Row>
-            ))}
-            {view.unassignedOverdue > 0 && (
-              <Row href={`/problems?show=overdue&worker=none${zone ? `&zone=${zone}` : ""}`} icon="⚠️" title={tr("statUnassignedProblems")}>
-                <span className="rounded-full bg-warning-tint px-2 py-0.5 text-xs font-semibold text-warning-ink">
-                  {tr("overdueProblemsCount", { n: view.unassignedOverdue })}
-                </span>
-              </Row>
-            )}
-          </Section>
 
           <Section id="overdue-sets" title={tr("overdueSetsTitle")} empty={tr("noOverdueSets")} count={view.overdueSets.length}>
             {view.overdueSets.map((set) => (
@@ -363,10 +340,10 @@ function select(o: Overview, zone: string | null, range: RangeKey) {
     problemsNew: (o.newProblems ?? []).filter(inZone).length,
     treesToCheck: (o.treesToCheck ?? []).filter(inZone).length,
     problemsOverdue: problems.reduce((n, p) => n + p.overdue, 0),
-    problemsUnassigned: unassignedCount(problems),
-    workersBehind: workersBehind(problems),
-    unassignedOverdue: unassignedOverdue(problems),
-    overdueProblems: (o.overdueProblems ?? []).filter(inZone),
+    newReports: (o.newReports ?? []).filter(inZone).length,
+    // Grouped by zone side (farm, Dec 2026: each supervisor looks after their zones), oldest first within one.
+    overdueProblems: (o.overdueProblems ?? []).filter(inZone)
+      .sort((a, b) => zoneKey(a.zone, a.side).localeCompare(zoneKey(b.zone, b.side)) || a.oldest_overdue.localeCompare(b.oldest_overdue)),
     recentLogs: o.recentLogs
       .filter(inZone)
       .filter((l) => since === null || Date.parse(l.submitted_at) >= since)

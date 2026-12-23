@@ -45,6 +45,9 @@ export interface TaskFieldOption {
   hint?: I18nString;
   /** product_picker: the zone-spray kinds the product is listed under (products.spray_kinds). */
   kinds?: string[];
+  /** worker_multi_picker: the person's supervisor (their team), and whether they're active. */
+  supervisor?: string | null;
+  inactive?: boolean;
 }
 
 export type TaskFieldType =
@@ -70,7 +73,12 @@ export type TaskFieldType =
   /** One uploaded photo; value is its URL (must be in the logging worker's own folder). */
   | "photo"
   /** Free text, ≤ 1000 characters. */
-  | "text";
+  | "text"
+  /**
+   * Everyone who did the work (042): a list of worker ids. Options (every field-work person)
+   * are filled in by the server like problem_picker; the form lists the recorder's team first.
+   */
+  | "worker_multi_picker";
 
 /** task_definitions.task_type values the code branches on. */
 export type TaskType =
@@ -482,14 +490,6 @@ export interface ProblemCaseListRow extends ProblemCaseState {
   next_due: string | null;
   /** Live reports on the case (035: other workers' reports are added to it); from the API. */
   report_count?: number;
-  /** Who the whole case is assigned to (036), from the API; null = anyone. */
-  assignee?: CaseAssignee | null;
-}
-
-/** problem_case_assignments (036) as the screens get it: the worker and their names. */
-export interface CaseAssignee {
-  worker_id: string;
-  users: { display_name: string; display_name_en: string | null } | null;
 }
 
 /** problem_case_reporters (035) — who has reported a case: the first report and added ones. */
@@ -654,6 +654,42 @@ export interface GrowthNudgeTree {
   items: { set_id: string | null; color: GenerationColor | null; expected_stage_id: string; last_stage_id: string | null; day_n: number }[];
 }
 
+/** A worker's problem report waiting for a supervisor to sort it (042 problem_report_inbox). */
+export interface ProblemReportInboxRow {
+  log_id: string;
+  tree_id: string;
+  zone: string;
+  side: string;
+  worker_id: string;
+  worker_name: string | null;
+  submitted_at: string;
+  form_data: Record<string, unknown>;
+  severity: number | null;
+}
+
+/** One zone side's problem progress (042 zone_problem_progress) — the owner's Staff page. */
+export interface ZoneProblemProgress {
+  zone: string;
+  side: string;
+  live: number;
+  new_reports: number;
+  overdue_visits: number;
+  on_time_30d: number;
+  late_30d: number;
+  closed_30d: number;
+}
+
+/** Bloom page rows (042 bloom_progress): one per zone side. */
+export interface BloomProgressSide {
+  zone: string;
+  side: string;
+  trees: number;
+  noSeason: number;
+  harvestFrom: string | null;
+  harvestTo: string | null;
+  stages: { stage_id: string; trees: number; groups: number; items: { tree_id: string; color: GenerationColor | null; set_id: string | null }[] }[];
+}
+
 export interface WorkerStats {
   worker_id: string;
   logs_total: number;
@@ -759,6 +795,8 @@ export interface Database {
       zone_sprays: Table<DbZoneSpray>;
       growth_stages: Table<GrowthStage>;
       set_actions: Table<{ action_id: string; set_id: string; action: "approve_harvest" | "not_yet"; actor: string; note: string | null; created_at: string }>;
+      problem_report_reviews: Table<{ report_log_id: string; outcome: "cases" | "no_problem"; actor: string; at: string; note: string | null }>;
+      problem_case_reports: Table<{ case_id: string; report_log_id: string }>;
     };
     Views: {
       effective_task_logs: { Row: Flatten<EffectiveTaskLog>; Relationships: [] };
@@ -779,11 +817,17 @@ export interface Database {
       open_seasons: { Row: Flatten<OpenSeason>; Relationships: [] };
       growth_targets: { Row: Flatten<GrowthTarget>; Relationships: [] };
       growth_stage_events: { Row: Flatten<GrowthStageEvent>; Relationships: [] };
+      problem_report_inbox: { Row: Flatten<ProblemReportInboxRow>; Relationships: [] };
+      zone_problem_progress: { Row: Flatten<ZoneProblemProgress>; Relationships: [] };
+      worker_jobs: { Row: { worker_id: string; jobs_total: number; jobs_30d: number; jobs_90d: number }; Relationships: [] };
     };
     Functions: {
       submit_task_log: { Args: { p: Record<string, unknown> }; Returns: RpcResult };
-      /** 029: a problem report naming several problems → one report log + case each, one transaction. */
+      /** 029 → 042: a plain pass-through kept for old clients (reports no longer name problems). */
       submit_problem_report: { Args: { p: Record<string, unknown> }; Returns: RpcResult };
+      /** 042: a supervisor sorts a report into problems (empty list = no problem found). */
+      sort_problem_report: { Args: { p_report: string; p_actor: string; p_problems: { problem_type: string; severity: number }[]; p_note?: string | null; p_at?: string | null }; Returns: RpcResult };
+      bloom_progress: { Args: { p_sides: string[] | null }; Returns: BloomProgressSide[] };
       /** 041: ribbons — one log + group per colour, one transaction. */
       submit_ribbon_tags: { Args: { p: Record<string, unknown> }; Returns: RpcResult };
       manager_set_action: { Args: { p_set: string; p_actor: string; p_action: string; p_note?: string | null }; Returns: RpcResult };
