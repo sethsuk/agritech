@@ -31,8 +31,8 @@ export async function GET(_request: Request, ctx: { params: Promise<{ workerId: 
     reliabilityFor(admin, workerId),
     // Problem plan steps done on time / late (90 days) and assigned to-dos overdue (025).
     admin.from("worker_problem_timeliness").select("on_time, late, assigned_overdue").eq("worker_id", workerId).maybeSingle(),
-    // Live problems assigned to them, and how many are overdue (037).
-    admin.from("worker_problem_load").select("assigned_live, overdue_cases").eq("worker_id", workerId).maybeSingle(),
+    // Problem treatments/checks they were ticked on as a doer (042).
+    admin.from("worker_jobs").select("jobs_total, jobs_90d").eq("worker_id", workerId).maybeSingle(),
   ]);
   if (!worker) return NextResponse.json({ error: "not_found" }, { status: 404 });
   if (gate.role === "manager" && worker.worker_id !== gate.userId && worker.supervisor_id !== gate.userId) {
@@ -42,7 +42,7 @@ export async function GET(_request: Request, ctx: { params: Promise<{ workerId: 
   return NextResponse.json({
     worker, recentLogs: recentLogs ?? [], reliability,
     timeliness: timeliness ?? { on_time: 0, late: 0, assigned_overdue: 0 },
-    problemLoad: { assigned: load?.assigned_live ?? 0, overdue: load?.overdue_cases ?? 0 },
+    jobs: { recent: load?.jobs_90d ?? 0, total: load?.jobs_total ?? 0 },
   });
 }
 

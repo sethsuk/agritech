@@ -3,8 +3,6 @@ import { z } from "zod";
 import { requireStaff } from "@/lib/auth/gate";
 import { fetchAll } from "@/lib/supabase/fetchAll";
 import { scopeOrFilter, treeInScope } from "@/lib/auth/scope";
-import { isUnassigned } from "@/lib/derived/problemOwners";
-import type { createAdminClient } from "@/lib/supabase/admin";
 
 // GET /api/manager/alerts — every active alert plus the most recent closed ones, in one
 // response. The page filters by status client-side, so switching tabs needs no request.
@@ -12,7 +10,8 @@ import type { createAdminClient } from "@/lib/supabase/admin";
 
 const CLOSED_LIMIT = 300;
 
-// task_logs(case_id): a problem alert links to its case page rather than the log.
+// task_logs(case_id): a problem alert links to its case page rather than the log; a new
+// report's alert (no case yet, 042) links to its sorting page.
 const SELECT = "*, trees(tree_id, zone, side), workers(worker_id, users!worker_id(display_name, display_name_en)), task_logs(case_id)";
 // The same, inner-joined on the tree — for a supervisor's zone filter on the tree.
 const SELECT_IN_TREES = "*, trees!inner(tree_id, zone, side), workers(worker_id, users!worker_id(display_name, display_name_en)), task_logs(case_id)";
@@ -45,43 +44,7 @@ export async function GET() {
   // types/database.ts doesn't declare the alerts → task_logs relation; the embed is real.
   type Row = { status: string; task_logs: { case_id: string | null } | null };
   const alerts = [...(active.data ?? []), ...(closed.data ?? [])] as unknown as Row[];
-  const unassigned = await unassignedCases(admin, alerts);
-  if (unassigned === null) return NextResponse.json({ error: "server_error" }, { status: 500 });
-  return NextResponse.json({
-    alerts: alerts.map((a) => ({ ...a, case_unassigned: !!a.task_logs?.case_id && unassigned.has(a.task_logs.case_id) })),
-  });
-}
-
-/**
- * Owner (Dec 2026): a problem alert whose case is still live and has nobody assigned gets a
- * badge, so a supervisor or admin knows to assign it. Only active alerts' cases are checked
- * (the badge shows on the Open tab). Same rule as the Problems list's `isUnassigned`.
- */
-async function unassignedCases(
-  admin: ReturnType<typeof createAdminClient>,
-  alerts: { status: string; task_logs: { case_id: string | null } | null }[],
-): Promise<Set<string> | null> {
-  const ids = [...new Set(alerts
-    .filter((a) => a.status === "open" || a.status === "reviewed")
-    .map((a) => a.task_logs?.case_id)
-    .filter((id): id is string => !!id))];
-  const out = new Set<string>();
-  for (let i = 0; i < ids.length; i += 150) {
-    const chunk = ids.slice(i, i + 150);
-    const [cases, assigned] = await Promise.all([
-      admin.from("problem_cases").select("case_id, status").in("case_id", chunk),
-      admin.from("problem_case_assignments").select("case_id").in("case_id", chunk),
-    ]);
-    if (cases.error || assigned.error) {
-      console.error("alerts: case assignment lookup failed:", cases.error ?? assigned.error);
-      return null;
-    }
-    const has = new Set((assigned.data ?? []).map((r) => r.case_id));
-    for (const c of cases.data ?? []) {
-      if (isUnassigned({ status: c.status, assignee: has.has(c.case_id) ? ({} as never) : null })) out.add(c.case_id);
-    }
-  }
-  return out;
+  return NextResponse.json({ alerts });
 }
 
 const PatchSchema = z.object({

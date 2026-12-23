@@ -7,8 +7,7 @@
 import { useQuery, keepPreviousData, type QueryClient } from "@tanstack/react-query";
 import { api } from "./api";
 import type { Side } from "@/lib/treeId";
-import type { ProblemCountRow } from "@/lib/derived/problemOwners";
-import type { CaseAssignee, DbZoneSpray, GrowthNudgeTree, GrowthStage, GrowthStageEvent, GrowthTarget, OpenSeason, TodayPlanTree, AlertCategory, AlertStatus, AlertTier, CarePlanState, CareTodo, CaseTodo, DbAlert, DbProblemCaseAction, DbProblemType, DbTaskDefinition, DbTree, EffectiveTaskLog, ProblemCaseListRow, ProblemCaseLog, ProblemCaseState, SetState, TreeSummary, UserRole, ValidationStatus, WorkerLanguage, WorkerProblemTimeliness, WorkerTrustTier, ZoneTodo } from "@/types/database";
+import type { BloomProgressSide, DbZoneSpray, ProblemReportInboxRow, ZoneProblemProgress, GrowthNudgeTree, GrowthStage, GrowthStageEvent, GrowthTarget, OpenSeason, TodayPlanTree, AlertCategory, AlertStatus, AlertTier, CarePlanState, CareTodo, CaseTodo, DbAlert, DbProblemCaseAction, DbProblemType, DbTaskDefinition, DbTree, EffectiveTaskLog, ProblemCaseListRow, ProblemCaseLog, ProblemCaseState, SetState, TreeSummary, UserRole, ValidationStatus, WorkerLanguage, WorkerProblemTimeliness, WorkerTrustTier, ZoneTodo } from "@/types/database";
 import type { WorkerReliability } from "@/lib/derived/reliability";
 
 export const qk = {
@@ -33,6 +32,10 @@ export const qk = {
   zoneSprays: ["zoneSprays"] as const,
   work: (date: string, span: string) => ["work", date, span] as const,
   problem: (id: string) => ["problem", id] as const,
+  problemReports: ["problemReports"] as const,
+  problemReport: (id: string) => ["problemReport", id] as const,
+  bloom: ["bloom"] as const,
+  staffProgress: ["staffProgress"] as const,
 };
 
 /**
@@ -60,10 +63,10 @@ export function useTaskDefs() {
 export interface WorkerTree {
   tree: DbTree;
   sets: SetState[];
-  /** `reported_by_me`: the viewer has a live report on the case — they can't report it again (035).
-   *  `assignee`: who has the case (036); null = nobody — the card offers to take it. */
-  cases: (ProblemCaseState & { reported_by_me: boolean; assignee: CaseAssignee | null; assigned_to_me: boolean })[];
+  cases: ProblemCaseState[];
   todos: CaseTodo[];
+  /** Problem reports on this tree waiting for a supervisor to sort them (042). */
+  waitingReports: number;
   /** Open care plans (030) and every step of them; `staff` may log staff-only steps. */
   plans: CarePlanState[];
   planTodos: CareTodo[];
@@ -92,9 +95,6 @@ export function useWorkerTree(treeId: string) {
 
 export type TodayTodo = CaseTodo & {
   problem: Pick<ProblemCaseState, "name_th" | "name_my" | "name_en" | "icon" | "severity">;
-  assignedToMe: boolean;
-  /** Nobody has the to-do's problem yet (036): /today tags it so a worker takes it. */
-  unclaimed: boolean;
   ownZone: boolean;
 };
 /** GET /api/worker/today — lists come pre-sorted: assigned to me, my zones, the rest. */
@@ -147,19 +147,19 @@ export interface Overview {
     task_type: string; worker_name: string | null; submitted_at: string;
     validation_status: ValidationStatus; validation_flags: string[];
   }[];
-  /** Live problem cases per zone side (024/025) × assigned worker (worker_id null = nobody has it; 036/037). */
-  problems: ProblemCountRow[];
+  /** Live problem cases per zone side (024/025); the rows are still split by the old assignee (036), which nothing reads now. */
+  problems: { zone: string; side: string; open: number; ready: number; overdue: number }[];
   /** Open cases with overdue to-dos, oldest first (≤ 100). */
   overdueProblems: {
     case_id: string; tree_id: string; zone: string; side: string; name_th: string; name_my: string;
     name_en: string; icon: string; severity: number | null; oldest_overdue: string;
-    /** Who has the case (036); null = nobody. */
-    worker_id: string | null; worker_name: string | null;
   }[];
   /** One entry per live case reported today (Bangkok), for the "new today" tile. */
   newProblems: { zone: string; side: string }[];
   /** One row per tree the bloom → harvest guide says to go and look at (041). */
   treesToCheck?: { zone: string; side: string }[];
+  /** One row per worker report waiting to be sorted (042). */
+  newReports?: { zone: string; side: string }[];
 }
 
 export function useOverview() {
@@ -180,8 +180,6 @@ export type AlertRow = DbAlert & {
   workers: { worker_id: string; users: { display_name: string; display_name_en: string | null } | null } | null;
   /** The triggering log's problem case, if any — problem alerts open the case page. */
   task_logs: { case_id: string | null } | null;
-  /** Its problem is still live and nobody is assigned (active alerts only): "assign" badge. */
-  case_unassigned?: boolean;
 };
 
 export function useAlerts() {
@@ -256,9 +254,11 @@ export interface WorkerRow {
   created_at: string;
   users: { display_name: string; display_name_en: string | null; role: UserRole } | null;
   reliability: WorkerReliability;
-  /** Live problems assigned to them and how many are overdue (037 worker_problem_load). */
-  problemLoad: { assigned: number; overdue: number };
+  /** Problem treatments/checks they were ticked on as a doer: last 90 days and all time (042 worker_jobs). */
+  jobs: WorkerJobs;
 }
+
+export interface WorkerJobs { recent: number; total: number }
 
 export function useWorkers() {
   return useQuery({
@@ -276,8 +276,8 @@ export interface WorkerDetail {
   recentLogs: Pick<EffectiveTaskLog, "log_id" | "task_def_id" | "task_type" | "tree_id" | "submitted_at" | "validation_status" | "validation_flags">[];
   reliability: WorkerReliability;
   timeliness: Omit<WorkerProblemTimeliness, "worker_id">;
-  /** Live problems assigned to them and how many are overdue (037). */
-  problemLoad: { assigned: number; overdue: number };
+  /** Problem jobs they were ticked on (042). */
+  jobs: WorkerJobs;
 }
 
 export function useWorkerDetail(workerId: string) {
@@ -318,14 +318,57 @@ export function useProblems() {
   });
 }
 
+/** Worker reports waiting for a supervisor to sort them (042), newest first, in scope. */
+export function useProblemReports() {
+  return useQuery({
+    queryKey: qk.problemReports,
+    queryFn: () => api<{ reports: ProblemReportInboxRow[] }>("/api/manager/problems/reports").then((r) => r.reports),
+    staleTime: 60_000,
+    refetchOnWindowFocus: true,
+  });
+}
+
+/** One report to sort: the report (sorted or not), the tree's live problems, the problem list. */
+export interface ProblemReportDetail {
+  report: ProblemReportInboxRow;
+  review: { outcome: "cases" | "no_problem"; at: string; note: string | null; actor_name: string | null } | null;
+  cases: { case_id: string; problem_type_id: string }[];
+  liveCases: Pick<ProblemCaseState, "case_id" | "problem_type_id" | "name_th" | "name_my" | "name_en" | "icon" | "severity" | "status">[];
+  problemTypes: Pick<DbProblemType, "problem_type_id" | "problem_group" | "name_th" | "name_my" | "name_en" | "icon">[];
+}
+
+export function useProblemReport(logId: string) {
+  return useQuery({
+    queryKey: qk.problemReport(logId),
+    queryFn: () => api<ProblemReportDetail>(`/api/manager/problems/reports/${logId}`),
+    staleTime: 30_000,
+  });
+}
+
+export interface BloomData {
+  /** One row per zone side in scope (042 bloom_progress). */
+  sides: BloomProgressSide[];
+  stages: Pick<GrowthStage, "stage_id" | "sort" | "level" | "icon" | "name_th" | "name_my" | "name_en">[];
+}
+
+/** The Bloom page (042 bloom_progress). */
+export function useBloom() {
+  return useQuery({
+    queryKey: qk.bloom,
+    queryFn: () => api<BloomData>("/api/manager/bloom"),
+    staleTime: 60_000,
+    refetchOnWindowFocus: true,
+  });
+}
+
+export type { ZoneProblemProgress };
+
 export interface ProblemDetail {
   case: ProblemCaseState;
   logs: Pick<ProblemCaseLog, "log_id" | "task_def_id" | "task_type" | "step_id" | "worker_id" | "worker_name"
     | "submitted_at" | "form_data" | "validation_status" | "validation_flags" | "latest_correction_id">[];
   actions: (Omit<DbProblemCaseAction, "case_id" | "actor"> & { users: { display_name: string; display_name_en: string | null } | null })[];
   todos: CaseTodo[];
-  /** Who the whole case is assigned to (036); null = anyone. */
-  assignee: CaseAssignee | null;
   problemTypes: Pick<DbProblemType, "problem_type_id" | "problem_group" | "name_th" | "name_my" | "name_en" | "icon">[];
 }
 
@@ -412,6 +455,15 @@ export function useLogDetail(logId: string) {
 export interface ManagerRow {
   id: string; role: "admin" | "manager"; zoneSides: string[];
   displayName: string; email: string | null; active: boolean;
+}
+
+/** Problem progress per zone side, for the Staff page (042 zone_problem_progress). */
+export function useStaffProgress() {
+  return useQuery({
+    queryKey: qk.staffProgress,
+    queryFn: () => api<{ zones: ZoneProblemProgress[] }>("/api/owner/managers/progress").then((r) => r.zones),
+    staleTime: 60_000,
+  });
 }
 
 export function useManagers() {

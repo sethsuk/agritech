@@ -186,13 +186,6 @@ function AlertCard({ alert, onAct }: { alert: AlertRow; onAct: (s: AlertRow["sta
           <div className="flex flex-wrap items-center gap-2">
             {tier && <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${tier.className}`}>{tr(tier.key)}</span>}
             <p className="text-sm font-semibold text-ink">{alertSubtypeLabel(alert.subtype, lang)}</p>
-            {/* Owner (Dec 2026): flags problems nobody owns yet, so a supervisor assigns them. */}
-            {tab === "open" && alert.case_unassigned && (
-              <span data-testid="alert-unassigned"
-                className="rounded-full border border-warning bg-warning-tint px-2 py-0.5 text-xs font-semibold text-warning-ink">
-                ⚠️ {tr("statUnassignedProblems")}
-              </span>
-            )}
           </div>
           {alert.trees && (
             <p className="mt-0.5 text-xs text-muted">
@@ -214,7 +207,13 @@ function AlertCard({ alert, onAct }: { alert: AlertRow; onAct: (s: AlertRow["sta
             </Link>
           ) : alert.task_logs?.case_id ? (
             <Link href={`/problems/${alert.task_logs.case_id}`} className="mt-2 inline-flex min-h-11 items-center text-sm font-semibold text-primary-ink hover:underline sm:min-h-0">
-              🩺 {tr(tab === "open" && alert.case_unassigned ? "assignProblemLink" : "viewProblemLink")} →
+              🩺 {tr("viewProblemLink")} →
+            </Link>
+          ) : alert.subtype === "problem_reported" && alert.triggered_by_log_id ? (
+            // A worker's report (042): the supervisor says what it is.
+            <Link href={`/problems/reports/${alert.triggered_by_log_id}`} data-testid="alert-sort-report"
+              className="mt-2 inline-flex min-h-11 items-center text-sm font-semibold text-primary-ink hover:underline sm:min-h-0">
+              📥 {tr(tab === "open" ? "sortReportLink" : "viewReportLink")} →
             </Link>
           ) : alert.triggered_by_log_id && (
             <Link href={`/logs/${alert.triggered_by_log_id}`} className="mt-2 inline-flex min-h-11 items-center text-sm font-semibold text-primary-ink hover:underline sm:min-h-0">

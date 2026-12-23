@@ -310,36 +310,14 @@ BEGIN
       END IF;
     END IF;
 
-  -- Problems (024). A report opens a case — one live case per problem per tree; the case's
-  -- plan starts now. Treatments and checks must target a live case on THIS tree, and a
-  -- plan step of that case's problem and of the right kind (or no step: an extra one).
+  -- Problems (024, 042). A report is photos + how bad: it opens NO case — the zone's
+  -- supervisor sorts it into problems (sort_problem_report, 042). A problem_type left in the
+  -- form (an old client or restored draft) is ignored. Treatments and checks must target a
+  -- live case on THIS tree, and a plan step of that case's problem and of the right kind (or
+  -- no step: an extra one); they name everyone who did the work (form_data.doers).
   ELSIF v_type = 'problem_report' THEN
-    IF NOT EXISTS (SELECT 1 FROM public.problem_types
-                   WHERE problem_type_id = v_form->>'problem_type' AND active) THEN
-      RETURN jsonb_build_object('error', 'invalid_problem_type');
-    END IF;
-    -- Already open on this tree (035, farm request Dec 2026): another worker's report is
-    -- ADDED to that case — one plan, one set of to-dos — rather than refused; they can't know
-    -- someone else reported it. The same worker can't report it again while it's live (a
-    -- check is how they update it). The tree lock above serializes two simultaneous reports.
-    SELECT * INTO v_case FROM public.problem_cases
-    WHERE tree_id = v_tree AND problem_type_id = v_form->>'problem_type'
-      AND status IN ('open', 'ready_to_close');
-    IF FOUND THEN
-      SELECT l.submitted_at INTO v_mine_at FROM public.problem_case_logs l
-      WHERE l.case_id = v_case.case_id AND l.task_type = 'problem_report' AND l.worker_id = v_worker
-      ORDER BY l.submitted_at DESC LIMIT 1;
-      IF FOUND THEN
-        RETURN jsonb_build_object('error', 'problem_already_reported', 'problem_type', v_form->>'problem_type',
-                                  'reported_at', v_mine_at);
-      END IF;
-      v_case_id := v_case.case_id;
-    ELSE
-      INSERT INTO public.problem_cases (tree_id, problem_type_id, opened_at, plan_started_at)
-      VALUES (v_tree, v_form->>'problem_type', v_at, v_at)
-      RETURNING case_id INTO v_case_id;
-      v_new_case := TRUE;
-    END IF;
+    v_form := v_form - 'problem_type';
+    v_case_id := NULL;
     v_step := NULL;
 
   ELSIF v_type IN ('problem_treat', 'problem_check') THEN
@@ -358,6 +336,10 @@ BEGIN
         AND kind = CASE WHEN v_type = 'problem_treat' THEN 'treat' ELSE 'check' END
     ) THEN
       RETURN jsonb_build_object('error', 'invalid_step');
+    END IF;
+    v_err := public.check_doers(v_form);
+    IF v_err IS NOT NULL THEN
+      RETURN v_err;
     END IF;
 
   -- Care plans (030): a step log must target this tree's open plan, a step of it that opens
@@ -469,7 +451,7 @@ BEGIN
     'set_id', v_set_id,
     'case_id', v_case_id,
     'plan_id', v_plan_id,
-    'merged', v_type = 'problem_report' AND NOT v_new_case
+    'merged', FALSE -- 035's merge; reports no longer join cases on submit (042)
   );
 END
 $$;
@@ -557,6 +539,7 @@ DECLARE
   v_count     INTEGER;
   v_total     INTEGER;
   v_exceeds   BOOLEAN := FALSE;
+  v_err       JSONB;
 BEGIN
   v_guard := public.lock_log_root(p_log_id, p_actor, p_staff);
   IF v_guard ? 'error' THEN
@@ -584,8 +567,23 @@ BEGIN
   END IF;
   -- A report's problem identifies its case: a wrong diagnosis is fixed by a manager on
   -- the case (set_problem_type), not by rewriting the report.
+  -- (042: reports no longer carry one; a correction that leaves it out keeps it.)
+  IF v_root.task_type = 'problem_report' AND NOT p_form ? 'problem_type' AND v_eff ? 'problem_type' THEN
+    p_form := p_form || jsonb_build_object('problem_type', v_eff->'problem_type');
+  END IF;
   IF v_root.task_type = 'problem_report' AND (p_form->>'problem_type') IS DISTINCT FROM (v_eff->>'problem_type') THEN
     RETURN jsonb_build_object('error', 'locked_field', 'field', 'problem_type');
+  END IF;
+
+  IF v_root.task_type = 'problem_report' AND NOT p_staff
+     AND EXISTS (SELECT 1 FROM public.problem_report_reviews WHERE report_log_id = v_root.log_id) THEN
+    RETURN jsonb_build_object('error', 'report_already_sorted');
+  END IF;
+  IF v_root.task_type IN ('problem_treat', 'problem_check') THEN
+    v_err := public.check_doers(p_form);
+    IF v_err IS NOT NULL THEN
+      RETURN v_err;
+    END IF;
   END IF;
 
   v_set := public.set_of_log(v_root.log_id);
@@ -686,6 +684,11 @@ BEGIN
   END IF;
   -- Likewise the report that opened a case, once the case has anything else (treatments,
   -- checks, another worker's report). A report added to a live case (035) can always go.
+  -- A sorted report (042) is the supervisor's evidence: only staff can void it (its cases stand).
+  IF v_root.task_type = 'problem_report' AND NOT p_staff
+     AND EXISTS (SELECT 1 FROM public.problem_report_reviews WHERE report_log_id = v_root.log_id) THEN
+    RETURN jsonb_build_object('error', 'report_already_sorted');
+  END IF;
   IF v_root.task_type = 'problem_report'
      AND EXISTS (SELECT 1 FROM public.problem_cases WHERE case_id = v_root.case_id AND report_log_id = v_root.log_id)
      AND EXISTS (SELECT 1 FROM public.problem_case_logs WHERE case_id = v_root.case_id AND log_id <> v_root.log_id) THEN

@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-import { admin, createE2EWorker, freshTree, go, loginAs, th, workerId } from "./helpers";
+import { admin, createE2EWorker, freshTree, go, loginAs, rpcReportCase, th, workerId } from "./helpers";
 
 /**
  * The staff hierarchy (owner, Dec 2026): owner → admin → supervisor → team.
@@ -24,17 +24,7 @@ async function freshTreeZN(): Promise<string> {
 }
 
 async function report(treeId: string, worker: string, problem = "thrips"): Promise<string> {
-  const at = new Date().toISOString();
-  const { data, error } = await admin.rpc("submit_task_log", {
-    p: {
-      tree_id: treeId, task_def_id: "problem_report_v1", task_type: "problem_report", worker_id: worker,
-      submitted_at: at, form_opened_at: at, qr_scanned_at: at, qr_value: `QR_${treeId}_v1`,
-      validation_status: "passed", validation_flags: [],
-      form_data: { problem_type: problem, location: ["leaf"], severity: "2", photo_spot: "https://x/a.jpg" },
-    },
-  });
-  if (error || data?.error) throw new Error(error?.message ?? data.error);
-  return (data as { case_id: string }).case_id;
+  return (await rpcReportCase(treeId, worker, problem)).case_id;
 }
 
 test("a supervisor sees only their zones — lists, dashboard note and direct links", async ({ page }) => {
@@ -60,24 +50,12 @@ test("a supervisor sees only their zones — lists, dashboard note and direct li
   expect(trees.trees.some((t) => t.tree_id === mine)).toBe(true);
 });
 
-test("a supervisor assigns only their own team", async ({ page }) => {
-  const mine = await freshTree();
-  const caseId = await report(mine, await workerId("worker1"));
+test("a supervisor's Workers list is their own team", async ({ page }) => {
   const teamMate = await createE2EWorker();           // on the dummy supervisor's team
   const outsider = await createE2EWorker();
   await admin.from("workers").update({ supervisor_id: null }).eq("worker_id", outsider.id);
 
   await loginAs(page, "manager");
-  await go(page, `/problems/${caseId}`);
-  const picker = page.getByTestId("case-assignee");
-  await expect(picker.locator(`option[value="${teamMate.id}"]`)).toHaveCount(1);
-  await expect(picker.locator(`option[value="${outsider.id}"]`)).toHaveCount(0);
-
-  const res = await page.request.put(`/api/manager/problems/${caseId}/assignee`, { data: { workerId: outsider.id } });
-  expect(res.status()).toBe(403);
-  expect((await res.json()).error).toBe("not_your_team");
-  expect((await page.request.put(`/api/manager/problems/${caseId}/assignee`, { data: { workerId: teamMate.id } })).status()).toBe(200);
-
   // The Workers page lists the team only.
   await go(page, "/workers");
   const table = page.getByRole("table");

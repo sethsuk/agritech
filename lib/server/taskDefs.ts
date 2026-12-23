@@ -1,12 +1,13 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { PRODUCT_NONE } from "@/lib/validation/fields";
 import { productPhoto } from "@/lib/productPhotos";
+import { personName } from "@/lib/personName";
 import type { DbProblemType, DbProduct, DbTaskDefinition, TaskField, TaskFieldOption } from "@/types/database";
 
 /**
  * Task definitions with their DB-backed picker options filled in.
  *
- * A `problem_picker` / `product_picker` field stores no options of its own — the lists are
+ * A `problem_picker` / `product_picker` / `worker_multi_picker` field stores no options of its own — the lists are
  * the problem_types and products tables (024), which change by re-seeding, not by editing
  * every form. Every server path that hands a definition to the browser or validates against
  * it loads it through here, so the form, the validator (lib/validation/fields.ts) and the
@@ -20,15 +21,24 @@ export const PRODUCT_OTHER = "other";
 export interface Catalog {
   problemTypes: Pick<DbProblemType, "problem_type_id" | "problem_group" | "name_th" | "name_my" | "name_en" | "icon">[];
   products: Pick<DbProduct, "product_id" | "name_th" | "name_my" | "name_en" | "package_th" | "package_my" | "package_en" | "spray_kinds">[];
+  /** worker_multi_picker (042): every field-work person, active or not (old logs still name them). */
+  people: { worker_id: string; active: boolean; supervisor_id: string | null; name: string }[];
 }
 
 export async function loadCatalog(admin: SupabaseClient): Promise<Catalog> {
-  const [{ data: problemTypes }, { data: products }] = await Promise.all([
+  const [{ data: problemTypes }, { data: products }, { data: people }] = await Promise.all([
     admin.from("problem_types").select("problem_type_id, problem_group, name_th, name_my, name_en, icon")
       .eq("active", true).order("sort_order"),
     admin.from("products").select("product_id, name_th, name_my, name_en, package_th, package_my, package_en, spray_kinds").eq("active", true).order("sort_order"),
+    admin.from("workers").select("worker_id, active, supervisor_id, users!worker_id(display_name, display_name_en)")
+      .order("created_at")
+      .returns<{ worker_id: string; active: boolean; supervisor_id: string | null; users: { display_name: string; display_name_en: string | null } | null }[]>(),
   ]);
-  return { problemTypes: problemTypes ?? [], products: products ?? [] };
+  return {
+    problemTypes: problemTypes ?? [],
+    products: products ?? [],
+    people: (people ?? []).map((w) => ({ worker_id: w.worker_id, active: w.active, supervisor_id: w.supervisor_id, name: personName(w.users) })),
+  };
 }
 
 const FORM_ICON = "🧴";
@@ -58,12 +68,19 @@ export function hydrateFields(fields: TaskField[], catalog: Catalog): TaskField[
       ];
       return { ...f, options };
     }
+    if (f.type === "worker_multi_picker") {
+      const options: TaskFieldOption[] = catalog.people.map((p) => ({
+        value: p.worker_id, icon: "👷", label: { th: p.name, my: p.name, en: p.name },
+        supervisor: p.supervisor_id, ...(p.active ? {} : { inactive: true }),
+      }));
+      return { ...f, options };
+    }
     return f;
   });
 }
 
 export function needsCatalog(fields: TaskField[]): boolean {
-  return fields.some((f) => f.type === "problem_picker" || f.type === "product_picker");
+  return fields.some((f) => f.type === "problem_picker" || f.type === "product_picker" || f.type === "worker_multi_picker");
 }
 
 /** Fill in one definition's picker options (no catalog query unless it has pickers). */

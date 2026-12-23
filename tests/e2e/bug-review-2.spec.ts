@@ -5,7 +5,8 @@ import { admin, fillQuickTask, freshTree, loginAs, QUICK_TASK, rpcSubmit, submit
 
 test("H1 — Back to an earlier tree doesn't send the other tree's QR value", async ({ page }) => {
   const [treeA, treeB] = [await freshTree(), await freshTree()];
-  await loginAs(page, "worker1");
+  // A supervisor: the soil check is theirs to record (042); the scan binding is the same for everyone.
+  await loginAs(page, "manager");
 
   for (const id of [treeA, treeB]) {
     await page.goto("/scan");

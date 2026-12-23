@@ -71,7 +71,11 @@ function Work() {
         <h1 className="text-2xl font-bold text-ink">📋 {tr("navWork")}</h1>
         <RefreshBar updatedAt={report.dataUpdatedAt || undefined} fetching={report.isFetching} onRefresh={() => report.refetch()} />
       </div>
-      <p className="mb-4 text-sm text-muted">{tr("workIntro")}</p>
+      <p className="mb-4 text-sm text-muted">
+        {tr("workIntro")}{" "}
+        {/* Logs left the phone bar for Bloom (owner, Dec 2026): every record is one tap from here. */}
+        <Link href="/logs" data-testid="work-all-records" className="font-semibold text-primary-ink hover:underline">{tr("workAllRecords")} →</Link>
+      </p>
 
       <div className="mb-4 space-y-3">
         <PeriodBar

@@ -21,9 +21,8 @@ BEGIN
      AND NOT EXISTS (SELECT 1 FROM public.products x WHERE x.product_id = p AND x.active);
   ASSERT bad IS NULL, 'every suggested product is in the register: ' || COALESCE(bad::text, '');
 
-  c := (pg_temp.submit('problem_report_v1', 'problem_report',
-    '{"problem_type":"trunk_damage","location":["trunk"],"severity":"3","photo_spot":"x"}', 10)->>'case_id')::uuid;
-  ASSERT c IS NOT NULL, 'reporting it opens a case';
+  c := (pg_temp.report_case('{"problem_type":"trunk_damage","location":["trunk"],"severity":"3","photo_spot":"x"}', 10)->>'case_id')::uuid;
+  ASSERT c IS NOT NULL, 'sorting it opens a case';
   SELECT * INTO first_todo FROM public.case_todos WHERE case_id = c AND step_id IS NOT NULL ORDER BY day_offset LIMIT 1;
   ASSERT first_todo.step_id = 'trunk_damage_d0' AND first_todo.kind = 'treat' AND first_todo.due_today,
     'the day-0 treat step is due today: ' || COALESCE(first_todo.step_id, 'none');

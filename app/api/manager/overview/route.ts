@@ -23,7 +23,7 @@ export async function GET() {
   const gate = await requireStaff();
   if (!gate.ok) return gate.response;
 
-  const [snap, fresh, growth] = await Promise.all([
+  const [snap, fresh, growth, inbox] = await Promise.all([
     gate.admin.rpc("dashboard_snapshot", { p_stale_days: STALE_TREE_DAYS, p_sides: gate.scope }),
     // Problems reported today and still live, for the "new today" tile (farm, Dec 2026). A
     // handful of rows by date; loading the whole Problems list here doubled the dashboard's
@@ -34,9 +34,11 @@ export async function GET() {
     // Trees the bloom → harvest guide says to go and look at (041), for a "trees to check"
     // link. Only open seasons and open ribbon groups are in growth_targets: a few rows.
     gate.admin.from("growth_targets").select("tree_id").eq("nudge", true).returns<{ tree_id: string }[]>(),
+    // Worker reports waiting for a supervisor to sort them (042): the "new reports" tile.
+    gate.admin.from("problem_report_inbox").select("zone, side").returns<{ zone: string; side: string }[]>(),
   ]);
-  if (snap.error || fresh.error || growth.error) {
-    console.error("dashboard_snapshot failed:", snap.error ?? fresh.error ?? growth.error);
+  if (snap.error || fresh.error || growth.error || inbox.error) {
+    console.error("dashboard_snapshot failed:", snap.error ?? fresh.error ?? growth.error ?? inbox.error);
     return NextResponse.json({ error: "server_error" }, { status: 500 });
   }
   const newProblems = (fresh.data ?? []).flatMap((r) => (r.trees && inScope(r.trees, gate.scope) ? [r.trees] : []));
@@ -46,5 +48,6 @@ export async function GET() {
         .returns<{ zone: string; side: string }[]>()
     : { data: [] };
   const treesToCheck = (growthTrees ?? []).filter((tr) => inScope(tr, gate.scope));
-  return NextResponse.json({ ...(snap.data as Record<string, unknown>), newProblems, treesToCheck });
+  const newReports = (inbox.data ?? []).filter((r) => inScope(r, gate.scope));
+  return NextResponse.json({ ...(snap.data as Record<string, unknown>), newProblems, treesToCheck, newReports });
 }

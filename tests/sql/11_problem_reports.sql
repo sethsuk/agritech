@@ -18,24 +18,19 @@ DECLARE
 BEGIN
   SELECT * INTO before FROM public.worker_problem_timeliness WHERE worker_id = pg_temp.worker();
 
-  c := (pg_temp.psubmit('problem_report', '{"problem_type":"root_rot","location":["root"],"severity":"2","photo_spot":"x"}', 10)->>'case_id')::uuid;
+  c := (pg_temp.report_case('{"problem_type":"root_rot","severity":"2","photo_spot":["x"]}', 10)->>'case_id')::uuid;
   -- Pretend the problem was reported 10 days ago: day-0 and day-7 steps are now overdue.
   UPDATE public.problem_cases SET plan_started_at = now() - interval '10 days', opened_at = now() - interval '10 days' WHERE case_id = c;
 
   -- Day-0 step done today → late; day-28 step done today → on time.
   PERFORM pg_temp.psubmit('problem_treat', '{"product":"none","photo_mix":"x"}', 20, c, 'root_rot_w1');
   PERFORM pg_temp.psubmit('problem_treat', '{"product":"R20","photo_mix":"x"}', 30, c, 'root_rot_w5');
-  -- The whole case is assigned to the worker (036) → each of its overdue to-dos (the day-7
-  -- step, checks, follow-ups) counts as assigned & overdue.
-  INSERT INTO public.problem_case_assignments (case_id, worker_id, assigned_by)
-  VALUES (c, pg_temp.worker(), pg_temp.worker());
   SELECT count(*) INTO n FROM public.case_todos WHERE case_id = c AND overdue;
   ASSERT n >= 1, 'the case has overdue to-dos';
 
   SELECT * INTO after FROM public.worker_problem_timeliness WHERE worker_id = pg_temp.worker();
   ASSERT after.late = before.late + 1, 'late step counted: ' || after.late || ' vs ' || before.late;
   ASSERT after.on_time = before.on_time + 1, 'on-time step counted';
-  ASSERT after.assigned_overdue = before.assigned_overdue + n, 'assigned overdue counted: ' || after.assigned_overdue || ' vs ' || before.assigned_overdue || ' + ' || n;
 
   SELECT * INTO row FROM public.problem_case_list WHERE case_id = c;
   ASSERT row.overdue_count >= 1 AND row.oldest_overdue < (now() AT TIME ZONE 'Asia/Bangkok')::date, 'list shows overdue';

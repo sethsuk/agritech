@@ -11,7 +11,7 @@ import { t } from "@/lib/i18n/t";
 import { useT } from "@/lib/i18n/LanguageContext";
 import { errorMessage, taskLabel } from "@/lib/i18n/labels";
 import { api, errorBody } from "@/lib/client/api";
-import { qk, useProblem, useTaskDefs, useWorkers, type ProblemDetail } from "@/lib/client/queries";
+import { qk, useProblem, useTaskDefs, type ProblemDetail } from "@/lib/client/queries";
 import { formatDate, formatDateTime } from "@/lib/time";
 import { zoneKey } from "@/lib/treeId";
 import { ErrorState, RefreshBar } from "@/components/QueryState";
@@ -29,7 +29,7 @@ type Action = "set_severity" | "set_problem_type" | "extend" | "close" | "reopen
 
 /**
  * One problem case, for the crew lead (a manager account): what was reported, every
- * treatment and check with its photos, the plan's to-dos (assignable to a worker), photos
+ * treatment and check with its photos (and who did it), the plan's to-dos, photos
  * side by side for before/after, and the actions — severity, diagnosis, extend the plan,
  * close (with a photo) or reopen.
  */
@@ -98,7 +98,7 @@ export default function ProblemCasePage() {
 
       <div className="grid gap-6 lg:grid-cols-[1fr_20rem]">
         <div className="space-y-6">
-          <Todos d={d} defs={defs.data} live={live} onChanged={refresh} />
+          <Todos d={d} defs={defs.data} live={live} />
           <PhotoCompare d={d} defs={defs.data} />
           <Timeline d={d} defs={defs.data} />
         </div>
@@ -207,12 +207,11 @@ function ReopenButton({ act }: { act: (a: Action) => Promise<boolean> }) {
 
 // ---------------------------------------------------------------------------------------
 
-/** The plan's to-dos (due / done) and who the whole case is assigned to (anyone, or one worker; 036). */
-function Todos({ d, defs, live, onChanged }: { d: ProblemDetail; defs: DbTaskDefinition[] | undefined; live: boolean; onChanged: () => void }) {
+/** The plan's to-dos (due / done). The supervisor directs who does them in person (farm, Dec 2026). */
+function Todos({ d, defs, live }: { d: ProblemDetail; defs: DbTaskDefinition[] | undefined; live: boolean }) {
   // The treat form's product options carry the photo, name and shelf hint of each product.
   const productOptions = defs?.find((x) => x.task_type === "problem_treat")?.fields.find((f) => f.type === "product_picker")?.options ?? [];
   const { lang, tr } = useT();
-  const workers = useWorkers();
   // In plan order, like the plan itself (farm, Dec 2026): done steps stay in place, so the
   // finished ones read at the top and what's next follows. Same day: treat before check;
   // the severity follow-ups (no plan step) by their due date among them.
@@ -222,47 +221,9 @@ function Todos({ d, defs, live, onChanged }: { d: ProblemDetail; defs: DbTaskDef
     || Number(a.kind !== "treat") - Number(b.kind !== "treat")
     || (a.step_id ?? "").localeCompare(b.step_id ?? ""));
 
-  // Owner (Dec 2026): assign the whole problem, not a worker per to-do — every to-do of it,
-  // the rolling follow-ups too, then tops that worker's /today.
-  const assignable = (workers.data ?? []).filter((w) => w.active && w.users?.role !== "owner");
-  async function assign(workerId: string) {
-    const url = `/api/manager/problems/${d.case.case_id}/assignee`;
-    try {
-      if (workerId) await api(url, { method: "PUT", json: { workerId } });
-      else await api(url, { method: "DELETE" });
-      const who = assignable.find((w) => w.worker_id === workerId);
-      toast.success(workerId ? tr("caseAssignedToast", { name: personName(who?.users) }) : tr("todoUnassignedToast"));
-      onChanged();
-    } catch (err) {
-      toast.error(errorMessage(errorBody(err), lang));
-    }
-  }
-
   return (
     <section>
       <h2 className="mb-2 flex items-center gap-1 font-semibold text-ink">📋 {tr("casePlanTitle")} <InfoTip text={tr("help_casePlan")} /></h2>
-      {live && (
-        <div className="mb-3 flex flex-wrap items-center gap-2 rounded-lg border border-line bg-surface p-3 text-sm text-body">
-          <span aria-hidden className="font-semibold">👤 {tr("assignToLabel")}</span>
-          <select
-            aria-label={tr("assignToLabel")}
-            data-testid="case-assignee"
-            value={d.assignee?.worker_id ?? ""}
-            onChange={(e) => assign(e.target.value)}
-            className="h-11 min-w-0 flex-1 rounded-lg border border-line bg-surface px-2 text-sm text-ink sm:h-9"
-          >
-            <option value="">{tr("assignAnyone")}</option>
-            {/* A deactivated assignee still shows, so the select never claims "anyone". */}
-            {d.assignee && !assignable.some((w) => w.worker_id === d.assignee!.worker_id) && (
-              <option value={d.assignee.worker_id}>{personName(d.assignee.users)}</option>
-            )}
-            {assignable.map((w) => (
-              <option key={w.worker_id} value={w.worker_id}>{personName(w.users)}</option>
-            ))}
-          </select>
-          <InfoTip text={tr("help_caseAssignee")} />
-        </div>
-      )}
       {!live || todos.length === 0 ? (
         <p className="rounded-lg border border-line bg-surface p-4 text-sm text-muted">
           {live && d.case.status === "open" ? tr("noTodosLeft") : tr("casePlanPaused")}
@@ -365,6 +326,9 @@ function Timeline({ d, defs }: { d: ProblemDetail; defs: DbTaskDefinition[] | un
     const p = d.problemTypes.find((x) => x.problem_type_id === id);
     return p ? t({ th: p.name_th, my: p.name_my, en: p.name_en }, lang) : id ?? "—";
   };
+  // The report the case came from: its own (pre-042), else the first report a supervisor
+  // sorted into it (logs are oldest first). Any other report was added to it later.
+  const originId = d.case.report_log_id ?? d.logs.find((l) => l.task_type === "problem_report")?.log_id ?? null;
 
   return (
     <section>
@@ -377,7 +341,7 @@ function Timeline({ d, defs }: { d: ProblemDetail; defs: DbTaskDefinition[] | un
                 {taskLabel(it.l.task_def_id, defs, lang)}{it.l.latest_correction_id ? ` · ${tr("correctedBadge")}` : ""}
               </Link>
               {/* Another worker's report of the same problem, added to this case (035). */}
-              {it.l.task_type === "problem_report" && it.l.log_id !== d.case.report_log_id && (
+              {it.l.task_type === "problem_report" && it.l.log_id !== originId && (
                 <span className="rounded-full bg-status-tint px-2 py-0.5 text-xs font-semibold text-status-ink" data-testid="added-report">
                   {tr("addedReportBadge")}
                 </span>

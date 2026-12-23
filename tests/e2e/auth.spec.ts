@@ -8,10 +8,10 @@ test("shows an error on invalid credentials and stays on /login", async ({ page 
 });
 
 test.describe("root redirect by role", () => {
-  test("worker → /today", async ({ page }) => {
+  test("worker → /scan", async ({ page }) => {
     await loginAs(page, "worker1");
     await page.goto("/");
-    await expect(page).toHaveURL(/\/today/);
+    await expect(page).toHaveURL(/\/scan/);
   });
 
   test("manager → /dashboard", async ({ page }) => {
@@ -27,10 +27,10 @@ test.describe("root redirect by role", () => {
   });
 });
 
-test("a worker visiting /dashboard is bounced to /today", async ({ page }) => {
+test("a worker visiting /dashboard is bounced to /scan", async ({ page }) => {
   await loginAs(page, "worker1");
   await page.goto("/dashboard");
-  await expect(page).toHaveURL(/\/today/);
+  await expect(page).toHaveURL(/\/scan/);
 });
 
 test("logs out and returns to /login", async ({ page }) => {
@@ -46,5 +46,5 @@ test("logs out and returns to /login", async ({ page }) => {
 
 test("a worker can sign in with a bare username and 4-digit PIN", async ({ page }) => {
   await loginWith(page, "worker1", "1111");
-  await expect(page).toHaveURL(/\/today/);
+  await expect(page).toHaveURL(/\/scan/);
 });

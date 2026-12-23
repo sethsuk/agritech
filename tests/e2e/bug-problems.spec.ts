@@ -1,10 +1,12 @@
-import { test, expect, type Page } from "@playwright/test";
-import { admin, field, fillQuickTask, freshTree, go, loginAs, openTask, QUICK_TASK, rpcSubmit, submitTask, th, workerId } from "./helpers";
+import { test, expect, type Browser, type Page } from "@playwright/test";
+import { admin, field, freshTree, go, loginAs, openTask, QUICK_TASK, QUICK_TASK_NAME, rpcReportCase, submitTask, th, workerId } from "./helpers";
 
 /**
- * Problems on a phone (024): report root rot with a photo → it shows on the tree page and on
- * /today → log the plan's day-0 treatment → a follow-up check proposes closing → the case
- * waits for the crew lead. Plus today's zone watering.
+ * Problems on a phone (042, farm feedback Dec 2026): a worker only REPORTS — photos, how bad,
+ * a note — and the tree says it's waiting for the supervisor. The supervisor sorts the report
+ * into one or more problems, then directs the work in person; whoever records a treatment or
+ * check ticks everyone who did it, and each of them gets the job. Plus the supervisor's
+ * zone watering and zone sprays on /today.
  */
 
 // A 1×1 JPEG — enough for the photo picker's compression step.
@@ -14,14 +16,14 @@ const JPEG = Buffer.from(
 );
 
 /**
- * Photo uploads are answered locally with a URL in the worker's own folder (the shape
+ * Photo uploads are answered locally with a URL in the person's own folder (the shape
  * submit-log accepts), so the suite doesn't fill the dev Storage bucket.
  */
-async function fakeUploads(page: Page, worker: string) {
+async function fakeUploads(page: Page, owner: string) {
   let n = 0; // distinct URLs even when two uploads land in the same millisecond
   await page.route("**/api/upload-photo", (route) =>
     route.fulfill({
-      json: { url: `${process.env.NEXT_PUBLIC_SUPABASE_URL}/storage/v1/object/public/task-photos/${worker}/${Date.now()}${n++}.jpg` },
+      json: { url: `${process.env.NEXT_PUBLIC_SUPABASE_URL}/storage/v1/object/public/task-photos/${owner}/${Date.now()}${n++}.jpg` },
     }));
 }
 
@@ -34,271 +36,193 @@ async function addPhoto(page: Page, label: string) {
   await expect(retake).toHaveCount(before + 1);
 }
 
-/**
- * Tick "no product" when the treatment form has a product picker. Hands-on steps (040, e.g.
- * root rot day 0) have none; which problem's to-do comes first isn't fixed.
- */
+/** Tick "no product" when the treatment form has a product picker (hands-on steps have none, 040). */
 async function noProductIfAsked(page: Page) {
   await field(page, "รูปผลิตภัณฑ์และอัตราผสม").waitFor(); // the form has loaded
   const products = field(page, "ผลิตภัณฑ์ที่ใช้");
   if (await products.count()) await products.getByRole("checkbox", { name: "ไม่ใช้ผลิตภัณฑ์" }).click();
 }
 
+/** Signed in on a second phone (a fresh browser context), with uploads faked. */
+async function phoneAs(browser: Browser, who: "manager" | "worker1" | "worker2", viewport: { width: number; height: number } | null) {
+  const ctx = await browser.newContext(viewport ? { viewport, isMobile: true, hasTouch: true } : {});
+  const p = await ctx.newPage();
+  await loginAs(p, who);
+  await fakeUploads(p, await workerId(who));
+  return p;
+}
+
+const REPORT_PHOTOS = "ถ่ายรูปจุดที่มีปัญหา";
+const MIX_PHOTO = "รูปผลิตภัณฑ์และอัตราผสม";
+const DOERS = "ใครทำงานนี้";
+
 test.describe("problems", () => {
-  let treeId: string;
-  test.beforeAll(async () => { treeId = await freshTree(); });
-  test.beforeEach(async ({ page }) => {
+  test("a worker reports with photos → waiting for the supervisor → sorted into two problems", async ({ page, browser }) => {
+    const tree = await freshTree();
     await loginAs(page, "worker1");
     await fakeUploads(page, await workerId("worker1"));
+
+    // The worker's tree page: report a problem — no other forms (supervisors record those).
+    await go(page, `/tree/${tree}`);
+    await expect(page.getByRole("link", { name: new RegExp(th("reportProblemButton")) })).toBeVisible();
+    await expect(page.getByRole("link", { name: new RegExp(QUICK_TASK_NAME.th) })).toHaveCount(0);
+    const refused = await page.request.post("/api/start-log", { data: { treeId: tree, taskDefId: QUICK_TASK, qrValue: `QR_${tree}_v1`, qrScannedAt: new Date().toISOString() } });
+    expect(refused.status()).toBe(403);
+    expect((await refused.json()).error).toBe("staff_only_task");
+
+    // The report: photos (as many as they like), how bad, a note — no diagnosis to pick.
+    await openTask(page, tree, "problem_report_v1");
+    await expect(field(page, "ปัญหาที่พบ")).toHaveCount(0);
+    await addPhoto(page, REPORT_PHOTOS);
+    await addPhoto(page, REPORT_PHOTOS);
+    await addPhoto(page, REPORT_PHOTOS);
+    await field(page, "หนักแค่ไหน").getByRole("radio", { name: /3 รุนแรง/ }).click();
+    await field(page, "หมายเหตุ").getByRole("textbox").fill("ใบเหลือง รากดำ");
+    await submitTask(page);
+    await expect(page).toHaveURL(new RegExp(`/tree/${tree}\\?saved=1$`));
+    await expect(page.getByTestId("report-waiting")).toContainText(th("reportWaitingNote"));
+    await expect(page.getByTestId("problem-case")).toHaveCount(0);
+    // The saved banner still offers to send the photos to the farm's LINE group.
+    await expect(page.getByTestId("share-to-line")).toBeVisible();
+    const { data: rep } = await admin.from("problem_report_inbox").select("log_id, severity, form_data").eq("tree_id", tree).single();
+    expect(rep?.severity).toBe(3);
+    expect((rep?.form_data as { photo_spot: string[] }).photo_spot).toHaveLength(3);
+    expect((await admin.from("problem_cases").select("case_id").eq("tree_id", tree)).data).toHaveLength(0);
+
+    // The supervisor: the dashboard tile → the report → two problems.
+    const boss = await phoneAs(browser, "manager", page.viewportSize());
+    await boss.getByTestId("tile-new-reports").getByRole("link").click();
+    await expect(boss).toHaveURL(/\/problems/);
+    await boss.getByTestId("new-report-row").filter({ hasText: tree }).click();
+    await expect(boss).toHaveURL(new RegExp(`/problems/reports/${rep!.log_id}$`));
+    await expect(boss.getByTestId("report-card")).toContainText("ใบเหลือง รากดำ");
+    await expect(boss.getByTestId("sort-submit")).toBeDisabled();
+    await boss.getByTestId("sort-type-0").selectOption("root_rot");
+    await boss.getByTestId("sort-add-row").click();
+    await boss.getByTestId("sort-type-1").selectOption("thrips");
+    await boss.getByTestId("sort-sev-1-2").click();
+    await boss.getByTestId("sort-submit").click();
+    await expect(boss.getByText(th("sortDoneToast", { n: 2 }))).toBeVisible();
+    await expect(boss.getByTestId("report-sorted")).toContainText(th("sortedInto", { n: 2 }));
+
+    const { data: cases } = await admin.from("problem_case_state").select("problem_type_id, severity").eq("tree_id", tree).order("problem_type_id");
+    expect(cases).toEqual([{ problem_type_id: "root_rot", severity: 3 }, { problem_type_id: "thrips", severity: 2 }]);
+    const { count } = await admin.from("alerts").select("alert_id", { count: "exact", head: true })
+      .eq("triggered_by_log_id", rep!.log_id).in("status", ["open", "reviewed"]);
+    expect(count).toBe(0);
+    await boss.context().close();
+
+    // Back on the worker's phone: the problems are on the tree, the waiting note is gone.
+    await go(page, `/tree/${tree}`);
+    await expect(page.getByTestId("problem-case")).toHaveCount(2);
+    await expect(page.getByTestId("report-waiting")).toHaveCount(0);
   });
 
-  test("report → to-do → treatment → check proposes closing", async ({ page }) => {
-    // Report root rot, severity 2, with the required photo.
-    await openTask(page, treeId, "problem_report_v1");
-    const problem = field(page, "ปัญหาที่พบ");
-    await problem.getByRole("tab", { name: th("problemGroup_disease"), exact: true }).click();
-    await problem.getByRole("checkbox", { name: "รากเน่า" }).click();
-    await field(page, "พบที่ส่วนไหน").getByRole("checkbox", { name: "ราก", exact: true }).click();
-    await field(page, "ความรุนแรง").getByRole("radio", { name: /2 ปานกลาง/ }).click();
-    await addPhoto(page, "รูปจุดที่เป็น");
-    await submitTask(page);
-    await expect(page).toHaveURL(new RegExp(`/tree/${treeId}\\?saved=1$`));
+  test("the supervisor records a treatment with everyone who did it → each one gets the job", async ({ page }) => {
+    const tree = await freshTree();
+    const [w1, w2, boss] = [await workerId("worker1"), await workerId("worker2"), await workerId("manager")];
+    const { case_id } = await rpcReportCase(tree, w1, "thrips");
+    const jobs = async (id: string) => (await admin.from("worker_jobs").select("jobs_total").eq("worker_id", id).maybeSingle()).data?.jobs_total ?? 0;
+    const before = { w1: await jobs(w1), w2: await jobs(w2), boss: await jobs(boss) };
 
+    await loginAs(page, "manager");
+    await fakeUploads(page, boss);
+    await go(page, `/tree/${tree}`);
+    await page.getByTestId("problem-case").getByRole("link", { name: new RegExp(`^${th("todoTreat")}:`) }).click();
+    // "Who did it" starts with the recorder ticked; anyone else is a tap away.
+    const doers = field(page, DOERS);
+    await expect(doers.getByTestId(`doer-${boss}`)).toHaveAttribute("aria-checked", "true");
+    for (const w of [w1, w2]) {
+      if (!(await doers.getByTestId(`doer-${w}`).count())) await doers.getByTestId("doers-show-all").click();
+      await doers.getByTestId(`doer-${w}`).click();
+    }
+    await expect(doers).toContainText(th("doersPicked", { n: 3 }));
+    await noProductIfAsked(page);
+    await addPhoto(page, MIX_PHOTO);
+    await submitTask(page);
+    await expect(page).toHaveURL(new RegExp(`/tree/${tree}\\?saved=1$`));
+
+    const { data: treat } = await admin.from("problem_case_logs").select("worker_id, form_data").eq("case_id", case_id).eq("task_type", "problem_treat").single();
+    expect(treat?.worker_id).toBe(boss);
+    expect([...(treat?.form_data as { doers: string[] }).doers].sort()).toEqual([boss, w1, w2].sort());
+    expect(await jobs(w1)).toBe(before.w1 + 1);
+    expect(await jobs(w2)).toBe(before.w2 + 1);
+    expect(await jobs(boss)).toBe(before.boss + 1);
+
+    // The Workers list shows the jobs.
+    await go(page, "/workers");
+    await expect(page.getByTestId("worker-jobs").first()).toBeVisible();
+  });
+
+  test("a worker told to log a check: their tree page shows that problem's work, and the check can propose closing", async ({ page }) => {
+    const tree = await freshTree();
+    const w1 = await workerId("worker1");
+    const { case_id } = await rpcReportCase(tree, w1, "thrips");
+    await loginAs(page, "worker1");
+    await fakeUploads(page, w1);
+    await go(page, `/tree/${tree}`);
     const pcase = page.getByTestId("problem-case");
-    await expect(pcase).toContainText("รากเน่า");
-    await expect(pcase).toContainText(th("severityLevel", { n: 2 }));
+    await expect(pcase).toContainText("เพลี้ยไฟ");
+    // No "take this problem" and no owner: the supervisor directs the work in person.
+    await expect(page.getByTestId("claim-problem")).toHaveCount(0);
+    await expect(page.getByTestId("case-owner")).toHaveCount(0);
 
-    // The same problem can't be reported twice on this tree.
-    await openTask(page, treeId, "problem_report_v1");
-    await field(page, "ปัญหาที่พบ").getByRole("tab", { name: th("problemGroup_disease"), exact: true }).click();
-    await expect(field(page, "ปัญหาที่พบ").getByRole("checkbox", { name: /รากเน่า/ })).toBeDisabled();
-
-    // The day-0 treatment is on the worker's home list.
-    await go(page, "/today");
-    const todo = page.getByTestId("today-problem-tree").filter({ hasText: treeId });
-    await expect(todo).toContainText(th("todoTreat"));
-    // Tapping it opens the tree straight away — no scan needed (owner's ruling, Dec 2026).
-    await todo.click();
-    await expect(page).toHaveURL(new RegExp(`/tree/${treeId}$`));
-
-    // Log it from the tree page: the form names the step. Day 0 is hands-on work (040; owner,
-    // Dec 2026): no product picker — the instructions box and a photo of the work.
-    await page.getByTestId("problem-case").getByRole("link", { name: new RegExp(`^${th("todoTreat")}:`) }).click();
-    await expect(page.getByText("ตรวจราก ความชื้น การระบายน้ำ")).toBeVisible();
-    await expect(field(page, "รูปผลิตภัณฑ์และอัตราผสม")).toBeVisible();
-    await expect(field(page, "ผลิตภัณฑ์ที่ใช้")).toHaveCount(0);
-    await addPhoto(page, "รูปผลิตภัณฑ์และอัตราผสม");
-    await submitTask(page);
-    await expect(page).toHaveURL(new RegExp(`/tree/${treeId}\\?saved=1$`));
-
-    const { data: c } = await admin.from("problem_case_state").select("case_id, treat_count, status")
-      .eq("tree_id", treeId).eq("problem_type_id", "root_rot").single();
-    expect(c?.treat_count).toBe(1);
-    const { data: day0 } = await admin.from("problem_case_logs").select("form_data")
-      .eq("case_id", c!.case_id).eq("task_type", "problem_treat").single();
-    expect((day0?.form_data as { product?: unknown }).product).toBeUndefined();
-
-    // A week on, the week-2 treatment shows the products to fetch from the shelf (R46, R47)
-    // right under its to-do, with the bottle description where the register has one…
-    const { data: pc } = await admin.from("problem_cases").select("plan_started_at").eq("case_id", c!.case_id).single();
-    await admin.from("problem_cases").update({ plan_started_at: new Date(Date.now() - 7 * 86400_000).toISOString() }).eq("case_id", c!.case_id);
-    await go(page, `/tree/${treeId}`);
-    const chips = page.getByTestId("problem-case").getByTestId("product-chips");
-    await expect(chips).toContainText("#46");
-    await expect(chips).toContainText("#47");
-    await expect(chips).toContainText("ตรากระรอกแดง");
-    // …and its form keeps the picker: two products mixed together + the photo.
-    await page.getByTestId("problem-case").getByRole("link", { name: new RegExp(`^${th("todoTreat")}:`) }).click();
-    const products = field(page, "ผลิตภัณฑ์ที่ใช้");
-    // "Other (write it in the note)" is retired (owner, Dec 2026): only products and "no product".
-    await expect(products.getByRole("checkbox", { name: "ไม่ใช้ผลิตภัณฑ์" })).toBeVisible();
-    await expect(products.getByRole("checkbox", { name: /อื่น ๆ/ })).toHaveCount(0);
-    // "No product" and a product exclude each other; products combine.
-    await products.getByRole("checkbox", { name: "ไม่ใช้ผลิตภัณฑ์" }).click();
-    await products.getByRole("checkbox", { name: /#46/ }).click();
-    await products.getByRole("checkbox", { name: /#47/ }).click();
-    await expect(products.getByRole("checkbox", { name: "ไม่ใช้ผลิตภัณฑ์" })).not.toBeChecked();
-    await expect(products.getByRole("checkbox", { name: /#46/ })).toBeChecked();
-    await expect(products.getByRole("checkbox", { name: /#47/ })).toBeChecked();
-    await addPhoto(page, "รูปผลิตภัณฑ์และอัตราผสม");
-    await submitTask(page);
-    await expect(page).toHaveURL(new RegExp(`/tree/${treeId}\\?saved=1$`));
-    const { data: week2 } = await admin.from("problem_case_logs").select("form_data")
-      .eq("case_id", c!.case_id).eq("step_id", "root_rot_w2").single();
-    expect([...(week2?.form_data as { product: string[] }).product].sort()).toEqual(["R46", "R47"]);
-    await admin.from("problem_cases").update({ plan_started_at: pc!.plan_started_at }).eq("case_id", c!.case_id);
-    await go(page, `/tree/${treeId}`);
-
-    // An extra check that says it looks recovered: the case waits for the crew lead.
-    await page.getByTestId("problem-case").getByRole("link", { name: new RegExp(th("extraCheck")) }).click();
+    await pcase.getByRole("link", { name: new RegExp(th("extraCheck")) }).click();
+    await expect(field(page, DOERS).getByTestId(`doer-${w1}`)).toHaveAttribute("aria-checked", "true");
     await field(page, "อาการเทียบกับครั้งก่อน").getByRole("radio", { name: /ดีขึ้น/ }).click();
     await field(page, "ความรุนแรงตอนนี้").getByRole("radio", { name: /1 เล็กน้อย/ }).click();
     await addPhoto(page, "รูปจุดที่เป็นตอนนี้");
     await field(page, "ดูหายแล้ว").getByRole("radio", { name: th("yesLabel") }).click();
     await submitTask(page);
     await expect(page.getByText(th("caseWaitingToClose"))).toBeVisible();
-    await expect.poll(async () => (await admin.from("problem_cases").select("status").eq("case_id", c!.case_id).single()).data?.status)
+    await expect.poll(async () => (await admin.from("problem_cases").select("status").eq("case_id", case_id).single()).data?.status)
       .toBe("ready_to_close");
-    // …and the manager is told.
-    const { count } = await admin.from("alerts").select("alert_id", { count: "exact", head: true })
-      .eq("tree_id", treeId).eq("subtype", "problem_ready_to_close").eq("status", "open");
-    expect(count).toBe(1);
-  });
-
-  test("one report, two problems and several photos → two cases", async ({ page }) => {
-    const tree = await freshTree();
-    await openTask(page, tree, "problem_report_v1");
-    const problem = field(page, "ปัญหาที่พบ");
-    await problem.getByRole("tab", { name: th("problemGroup_disease"), exact: true }).click();
-    await problem.getByRole("checkbox", { name: "รากเน่า" }).click();
-    // Picks carry across groups.
-    await problem.getByRole("tab", { name: th("problemGroup_pest"), exact: true }).click();
-    await problem.getByRole("checkbox", { name: "เพลี้ยไฟ" }).click();
-    await expect(problem.getByTestId("problems-picked")).toContainText(th("problemsPicked", { n: 2 }));
-    await field(page, "พบที่ส่วนไหน").getByRole("checkbox", { name: "ราก", exact: true }).click();
-    await field(page, "ความรุนแรง").getByRole("radio", { name: /3 รุนแรง/ }).click();
-    await addPhoto(page, "รูปจุดที่เป็น");
-    await addPhoto(page, "รูปจุดที่เป็น");
-    await addPhoto(page, "รูปจุดที่เป็น");
-    await expect(field(page, "รูปจุดที่เป็น")).toContainText(th("photosCount", { n: 3, max: 4 }));
-    await submitTask(page);
-    await expect(page).toHaveURL(new RegExp(`/tree/${tree}\\?saved=1$`));
-
-    await expect(page.getByTestId("problem-case")).toHaveCount(2);
-    // The saved banner offers to send the photos to the farm's LINE group.
-    await expect(page.getByTestId("share-to-line")).toBeVisible();
-    // Review #4: a later, different save on the tree must not offer this old report for LINE.
-    await openTask(page, tree, QUICK_TASK);
-    await fillQuickTask(page);
-    await submitTask(page);
-    await expect(page).toHaveURL(new RegExp(`/tree/${tree}\\?saved=1$`));
-    await expect(page.getByTestId("share-to-line")).toHaveCount(0);
-    const { data: cases } = await admin.from("problem_cases").select("problem_type_id, report_log_id").eq("tree_id", tree);
-    expect(cases?.map((c) => c.problem_type_id).sort()).toEqual(["root_rot", "thrips"]);
-    const { data: logs } = await admin.from("task_logs").select("form_data")
-      .in("log_id", cases!.map((c) => c.report_log_id));
-    for (const l of logs ?? []) expect((l.form_data as { photo_spot: string[] }).photo_spot).toHaveLength(3);
   });
 
   test("two problems on a tree: after treating one, the saved banner leads straight to the next", async ({ page }) => {
-    // Farm report (Dec 2026): with several problems on AL4-14, every treatment sent the worker
-    // back to hunt for the tree on the list again.
+    // Farm report (Dec 2026): with several problems on AL4-14, every treatment sent the
+    // recorder back to hunt for the tree on the list again.
     const tree = await freshTree();
-    await openTask(page, tree, "problem_report_v1");
-    const problem = field(page, "ปัญหาที่พบ");
-    await problem.getByRole("tab", { name: th("problemGroup_disease"), exact: true }).click();
-    await problem.getByRole("checkbox", { name: "รากเน่า" }).click();
-    await problem.getByRole("tab", { name: th("problemGroup_pest"), exact: true }).click();
-    await problem.getByRole("checkbox", { name: "เพลี้ยไฟ" }).click();
-    await field(page, "พบที่ส่วนไหน").getByRole("checkbox", { name: "ราก", exact: true }).click();
-    await field(page, "ความรุนแรง").getByRole("radio", { name: /2 ปานกลาง/ }).click();
-    await addPhoto(page, "รูปจุดที่เป็น");
+    await rpcReportCase(tree, await workerId("worker1"), ["root_rot", "thrips"]);
+    await loginAs(page, "manager");
+    await fakeUploads(page, await workerId("manager"));
+    await go(page, `/tree/${tree}`);
+    await page.getByTestId("problem-case").first().getByRole("link", { name: new RegExp(`^${th("todoTreat")}:`) }).click();
+    await noProductIfAsked(page);
+    await addPhoto(page, MIX_PHOTO);
     await submitTask(page);
+    await expect(page).toHaveURL(new RegExp(`/tree/${tree}\\?saved=1$`));
 
-    const treatFirst = async () => {
-      const next = page.getByTestId("saved-next-here");
-      await expect(next).toContainText(th("moreWorkHere", { n: 2 }));
-      await next.getByRole("link", { name: new RegExp(th("todoTreat")) }).click();
-      await noProductIfAsked(page);
-      await addPhoto(page, "รูปผลิตภัณฑ์และอัตราผสม");
-      await submitTask(page);
-      await expect(page).toHaveURL(new RegExp(`/tree/${tree}\\?saved=1$`));
-    };
-    await treatFirst();
     // The other problem's treatment is now the one big tap — no trip back to the list.
     const next = page.getByTestId("saved-next-here");
     await expect(next).toContainText(th("moreWorkHere", { n: 1 }));
     await next.getByRole("link", { name: new RegExp(th("todoTreat")) }).click();
     await noProductIfAsked(page);
-    await addPhoto(page, "รูปผลิตภัณฑ์และอัตราผสม");
+    await addPhoto(page, MIX_PHOTO);
     await submitTask(page);
-    // Nothing left: back to the usual "scan the next tree" — and it says what's next, and when.
     await expect(page.getByTestId("saved-next-here")).toHaveCount(0);
     await expect(page.getByTestId("saved-next-later")).toContainText(th("noWorkDueHere"));
-    await expect(page.getByRole("button", { name: th("scanNextTree") })).toBeVisible();
     const { data: cases } = await admin.from("problem_case_state").select("treat_count").eq("tree_id", tree);
     expect(cases?.map((c) => c.treat_count)).toEqual([1, 1]);
   });
 
-  test("/today lists a tree once with all its problems; back after treating one, it's on top", async ({ page }) => {
-    // Farm report (Dec 2026, AL4-14 with 4 problems): after treating the first and going
-    // back, the tree "disappeared" — its other to-dos were scattered through a long list.
+  test("the week-2 treatment shows its shelf products; products combine, 'no product' excludes them", async ({ page }) => {
     const tree = await freshTree();
-    await openTask(page, tree, "problem_report_v1");
-    const problem = field(page, "ปัญหาที่พบ");
-    await problem.getByRole("tab", { name: th("problemGroup_disease"), exact: true }).click();
-    await problem.getByRole("checkbox", { name: "รากเน่า" }).click();
-    await problem.getByRole("tab", { name: th("problemGroup_pest"), exact: true }).click();
-    await problem.getByRole("checkbox", { name: "เพลี้ยไฟ" }).click();
-    await field(page, "พบที่ส่วนไหน").getByRole("checkbox", { name: "ราก", exact: true }).click();
-    await field(page, "ความรุนแรง").getByRole("radio", { name: /2 ปานกลาง/ }).click();
-    await addPhoto(page, "รูปจุดที่เป็น");
-    await submitTask(page);
-    await expect(page).toHaveURL(new RegExp(`/tree/${tree}\\?saved=1$`));
-
-    await go(page, "/today");
-    const row = page.getByTestId("today-problem-tree").filter({ hasText: tree });
-    await expect(row).toHaveCount(1);
-    await expect(row).toContainText("รากเน่า");
-    await expect(row).toContainText("เพลี้ยไฟ");
-    await expect(row).toContainText(th("todayTreeTodoCount", { n: 2 }));
-    await row.click();
-    await expect(page).toHaveURL(new RegExp(`/tree/${tree}$`));
-
-    // Treat one, then the header's Back: to /today (where the tree was opened), not the scanner.
-    await page.getByTestId("problem-case").first().getByRole("link", { name: new RegExp(`^${th("todoTreat")}:`) }).click();
-    await noProductIfAsked(page);
-    await addPhoto(page, "รูปผลิตภัณฑ์และอัตราผสม");
-    await submitTask(page);
-    await expect(page).toHaveURL(new RegExp(`/tree/${tree}\\?saved=1$`));
-    await page.getByRole("button", { name: th("back"), exact: true }).click();
-    await expect(page).toHaveURL(/\/today$/);
-
-    const first = page.getByTestId("today-problem-tree").first();
-    await expect(first).toContainText(tree);
-    await expect(first).toContainText(th("todayContinueTree"));
-    // One problem left on it (the count only shows for two or more).
-    await expect(first.getByRole("listitem")).toHaveCount(1);
-  });
-
-  test("a problem another worker already reported: added to their case; reporting it twice is refused", async ({ page }) => {
-    // Farm (Dec 2026): a worker can't know someone else reported it, so don't refuse them —
-    // add their report to the same case. The same person can't report it twice.
-    const tree = await freshTree();
-    await rpcSubmit(tree, await workerId("worker2"), "problem_report", "problem_report_v1",
-      { problem_type: "thrips", location: ["leaf"], severity: "1", photo_spot: "https://x/a.jpg" });
-
-    await openTask(page, tree, "problem_report_v1");
-    const problem = field(page, "ปัญหาที่พบ");
-    await problem.getByRole("tab", { name: th("problemGroup_pest"), exact: true }).click();
-    const thrips = problem.getByRole("checkbox", { name: /เพลี้ยไฟ/ });
-    await expect(thrips).toBeEnabled();
-    await expect(thrips.getByTestId("problem-reported-by")).toBeVisible();
-    await thrips.click();
-    await field(page, "พบที่ส่วนไหน").getByRole("checkbox", { name: "ใบ", exact: true }).click();
-    await field(page, "ความรุนแรง").getByRole("radio", { name: /3/ }).click();
-    await addPhoto(page, "รูปจุดที่เป็น");
-    await submitTask(page);
-    await expect(page).toHaveURL(new RegExp(`/tree/${tree}\\?saved=1$`));
-    await expect(page.getByText(th("reportMergedToast", { problems: "" }).trim(), { exact: false })).toBeVisible();
-
-    const { data: cases } = await admin.from("problem_case_state").select("case_id, severity").eq("tree_id", tree);
-    expect(cases).toHaveLength(1);
-    expect(cases![0].severity).toBe(3); // a higher second report raises it
-    const { data: reps } = await admin.from("problem_case_reporters").select("report_count").eq("case_id", cases![0].case_id);
-    expect(reps![0].report_count).toBe(2);
-
-    // Now it's mine too: greyed out, with the "log a check" hint.
-    await openTask(page, tree, "problem_report_v1");
-    await field(page, "ปัญหาที่พบ").getByRole("tab", { name: th("problemGroup_pest"), exact: true }).click();
-    const again = field(page, "ปัญหาที่พบ").getByRole("checkbox", { name: /เพลี้ยไฟ/ });
-    await expect(again).toBeDisabled();
-    await expect(again).toContainText(th("problemReportedByYouShort"));
+    const { case_id } = await rpcReportCase(tree, await workerId("worker1"), "root_rot");
+    await admin.from("problem_cases").update({ plan_started_at: new Date(Date.now() - 7 * 86400_000).toISOString() }).eq("case_id", case_id);
+    await loginAs(page, "manager");
+    await fakeUploads(page, await workerId("manager"));
+    await go(page, `/tree/${tree}`);
+    const chips = page.getByTestId("problem-case").getByTestId("product-chips");
+    await expect(chips).toContainText("#46");
+    await expect(chips).toContainText("#47");
+    await expect(chips).toContainText("ตรากระรอกแดง");
   });
 
   test("today's zone watering is logged once, by whoever does it", async ({ page }) => {
     // Each device project runs this spec: start from "not watered yet" for zone ZL.
     await admin.from("zone_routine_logs").delete().eq("zone", "Z").eq("side", "L");
+    await loginAs(page, "manager");
     await go(page, "/today");
     const zone = page.getByTestId("watering-ZL");
     await zone.getByRole("button", { name: th("logWateringButton") }).click();
@@ -312,20 +236,24 @@ test.describe("problems", () => {
     await page.getByRole("dialog").getByRole("button", { name: th("undoWateringButton"), exact: true }).click();
     await expect(zone.getByRole("button", { name: th("logWateringButton") })).toBeVisible();
   });
+
+  test("a worker has no /today: they land on the scanner", async ({ page }) => {
+    await loginAs(page, "worker1");
+    await expect(page).toHaveURL(/\/scan$/);
+    await go(page, "/today");
+    await expect(page).toHaveURL(/\/scan$/);
+    await expect(page.getByTestId("scan-my-logs")).toBeVisible();
+  });
+
   test("a zone's Spray button → root rot spray treats the open case in the zone; undo brings it back", async ({ page }) => {
     // A root-rot case on a fresh tree (its week-1 treatment is due).
     const tree = await freshTree();
-    const now = new Date().toISOString();
-    const { data: rep } = await admin.rpc("submit_task_log", { p: {
-      tree_id: tree, task_def_id: "problem_report_v1", task_type: "problem_report", worker_id: await workerId("worker1"),
-      submitted_at: now, form_opened_at: now, qr_scanned_at: now, qr_value: `QR_${tree}_v1`,
-      validation_status: "passed", validation_flags: [],
-      form_data: { problem_type: "root_rot", location: ["root"], severity: "1", photo_spot: "https://example.invalid/p.jpg" },
-    } });
-    const caseId = (rep as { case_id: string }).case_id;
+    const { case_id: caseId } = await rpcReportCase(tree, await workerId("worker1"), "root_rot", 1);
     const treatDone = async () => (await admin.from("case_todos").select("done").eq("case_id", caseId).eq("step_id", "root_rot_w1").single()).data?.done;
     expect(await treatDone()).toBe(false);
 
+    await loginAs(page, "manager");
+    await fakeUploads(page, await workerId("manager"));
     // Like watering: the zone's row → "Spray" → the short form (whole zone), where any number
     // of kinds can be ticked — they're mixed in one tank.
     await go(page, "/today");

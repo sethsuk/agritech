@@ -51,3 +51,27 @@ BEGIN
     'qr_scanned_at', now(), 'qr_value', '', 'validation_status', 'passed', 'validation_flags', '[]'::jsonb,
     'form_data', jsonb_build_object('ribbon_counts', jsonb_build_object(color, n))));
 END $$;
+
+-- A problem report on `tree` at `secs`, then (042) sorted by a supervisor into the form's
+-- problem_type (if any) at the same moment — the old "a report opens a case" in one call.
+-- Returns the report's submit result plus case_id, or the first {error}.
+CREATE FUNCTION pg_temp.staff() RETURNS uuid LANGUAGE sql AS
+$$ SELECT id FROM public.users WHERE role IN ('manager', 'owner') ORDER BY created_at LIMIT 1 $$;
+
+CREATE FUNCTION pg_temp.report_case(form jsonb, secs int, tree text DEFAULT 'ZQ1-1', who uuid DEFAULT NULL)
+RETURNS jsonb LANGUAGE plpgsql AS $$
+DECLARE r jsonb; s jsonb;
+BEGIN
+  r := public.submit_task_log(jsonb_build_object(
+    'tree_id', tree, 'task_def_id', 'problem_report_v1', 'task_type', 'problem_report',
+    'worker_id', COALESCE(who, pg_temp.worker()),
+    'submitted_at', now() + make_interval(secs => secs), 'form_opened_at', now(),
+    'qr_scanned_at', now(), 'qr_value', '', 'validation_status', 'passed', 'validation_flags', '[]'::jsonb,
+    'form_data', form - 'problem_type'));
+  IF r ? 'error' OR NOT form ? 'problem_type' THEN RETURN r; END IF;
+  s := public.sort_problem_report((r->>'log_id')::uuid, pg_temp.staff(),
+         jsonb_build_array(jsonb_build_object('problem_type', form->>'problem_type', 'severity', COALESCE(form->>'severity', '2'))),
+         NULL, now() + make_interval(secs => secs));
+  IF s ? 'error' THEN RETURN s; END IF;
+  RETURN r || jsonb_build_object('case_id', s->'case_ids'->0);
+END $$;

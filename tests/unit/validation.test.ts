@@ -84,6 +84,16 @@ describe("fields and bounds", () => {
     expect(firstMissingRequiredField({ grade_counts: {}, final_pick: true }, [grades, finalPick])).toBeNull();
     expect(checkFields({ final_pick: true }, [grades, finalPick])).toEqual({ ok: true });
   });
+  it("\"Who did it\" takes a non-empty list of distinct worker ids (042)", () => {
+    const doers: TaskField = { field_id: "doers", type: "worker_multi_picker", label_icon: "👥", label: { th: "", my: "", en: "" }, required: true };
+    const a = "11111111-1111-4111-8111-111111111111";
+    const b = "22222222-2222-4222-8222-222222222222";
+    expect(checkFields({ doers: [a, b] }, [doers])).toEqual({ ok: true });
+    expect(firstMissingRequiredField({ doers: [] }, [doers])?.field_id).toBe("doers");
+    for (const bad of [[], [a, a], ["not-a-uuid"], a, [1]]) {
+      expect(checkFields({ doers: bad }, [doers])).toMatchObject({ ok: false });
+    }
+  });
 });
 
 describe("normalizeFormData", () => {

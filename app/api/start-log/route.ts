@@ -38,6 +38,9 @@ const RENEW_WINDOW_HOURS = 12;
  * photo_required and returns a signed token binding that decision, the form-open time
  * and the QR-scan time. The token must accompany the submit-log call.
  */
+/** The only forms a worker may open (042). */
+const WORKER_TASK_TYPES = ["problem_report", "problem_treat", "problem_check"];
+
 export async function POST(request: Request) {
   const gate = await requireFieldWork(); // also refuses deactivated workers
   if (!gate.ok) return gate.response;
@@ -59,6 +62,11 @@ export async function POST(request: Request) {
   ]);
   if (!taskDef) return NextResponse.json({ error: "task_not_found" }, { status: 404 });
   if (!tree) return NextResponse.json({ error: "tree_not_found" }, { status: 404 });
+  // Workers only report problems and, when their supervisor tells them to, record that
+  // problem's treatment or check (farm, Dec 2026). Every other form is a supervisor's.
+  if (role === "worker" && !WORKER_TASK_TYPES.includes(taskDef.task_type)) {
+    return NextResponse.json({ error: "staff_only_task" }, { status: 403 });
+  }
 
   // A treatment / check belongs to one live case on this tree, and optionally to one of its
   // plan's steps of the matching kind. submit_task_log re-checks all of this at submit time.

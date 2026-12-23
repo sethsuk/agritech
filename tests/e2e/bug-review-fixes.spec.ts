@@ -7,7 +7,7 @@ import { signToken } from "../../lib/logToken";
 
 test("H1 — the same submission sent twice saves one log", async ({ page }) => {
   const treeId = await freshTree();
-  await loginAs(page, "worker1");
+  await loginAs(page, "manager"); // the soil check is a supervisor's form (042)
   const start = await page.request.post("/api/start-log", {
     data: { treeId, taskDefId: QUICK_TASK, qrScannedAt: new Date().toISOString() },
   });
@@ -23,14 +23,14 @@ test("H1 — the same submission sent twice saves one log", async ({ page }) => 
 
 test("M3 — renewing an expired token keeps the original form-open time", async ({ page }) => {
   const treeId = await freshTree();
-  const w = await workerId("worker1");
+  const w = await workerId("manager"); // the soil check is a supervisor's form (042)
   const opened = new Date(Date.now() - 2 * 3_600_000).toISOString();
   const expired = signToken({
     workerId: w, treeId, taskDefId: QUICK_TASK, photoRequired: false, photoRequirementReason: "none",
     auditSeed: "", formOpenedAt: opened, qrScannedAt: opened, submissionId: randomUUID(),
     expiresAt: new Date(Date.now() - 3_600_000).toISOString(),
   });
-  await loginAs(page, "worker1");
+  await loginAs(page, "manager");
   const res = await (await page.request.post("/api/start-log", {
     data: { treeId, taskDefId: QUICK_TASK, qrScannedAt: new Date().toISOString(), previousToken: expired },
   })).json();
@@ -58,7 +58,7 @@ test("M4 — a lower-case typed tree ID is stored as the canonical ID", async ({
 test("M5 — a last pick with no fruit closes the set", async ({ page }) => {
   const treeId = await freshTree();
   const bloom = await rpcGroup(treeId, await workerId("worker1"), "blue", 8);
-  await loginAs(page, "worker1");
+  await loginAs(page, "manager"); // harvests are recorded by a supervisor (042)
   await openTask(page, treeId, "harvest_log_v1");
   await field(page, "เลือกชุด (สีเชือก)").getByRole("radio").first().click();
   await field(page, "เก็บครั้งสุดท้ายของชุดนี้").getByRole("radio", { name: new RegExp(th("yesLabel")) }).click();
@@ -77,7 +77,7 @@ test("M6 — after logout, the next user never sees the previous user's records"
 
   await page.getByRole("button", { name: th("myLogsTitle") }).or(page.getByRole("button", { name: th("back") })).first().click();
   // Let the Back navigation land first — tapping logout mid-navigation raced it.
-  await expect(page).toHaveURL(/\/today/);
+  await expect(page).toHaveURL(/\/scan/);
   await page.getByRole("button", { name: th("logout") }).click();
   await expect(page).toHaveURL(/\/login/);
   await loginAs(page, "worker2");
@@ -91,7 +91,7 @@ test("deactivation takes effect at once, and a PIN reset works", async ({ page, 
   // The worker is signed in on their phone…
   const phone = await browser.newPage();
   await loginWith(phone, w.username, "4321");
-  await expect(phone).toHaveURL(/\/today/);
+  await expect(phone).toHaveURL(/\/scan/);
 
   // …the manager resets the PIN, then deactivates them.
   await loginAs(page, "manager");
@@ -118,7 +118,7 @@ test("deactivation takes effect at once, and a PIN reset works", async ({ page, 
   await expect(page.getByText(th("reactivatedWorkerToast"))).toBeVisible();
   const fresh = await browser.newPage();
   await loginWith(fresh, w.username, "8642");
-  await expect(fresh).toHaveURL(/\/today/);
+  await expect(fresh).toHaveURL(/\/scan/);
   await fresh.close();
 });
 

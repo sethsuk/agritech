@@ -37,8 +37,7 @@ export default function TodayPage() {
   const today = useToday();
   const { openTree, checking } = useOpenTree();
   const data = today.data;
-  const assigned = data ? data.todos.filter((td) => td.assignedToMe) : [];
-  const others = data ? data.todos.filter((td) => !td.assignedToMe) : [];
+  const others = data ? data.todos : [];
   // The tree this tab was last working on (read after mount: sessionStorage isn't there on
   // the server). It goes to the top while it still has work, so going back after treating
   // one of its problems lands on the next one (farm report, Dec 2026: AL4-14, 4 problems).
@@ -74,10 +73,9 @@ export default function TodayPage() {
 
         {data && (
           <>
-            {(assigned.length > 0 || data.watering.some((w) => w.assignedToMe && !w.done)) && (
+            {data.watering.some((w) => w.assignedToMe && !w.done) && (
               <Section title={tr("todayAssignedTitle")}>
                 {data.watering.filter((w) => w.assignedToMe && !w.done).map((w) => <WateringRow key={w.todo_key} row={w} />)}
-                {assigned.map((td) => <ProblemTodoRow key={td.todo_key} todo={td} />)}
               </Section>
             )}
 
@@ -133,36 +131,6 @@ function Section({ title, children }: { title: string; children: React.ReactNode
   );
 }
 
-/** A problem tree with work due: which tree, what to do, when. Tapping opens the tree. */
-function ProblemTodoRow({ todo }: { todo: TodayTodo }) {
-  const { lang, tr } = useT();
-  return (
-    <Link
-      href={`/tree/${todo.tree_id}`}
-      onClick={() => setWorkingTree({ treeId: todo.tree_id, fromToday: true })}
-      data-testid="today-problem-todo"
-      className={`flex min-h-15 items-start gap-3 rounded-lg border px-4 py-3 active:bg-surface-alt ${
-        todo.overdue ? "border-warning bg-warning-tint" : "border-line bg-surface"
-      }`}
-    >
-      <span aria-hidden className="text-2xl">{todo.kind === "treat" ? "💊" : "🔍"}</span>
-      <span className="min-w-0 flex-1">
-        <span className="block text-lg font-bold text-ink">
-          {todo.tree_id} · {todo.problem.icon} {t({ th: todo.problem.name_th, my: todo.problem.name_my, en: todo.problem.name_en }, lang)}
-        </span>
-        <span className="block text-base text-body">
-          {tr(todo.kind === "treat" ? "todoTreat" : "todoCheck")}: {t({ th: todo.action_th, my: todo.action_my, en: todo.action_en }, lang)}
-        </span>
-        <span className="mt-1 flex flex-wrap gap-x-3 text-sm">
-          <DueLabel todo={todo} />
-          {todo.problem.severity && <span className="text-warning-ink">{tr("severityLevel", { n: todo.problem.severity })}</span>}
-          {todo.assignedToMe && <span className="font-semibold text-status-ink">👤 {tr("todoAssignedToYou")}</span>}
-        </span>
-        <span className="mt-1 block text-sm text-muted">👉 {tr("openTreeTodo", { tree: todo.tree_id })}</span>
-      </span>
-    </Link>
-  );
-}
 
 /** A problem tree with work due: every problem's next step on it. Tapping opens the tree. */
 function TreeTodosRow({ group: g, pinned }: { group: TreeGroup<TodayTodo>; pinned: boolean }) {
@@ -182,9 +150,6 @@ function TreeTodosRow({ group: g, pinned }: { group: TreeGroup<TodayTodo>; pinne
         <span className="text-lg font-bold text-ink">🌳 {g.treeId}</span>
         {g.todos.length > 1 && <span className="text-sm font-semibold text-body">{tr("todayTreeTodoCount", { n: g.todos.length })}</span>}
         {g.severity && <span className="text-sm text-warning-ink">{tr("severityLevel", { n: g.severity })}</span>}
-        {g.todos.some((td) => td.unclaimed) && (
-          <span className="text-sm font-semibold text-warning-ink" data-testid="today-unclaimed">{tr("todayUnclaimedTag")}</span>
-        )}
       </span>
       <ul className="mt-1 space-y-1">
         {g.todos.map((td) => (

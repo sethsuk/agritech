@@ -44,6 +44,8 @@ const RPC_ERROR_STATUS: Record<string, number> = {
   no_bloom_recorded: 409,
   empty_ribbons: 422,
   invalid_stage: 422,
+  // 042: everyone who did the work
+  invalid_doer: 422,
 };
 
 /**
@@ -132,12 +134,9 @@ export async function POST(request: Request) {
     );
   }
 
-  // A report may name several problems: submit_problem_report saves one report (and one
-  // case) per problem in a single transaction (029). Ribbons likewise: one log and one
-  // group per colour (041).
-  const rpcName = taskDef.task_type === "problem_report" ? "submit_problem_report"
-    : taskDef.task_type === "ribbon_tag" ? "submit_ribbon_tags"
-    : "submit_task_log";
+  // Ribbons: one log and one group per colour (041). A problem report is one log with no
+  // case — the zone's supervisor sorts it into problems (042).
+  const rpcName = taskDef.task_type === "ribbon_tag" ? "submit_ribbon_tags" : "submit_task_log";
   const { data: result, error: rpcErr } = await admin.rpc(rpcName, {
     p: {
       tree_id: token.treeId,
@@ -189,8 +188,5 @@ export async function POST(request: Request) {
     caseId: result.case_id ?? null,
     /** Ribbons (041): the groups created, in farm order. */
     setIds: Array.isArray(result.set_ids) ? result.set_ids : result.set_id ? [result.set_id] : [],
-    /** Problems this report was added to, because they were already open on the tree (035). */
-    mergedProblems: Array.isArray(result.merged_types) ? result.merged_types
-      : result.merged ? [formData.problem_type].flat().filter(Boolean) : [],
   });
 }

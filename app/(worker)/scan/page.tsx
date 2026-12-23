@@ -10,9 +10,11 @@ import { TreeIdForm } from "@/components/worker/TreeIdForm";
 import { useT } from "@/lib/i18n/LanguageContext";
 import { setScan } from "@/lib/client/scanContext";
 import { readRecentTrees, useOpenTree } from "@/lib/client/useOpenTree";
+import { useSignedInIsStaff } from "@/components/worker/SignedInContext";
 
 export default function ScanPage() {
   const router = useRouter();
+  const staff = useSignedInIsStaff();
   const { tr } = useT();
   const { openTree: navigateToTree, checking } = useOpenTree();
   const [recent, setRecent] = useState<string[]>([]);
@@ -28,8 +30,11 @@ export default function ScanPage() {
 
   return (
     <div className="flex min-h-dvh flex-col">
-      {/* Home is /today (the worker's to-do list); the scanner is one step in from it. */}
-      <WorkerHeader variant="back" title={tr("scanTreeButton")} onBack={() => router.push("/today")} />
+      {/* A worker's home is the scanner (they only report problems, farm Dec 2026); a
+          supervisor's field-work home is /today, one step back. */}
+      {staff
+        ? <WorkerHeader variant="back" title={tr("scanTreeButton")} onBack={() => router.push("/today")} />
+        : <WorkerHeader variant="home" />}
 
       <main className="mx-auto flex w-full max-w-md flex-1 flex-col px-4 py-6">
 
@@ -72,6 +77,12 @@ export default function ScanPage() {
           </div>
         )}
         </div>
+        {!staff && (
+          <Link href="/my-logs" data-testid="scan-my-logs"
+            className="mt-6 flex min-h-12 items-center justify-center rounded-lg border border-line bg-surface text-base font-semibold text-primary-ink">
+            📋 {tr("myLogsTitle")}
+          </Link>
+        )}
       </main>
     </div>
   );

@@ -15,8 +15,8 @@ config({ path: resolve(process.cwd(), ".env.local"), quiet: true });
 // a storageState file still sitting on disk for every other context that loads it
 // afterward. Logging in fresh avoids that class of cross-test flakiness entirely.
 export const CREDENTIALS = {
-  worker1: { username: "worker1", password: "1111", path: /\/today/ },
-  worker2: { username: "worker2", password: "2222", path: /\/today/ },
+  worker1: { username: "worker1", password: "1111", path: /\/scan/ },
+  worker2: { username: "worker2", password: "2222", path: /\/scan/ },
   // A supervisor (role `manager`) of zones AL/AN/AR + the e2e zone ZL/ZR; e2e workers are on
   // their team (createE2EWorker). scripts/seed-users.ts sets both up.
   manager: { username: "manager@farm.local", password: "manager1234", path: /\/dashboard/ },
@@ -55,7 +55,9 @@ export async function loginWith(page: Page, username: string, password: string, 
 export async function loginAs(page: Page, role: keyof typeof CREDENTIALS) {
   const { username, password, path } = CREDENTIALS[role];
   await loginWith(page, username, password);
-  await page.waitForURL(path);
+  // Landing after sign-in takes about a second: a wrong landing page should fail in 15 s with
+  // a clear message, not sit until the 90 s test timeout (a whole run once crawled that way).
+  await page.waitForURL(path, { timeout: 15_000 });
 }
 
 /** Service-role client for arranging and asserting test data directly. */
@@ -201,4 +203,22 @@ export async function rpcGroup(treeId: string, workerId: string, color: string, 
   const { data: season } = await admin.from("open_seasons").select("tree_id").eq("tree_id", treeId).maybeSingle();
   if (!season) await rpcSubmit(treeId, workerId, "bloom_log", "bloom_log_v1", {}, -1);
   return rpcSubmit(treeId, workerId, "ribbon_tag", "ribbon_tag_v1", { ribbon_counts: { [color]: n } });
+}
+
+/**
+ * A problem case arranged the 042 way: a worker's report (photos + how bad, no diagnosis),
+ * then a supervisor sorts it into `problems` (manager account as the actor). Returns the
+ * report's log id and the cases, in the order given.
+ */
+export async function rpcReportCase(treeId: string, worker: string, problems: string | string[], severity = 2) {
+  const report = await rpcSubmit(treeId, worker, "problem_report", "problem_report_v1",
+    { severity: String(severity), photo_spot: ["https://x/report.jpg"] });
+  const list = Array.isArray(problems) ? problems : [problems];
+  const { data, error } = await admin.rpc("sort_problem_report", {
+    p_report: report.log_id, p_actor: await workerId("manager"),
+    p_problems: list.map((p) => ({ problem_type: p, severity })), p_note: null,
+  });
+  if (error || data?.error) throw new Error(error?.message ?? data.error);
+  const caseIds = (data as { case_ids: string[] }).case_ids;
+  return { log_id: report.log_id, case_id: caseIds[0], case_ids: caseIds };
 }

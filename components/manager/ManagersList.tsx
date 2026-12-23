@@ -7,7 +7,8 @@ import { toast } from "sonner";
 import { useT } from "@/lib/i18n/LanguageContext";
 import { errorMessage } from "@/lib/i18n/labels";
 import { api, errorBody } from "@/lib/client/api";
-import { qk, useManagers, useWorkers, type ManagerRow } from "@/lib/client/queries";
+import { qk, useManagers, useStaffProgress, useWorkers, type ManagerRow } from "@/lib/client/queries";
+import { StaffProgress } from "@/components/manager/StaffProgress";
 import { WorkerStatsGrid } from "@/components/manager/WorkerStats";
 import { canChangeRole, canEditAccount } from "@/lib/auth/hierarchy";
 import type { UserRole } from "@/types/database";
@@ -29,6 +30,8 @@ export function ManagersList({ viewerId, viewerRole }: { viewerId: string; viewe
   const managers = useManagers();
   // Owners and admins get every workers row, staff included — the same stats as /workers.
   const workers = useWorkers();
+  // Each supervisor's zones' problem progress (042), plus the whole farm's.
+  const progress = useStaffProgress();
   const statsOf = new Map((workers.data ?? []).map((w) => [w.worker_id, w]));
   const [target, setTarget] = useState<ManagerRow | null>(null);
   const [editing, setEditing] = useState<string | null>(null);
@@ -76,6 +79,13 @@ export function ManagersList({ viewerId, viewerRole }: { viewerId: string; viewe
         <div className="rounded-lg border border-line bg-surface p-8 text-center text-muted">{tr("noManagersFound")}</div>
       )}
 
+      {progress.data && (
+        <section className="mb-4 rounded-lg border border-line bg-surface p-4" data-testid="farm-progress">
+          <h2 className="inline-flex items-center gap-1 text-sm font-semibold text-body">🌳 {tr("progressFarmTitle")} <InfoTip text={tr("help_staffProgress")} /></h2>
+          <StaffProgress rows={progress.data} zones={null} />
+        </section>
+      )}
+
       <ul className="space-y-3">
         {managers.data?.map((m) => {
           const editable = canEditAccount(viewer, { id: m.id, role: m.role, supervisorId: null });
@@ -116,6 +126,7 @@ export function ManagersList({ viewerId, viewerRole }: { viewerId: string; viewe
                   </div>
                 )}
               </div>
+              {m.role === "manager" && m.zoneSides.length > 0 && progress.data && <StaffProgress rows={progress.data} zones={m.zoneSides} />}
               {statsOf.get(m.id) && <WorkerStatsGrid w={statsOf.get(m.id)!} />}
               {editing === m.id && (
                 <StaffEditor

@@ -5,11 +5,7 @@ DO $$
 DECLARE
   rep jsonb; c uuid; r jsonb; again jsonb; sub uuid := gen_random_uuid(); lg uuid; fix jsonb;
 BEGIN
-  rep := public.submit_task_log(jsonb_build_object(
-    'tree_id', 'ZQ1-1', 'task_def_id', 'problem_report_v1', 'task_type', 'problem_report',
-    'worker_id', pg_temp.worker(), 'submitted_at', now(), 'form_opened_at', now(), 'qr_scanned_at', now(),
-    'qr_value', 'QR_ZQ1-1_v1', 'validation_status', 'passed', 'validation_flags', '[]'::jsonb,
-    'form_data', '{"problem_type":"leaf_spot","location":["leaf"],"severity":"1","photo_spot":"x"}'::jsonb));
+  rep := pg_temp.report_case('{"problem_type":"leaf_spot","location":["leaf"],"severity":"1","photo_spot":"x"}'::jsonb, 0, 'ZQ1-1');
   c := (rep->>'case_id')::uuid;
 
   r := public.log_zone_spray(jsonb_build_object(

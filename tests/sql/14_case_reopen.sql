@@ -20,7 +20,7 @@ DO $$
 DECLARE c uuid; ready jsonb := '{"outcome":"better","severity":"1","photo_check":"x","ready_to_close":true}';
 BEGIN
   -- Propose close → close → reopen: the case is open again, with to-dos.
-  c := (pg_temp.psubmit('problem_report', '{"problem_type":"thrips","location":["leaf"],"severity":"2","photo_spot":"x"}', -300)->>'case_id')::uuid;
+  c := (pg_temp.report_case('{"problem_type":"thrips","severity":"2","photo_spot":["x"]}', -300)->>'case_id')::uuid;
   ASSERT pg_temp.psubmit('problem_check', ready, -200, c)->>'error' IS NULL, 'check';
   ASSERT pg_temp.status(c) = 'ready_to_close', 'ready';
   ASSERT public.manager_case_action(c, pg_temp.manager(), 'close', NULL, NULL, 'https://x/c.jpg')->>'error' IS NULL, 'close';
@@ -29,7 +29,7 @@ BEGIN
   ASSERT EXISTS (SELECT 1 FROM public.case_todos WHERE case_id = c), 'reopened case has to-dos';
 
   -- Extend while waiting to close: the plan restarts and the case is open again.
-  c := (pg_temp.psubmit('problem_report', '{"problem_type":"moles","location":["root"],"severity":"2","photo_spot":"x"}', -150)->>'case_id')::uuid;
+  c := (pg_temp.report_case('{"problem_type":"moles","severity":"2","photo_spot":["x"]}', -150)->>'case_id')::uuid;
   ASSERT pg_temp.psubmit('problem_check', ready, -100, c)->>'error' IS NULL, 'check 2';
   ASSERT pg_temp.status(c) = 'ready_to_close', 'ready 2';
   ASSERT public.manager_case_action(c, pg_temp.manager(), 'extend')->>'error' IS NULL, 'extend';
