@@ -217,6 +217,10 @@ export async function rpcReportCase(treeId: string, worker: string, problems: st
   const { data, error } = await admin.rpc("sort_problem_report", {
     p_report: report.log_id, p_actor: await workerId("manager"),
     p_problems: list.map((p) => ({ problem_type: p, severity })), p_note: null,
+    // Open the cases on this machine's clock, like the logs specs submit next: left to the
+    // DB's clock, a laptop running a few ms behind put a follow-up check "before" its case
+    // opened, so the case ignored it (flaky ready-to-close test, Dec 2026).
+    p_at: new Date().toISOString(),
   });
   if (error || data?.error) throw new Error(error?.message ?? data.error);
   const caseIds = (data as { case_ids: string[] }).case_ids;

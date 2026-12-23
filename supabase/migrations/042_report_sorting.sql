@@ -270,10 +270,14 @@ RETURNS JSONB LANGUAGE sql STABLE SET search_path = public, pg_temp AS $$
   WITH active AS (
     SELECT tree_id, zone, side, row_num, position FROM public.trees
     WHERE status = 'active' AND (p_sides IS NULL OR zone || side = ANY(p_sides))
+  ), gt AS MATERIALIZED (
+    -- growth_targets once (≈50 ms): checking "has a season" against the view per tree re-ran
+    -- it for every active tree — 4.5 s on dev's ~1,200 trees.
+    SELECT g.tree_id, g.set_id, g.color, g.level, g.last_stage_id FROM public.growth_targets g
   ), tg AS (
     SELECT a.zone, a.side, a.tree_id, a.row_num, a.position, g.set_id, g.color, g.level,
       COALESCE(g.last_stage_id, CASE WHEN g.level = 'tree' THEN 'bloom' ELSE 'last_thinning' END) AS stage_id
-    FROM public.growth_targets g JOIN active a ON a.tree_id = g.tree_id
+    FROM gt g JOIN active a ON a.tree_id = g.tree_id
   ), per_stage AS (
     SELECT zone, side, stage_id,
       COUNT(*) FILTER (WHERE level = 'tree')::int AS trees,
@@ -281,10 +285,11 @@ RETURNS JSONB LANGUAGE sql STABLE SET search_path = public, pg_temp AS $$
       jsonb_agg(jsonb_build_object('tree_id', tree_id, 'color', color, 'set_id', set_id)
                 ORDER BY row_num, position, array_position(ARRAY['red', 'yellow', 'blue', 'white'], color::text)) AS items
     FROM tg GROUP BY zone, side, stage_id
+  ), seasoned AS (
+    SELECT DISTINCT tree_id FROM gt
   ), sides AS (
-    SELECT zone, side, COUNT(*)::int AS trees,
-      COUNT(*) FILTER (WHERE NOT EXISTS (SELECT 1 FROM public.growth_targets g WHERE g.tree_id = active.tree_id))::int AS no_season
-    FROM active GROUP BY zone, side
+    SELECT a.zone, a.side, COUNT(*)::int AS trees, COUNT(*) FILTER (WHERE s.tree_id IS NULL)::int AS no_season
+    FROM active a LEFT JOIN seasoned s ON s.tree_id = a.tree_id GROUP BY a.zone, a.side
   ), windows AS (
     SELECT a.zone, a.side, MIN(s.harvest_window_start) AS harvest_from, MAX(s.harvest_window_end) AS harvest_to
     FROM public.sets s JOIN active a ON a.tree_id = s.tree_id
