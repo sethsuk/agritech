@@ -108,6 +108,12 @@ BEGIN
       ORDER BY c.case_id, td.due_date, td.step_id
       ) due ORDER BY due.tree_id, due.case_id -- tree order, like every other tree-locking RPC
     LOOP
+      -- Lock the tree first (as submit_task_log will), then look again: a treatment of this
+      -- step logged by hand since the list above was read must not get a second one.
+      PERFORM 1 FROM public.trees WHERE tree_id = t.tree_id FOR UPDATE;
+      IF EXISTS (SELECT 1 FROM public.case_todos d WHERE d.case_id = t.case_id AND d.step_id = t.step_id AND d.done) THEN
+        CONTINUE;
+      END IF;
       r := public.submit_task_log(jsonb_build_object(
         'tree_id', t.tree_id, 'task_def_id', 'problem_treat_v1', 'task_type', 'problem_treat',
         'worker_id', p->>'worker_id', 'case_id', t.case_id, 'step_id', t.step_id, 'zone_spray_id', v_spray,

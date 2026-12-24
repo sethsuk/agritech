@@ -63,6 +63,7 @@ export default function NewWorkerPage() {
           ...(picksTeam ? { supervisorId: supervisorId || null } : {}) },
       });
       queryClient.invalidateQueries({ queryKey: qk.workers });
+      queryClient.invalidateQueries({ queryKey: qk.taskDefs }); // the "Who did it" options
       toast.success(tr("workerCreatedToast"));
       setCreated(data.worker);
     } catch (err) {

@@ -3,6 +3,7 @@ import { z } from "zod";
 import { requireStaff } from "@/lib/auth/gate";
 import { fetchAll } from "@/lib/supabase/fetchAll";
 import { inScope, treeInScope, withScope } from "@/lib/auth/scope";
+import { isRealDate } from "@/lib/time";
 import type { CarePlanState } from "@/types/database";
 
 /**
@@ -26,7 +27,8 @@ export async function GET() {
 
 const StartSchema = z.object({
   planType: z.string().default("post_harvest"),
-  day0: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  // A real calendar date — "2026-02-30" passes the shape but made the RPC fail with a 500.
+  day0: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine(isRealDate),
   treeId: z.string().max(64).optional(),
   zone: z.string().max(4).optional(),
   side: z.enum(["L", "R", "N", ""]).optional(),

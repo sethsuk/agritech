@@ -246,9 +246,12 @@ function TaskForm() {
       if (taskDef.task_type === "problem_report") rememberReportForShare();
       else clearShareReport();
       if (data.validationFlags?.length) toast.success(tr("submitFlagged"));
-      queryClient.invalidateQueries({ queryKey: qk.workerTree(treeId) });
-      queryClient.invalidateQueries({ queryKey: qk.myLogs });
-      queryClient.invalidateQueries({ queryKey: qk.today });
+      // Every screen this record changes — a supervisor also has the case, their tree page,
+      // the problem list, the dashboard and the work report cached.
+      for (const queryKey of [qk.workerTree(treeId), qk.myLogs, qk.today, qk.tree(treeId), ["problem"],
+        qk.problems, qk.problemReports, qk.overview, ["work"], qk.bloom, qk.staffProgress, qk.alerts]) {
+        queryClient.invalidateQueries({ queryKey });
+      }
       // replace, not push: Back from the tree screen shouldn't reopen a submitted form.
       // ?saved=1 shows the "saved — scan the next tree" banner there.
       goToTree(true);
@@ -290,17 +293,12 @@ function TaskForm() {
     }
   }
 
-  /** A report's photos + a short Thai message, for the "send to LINE" button on the tree page. */
+  /** A report's photos + a short Thai message, for the "send to LINE" button on the tree page.
+   *  Since 042 a worker's report names no problem (the supervisor sorts it): tree, how bad, note. */
   function rememberReportForShare() {
     if (!taskDef) return;
-    const picker = taskDef.fields.find((f) => f.type === "problem_picker");
-    const picks = photoUrls(picker ? formData[picker.field_id] : undefined); // string | string[] → list
-    const names = picks.map((v) => {
-      const o = picker?.options?.find((x) => x.value === v);
-      return o ? t(o.label, "th") : v;
-    });
     const photos = taskDef.fields.filter((f) => f.type === "photo").flatMap((f) => photoUrls(formData[f.field_id]));
-    const lines = [fmt(t(dict.shareReportText, "th"), { tree: treeId, problems: names.join(", "), severity: String(formData.severity ?? "—") })];
+    const lines = [fmt(t(dict.shareReportText, "th"), { tree: treeId, severity: String(formData.severity ?? "—") })];
     if (typeof formData.note === "string" && formData.note.trim()) lines.push(formData.note.trim());
     saveShareReport({ treeId, text: lines.join("\n"), photos });
   }

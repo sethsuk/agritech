@@ -580,7 +580,9 @@ BEGIN
     RETURN jsonb_build_object('error', 'report_already_sorted');
   END IF;
   IF v_root.task_type IN ('problem_treat', 'problem_check') THEN
-    v_err := public.check_doers(p_form);
+    -- People already named on the record (or its recorder, when none were) may have been
+    -- deactivated since: fixing the product mustn't force rewriting who did the work (044).
+    v_err := public.check_new_doers(p_form, COALESCE(v_eff->'doers', jsonb_build_array(v_root.worker_id::text)));
     IF v_err IS NOT NULL THEN
       RETURN v_err;
     END IF;
@@ -755,6 +757,9 @@ BEGIN
     RETURN jsonb_build_object('error', 'not_found');
   END IF;
   PERFORM 1 FROM public.trees WHERE tree_id = v_set.tree_id FOR UPDATE;
+  -- Read the set again under the lock: a harvest that closed it a moment ago must not have
+  -- its close_reason overwritten with 'failed'.
+  SELECT * INTO v_set FROM public.sets WHERE set_id = p_set;
 
   IF p_failed THEN
     IF v_set.closed_at IS NOT NULL THEN

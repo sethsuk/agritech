@@ -19,8 +19,7 @@ export async function GET() {
   const catalog = defs.some((d) => needsCatalog(d.fields)) ? await loadCatalog(admin) : null;
   const hydrated = catalog ? defs.map((d) => ({ ...d, fields: hydrateFields(d.fields, catalog) })) : defs;
 
-  return NextResponse.json(hydrated, {
-    // Task definitions change only on a re-seed: let the browser reuse them for a while.
-    headers: { "Cache-Control": "private, max-age=300" },
-  });
+  // Not cached by the browser: the "Who did it" options list the farm's people, and a worker
+  // added a minute ago must be pickable (useTaskDefs keeps them in memory for 5 minutes).
+  return NextResponse.json(hydrated, { headers: { "Cache-Control": "private, no-store" } });
 }

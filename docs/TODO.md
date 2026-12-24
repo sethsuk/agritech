@@ -115,14 +115,18 @@ With Claude Code: `claude --worktree task-T-021` gives each session its own chec
   - Blocked by: —
   - Done when: `tests/sql/05` asserts no write policy; `api-gates.test.ts` passes; the e2e
     out-of-zone test passes; prod migrated with 043.
-- [ ] **T-100** Audit — correctness: doers on corrections, "Who did it" freshness, LINE text, stale screens, bloom count `area:sql` `size:M`
+- [x] **T-100** Audit — correctness: doers on corrections, "Who did it" freshness, LINE text, stale screens, bloom count `area:sql` `size:M`
   - Why: a record naming a since-deactivated worker can't be corrected; a new worker is missing
     from "Who did it" for minutes; the LINE message has an empty problem slot; some screens
     show old data after a save; the dashboard's "trees to check" count can cap at 1000.
-  - Files: `supabase/migrations/014_functions.sql`, `044_audit_fixes.sql`, `tests/sql/34_audit_fixes.sql`,
-    `app/api/task-definitions/route.ts`, `lib/client/queries.ts`, the task page, the sorting page,
-    `app/api/manager/overview/route.ts`, `app/api/manager/plans/route.ts`, `lib/i18n/dictionary.ts`
-  - Blocked by: —
+  - Files: `supabase/migrations/014_functions.sql`, `034_zone_spray_hardening.sql`, `044_audit_fixes.sql`,
+    `tests/sql/34_audit_fixes.sql`, `types/database.ts`, `app/api/task-definitions/route.ts`,
+    `lib/client/queries.ts`, the task page, the sorting page, the dashboard page,
+    `app/api/manager/overview/route.ts`, `app/api/manager/plans/route.ts`, `lib/i18n/dictionary.ts`,
+    the worker/staff create and edit screens (they refresh "Who did it")
+  - Blocked by: T-099 (stacked on it)
+  - Result: also `manager_set_failed` re-reads the set under the tree lock, and a zone spray
+    re-checks each treatment step under the lock. Prod needs 044 **before** this deploys.
 - [ ] **T-101** Audit — speed: fewer sequential round trips on the worker tree page `area:api` `size:S`
   - Files: `app/api/trees/[id]/route.ts`, `lib/server/stepProducts.ts`, `lib/qrLabel.ts`
   - Blocked by: —

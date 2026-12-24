@@ -834,6 +834,8 @@ export interface Database {
       /** 042: a supervisor sorts a report into problems (empty list = no problem found). */
       sort_problem_report: { Args: { p_report: string; p_actor: string; p_problems: { problem_type: string; severity: number }[]; p_note?: string | null; p_at?: string | null }; Returns: RpcResult };
       bloom_progress: { Args: { p_sides: string[] | null }; Returns: BloomProgressSide[] };
+      /** 044: the dashboard's "trees to check", per zone side. */
+      growth_check_counts: { Args: { p_sides: string[] | null }; Returns: { zone: string; side: string; trees: number }[] };
       /** 041: ribbons — one log + group per colour, one transaction. */
       submit_ribbon_tags: { Args: { p: Record<string, unknown> }; Returns: RpcResult };
       manager_set_action: { Args: { p_set: string; p_actor: string; p_action: string; p_note?: string | null }; Returns: RpcResult };
