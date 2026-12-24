@@ -127,9 +127,13 @@ With Claude Code: `claude --worktree task-T-021` gives each session its own chec
   - Blocked by: T-099 (stacked on it)
   - Result: also `manager_set_failed` re-reads the set under the tree lock, and a zone spray
     re-checks each treatment step under the lock. Prod needs 044 **before** this deploys.
-- [ ] **T-101** Audit — speed: fewer sequential round trips on the worker tree page `area:api` `size:S`
-  - Files: `app/api/trees/[id]/route.ts`, `lib/server/stepProducts.ts`, `lib/qrLabel.ts`
-  - Blocked by: —
+- [x] **T-101** Audit — speed: fewer sequential round trips on the worker tree page `area:api` `size:S`
+  - Files: `app/api/trees/[id]/route.ts`, `lib/server/stepProducts.ts`, `lib/qrLabel.ts`, `lib/auth/gate.ts`
+  - Blocked by: T-100 (stacked on it)
+  - Result: the tree page's lookups run in one parallel batch (≈7 → 4 sequential trips);
+    `getSession()` verifies the login token locally (`getClaims`, ES256 keys on both projects)
+    instead of an Auth round trip on every request, reading deactivation from `workers.active`;
+    the QR library loads only when a label is downloaded.
 - [ ] **T-102** Audit — cleanup: dead code, unused packages, out-of-date docs `area:docs` `size:S`
   - Files: `CLAUDE.md`, `docs/design-system.md`, `package.json`, `components/VarietyName.tsx`,
     `app/api/manager/todo-assignments/…`, `lib/i18n/dictionary.ts`, `lib/time.ts`,

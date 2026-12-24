@@ -1,8 +1,8 @@
-import QRCode from "qrcode";
-
 // Generates a printable label PNG (QR code + tree ID underneath) and triggers a download.
 // Runs entirely client-side via <canvas> — no server-side image rendering involved.
+// The QR library loads only when someone actually downloads a label, not with the page.
 export async function downloadTreeQrLabel(treeId: string, qrValue: string): Promise<void> {
+  const { default: QRCode } = await import("qrcode");
   const qrCanvas = document.createElement("canvas");
   await QRCode.toCanvas(qrCanvas, qrValue, { width: 480, margin: 2 });
 

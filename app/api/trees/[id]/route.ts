@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { requireFieldWork } from "@/lib/auth/gate";
-import { withNoProduct } from "@/lib/server/stepProducts";
+import { handsOnSteps, markNoProduct } from "@/lib/server/stepProducts";
 import type { GrowthStage, GrowthStageEvent, GrowthTarget, OpenSeason, CarePlanState, CareTodo, CaseTodo, DbTree, ProblemCaseState, SetState } from "@/types/database";
 
 // GET /api/trees/:id — look up an active tree by tree_id OR qr_code, plus its OPEN sets
@@ -12,6 +12,9 @@ import type { GrowthStage, GrowthStageEvent, GrowthTarget, OpenSeason, CarePlanS
 // And the bloom → harvest guide (041): the open season, what to look at (the tree before
 // ribbons, then each ribbon group) with its likely stage, the stage list, and this season's
 // stage history.
+/** A season ends after 200 days at the latest (041 open_seasons). */
+const SEASON_MAX_DAYS = 200;
+
 export async function GET(_req: Request, ctx: { params: Promise<{ id: string }> }) {
   const { id } = await ctx.params;
 
@@ -36,9 +39,11 @@ export async function GET(_req: Request, ctx: { params: Promise<{ id: string }> 
     .maybeSingle<DbTree>();
   if (!tree) return NextResponse.json({ error: "tree_not_found" }, { status: 404 });
 
+  // Everything else in ONE parallel batch — this is the page every scan opens, so each
+  // sequential round trip is felt on a farm phone.
   const [
     { data: sets }, { data: cases }, { data: todos }, { data: plans }, { data: planTodos },
-    { data: season }, { data: targets }, { data: stages },
+    { data: season }, { data: targets }, { data: stages }, { data: recentEvents }, { count: waitingReports }, handsOn,
   ] = await Promise.all([
     admin.from("set_state").select("*").eq("tree_id", tree.tree_id).is("closed_at", null)
       .order("bloom_date", { ascending: true }).returns<SetState[]>(),
@@ -53,20 +58,22 @@ export async function GET(_req: Request, ctx: { params: Promise<{ id: string }> 
     admin.from("open_seasons").select("*").eq("tree_id", tree.tree_id).maybeSingle<OpenSeason>(),
     admin.from("growth_targets").select("*").eq("tree_id", tree.tree_id).returns<GrowthTarget[]>(),
     admin.from("growth_stages").select("*").eq("active", true).order("sort").returns<GrowthStage[]>(),
+    // Stage history: the newest events of the last 200 days (a season's longest), narrowed to
+    // this season's below — so it needn't wait for the season row.
+    admin.from("growth_stage_events").select("*").eq("tree_id", tree.tree_id)
+      .gte("at", new Date(Date.now() - SEASON_MAX_DAYS * 86_400_000).toISOString())
+      .order("at", { ascending: false }).limit(100).returns<GrowthStageEvent[]>(),
+    // Reports on this tree still waiting for a supervisor to sort them (042): the tree page
+    // says so, so nobody reports the same thing again.
+    admin.from("problem_report_inbox").select("log_id", { count: "exact", head: true }).eq("tree_id", tree.tree_id),
+    handsOnSteps(admin),
   ]);
   // This season's stage history: everything since its first bloom.
-  const { data: stageEvents } = season
-    ? await admin.from("growth_stage_events").select("*").eq("tree_id", tree.tree_id)
-        .gte("at", season.bloom_at).order("at", { ascending: false }).limit(100).returns<GrowthStageEvent[]>()
-    : { data: [] as GrowthStageEvent[] };
-
-  // Reports on this tree still waiting for a supervisor to sort them (042): the tree page
-  // says so, so nobody reports the same thing again.
-  const { count: waitingReports } = await admin.from("problem_report_inbox")
-    .select("log_id", { count: "exact", head: true }).eq("tree_id", tree.tree_id);
+  const bloomAt = season ? Date.parse(season.bloom_at) : NaN;
+  const stageEvents = season ? (recentEvents ?? []).filter((e) => Date.parse(e.at) >= bloomAt) : [];
 
   return NextResponse.json({
-    tree, sets: sets ?? [], cases: cases ?? [], todos: await withNoProduct(admin, todos ?? []), waitingReports: waitingReports ?? 0,
+    tree, sets: sets ?? [], cases: cases ?? [], todos: markNoProduct(todos ?? [], handsOn), waitingReports: waitingReports ?? 0,
     plans: plans ?? [], planTodos: planTodos ?? [], staff: role !== "worker",
     season: season ?? null, growthTargets: targets ?? [], stages: stages ?? [], stageEvents: stageEvents ?? [],
   });
