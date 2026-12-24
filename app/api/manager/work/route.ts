@@ -4,20 +4,11 @@ import { fetchAll } from "@/lib/supabase/fetchAll";
 import { actionableTodos } from "@/lib/derived/todos";
 import { loadCatalog } from "@/lib/server/taskDefs";
 import { personName } from "@/lib/personName";
-import { addDays, bkkDate, isRealDate, todayBkk } from "@/lib/time";
+import { addDays, bkkDate, bkkDayStart as dayStart, isRealDate, mondayOf, todayBkk } from "@/lib/time";
 import { zoneKey } from "@/lib/treeId";
 import { withScope } from "@/lib/auth/scope";
 import type { CaseTodo } from "@/types/database";
 import type { WorkReport } from "@/lib/client/queries";
-
-/** Bangkok day → the instant it starts (UTC+7, no daylight saving). */
-const dayStart = (day: string) => `${day}T00:00:00+07:00`;
-
-/** Monday of the Bangkok calendar week containing `day`. */
-function mondayOf(day: string): string {
-  const dow = (new Date(`${day}T12:00:00Z`).getUTCDay() + 6) % 7; // Monday = 0
-  return addDays(day, -dow);
-}
 
 /**
  * GET /api/manager/work?date=YYYY-MM-DD&span=day|week — the supervisor's "daily work"

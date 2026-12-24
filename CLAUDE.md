@@ -123,13 +123,14 @@ The farm is a closed system, so the owner accepts both.
   `sync_set`, `set_available_at`, `dashboard_snapshot`; (`016`) `rollup_apply`, `rollup_rebuild`,
   `fruit_by_grade`; (`024`, `025`) problems — see "Problems" below. Migrations from `015` on are additive and re-runnable (`IF NOT EXISTS`, self
   backfilling) — prefer that over editing old table migrations, so deployed DBs never need a wipe.
-  `018_security_hardening.sql` must run after every migration that creates functions (later
-  ones like `019` only add columns) on every `db:migrate`: it pins `search_path` on every
-  function in `public` (a `CREATE OR REPLACE` resets it, so it must re-run after 013/014/016),
-  restricts all RLS policies to `TO authenticated`, and revokes anon/`worker_zones` access to the RLS
-  helper functions. New functions are covered automatically; `tests/sql/05_*` fails if one isn't.
-  Write new RLS policies `TO authenticated` and new RPCs with `REVOKE EXECUTE … FROM PUBLIC, anon,
-  authenticated` (see the end of 014).
+  `018_security_hardening.sql` re-runs on every `db:migrate`: it pins `search_path` on every
+  function in `public`, restricts all RLS policies to `TO authenticated`, and revokes
+  anon/`worker_zones` access to the RLS helper functions. But migrations run in file order, so
+  018 runs *before* 024 onwards, and a later `CREATE OR REPLACE` resets a pin 018 set — **every
+  new function must declare `SET search_path = public, pg_temp` itself** (every one from 024 on
+  does); `tests/sql/05_*` is the backstop and fails if one doesn't. Write new RLS policies
+  `TO authenticated` (and only `FOR SELECT` — see 043) and new RPCs with `REVOKE EXECUTE … FROM
+  PUBLIC, anon, authenticated` (see the end of 014).
 - `docs/PLAN.md` describes an **earlier iteration** of the data model (and `prisma/schema.prisma`,
   now deleted, described the same dead design). Don't use it as a reference for the current schema.
 - `docs/durian_build_spec.md`, `docs/durian_schema.md`, and `docs/durian_system_docs.md` document the
@@ -252,8 +253,8 @@ This is the core domain flow and spans several files:
 4. Submitting calls `POST /api/submit-log` (`app/api/submit-log/route.ts`), which verifies the
    token, enforces the server's earlier photo decision, runs `lib/validation/index.ts` (see
    Validation engine below), then calls the **`submit_task_log` RPC**. That Postgres function
-   inserts the log *and every consequence in one transaction*: bloom → create the set (refusing a
-   ribbon colour already open on the tree); fruit count / harvest → check the set is open on this
+   inserts the log *and every consequence in one transaction*: ribbons → one set per colour
+   (refusing a colour already open on the tree; 041); fruit count / harvest → check the set is open on this
    tree, refuse a recount above what remains, flag an over-harvest; pest moderate/severe, fraud
    flags and over-harvests → `alerts` rows; then `sync_set()`. There are no fire-and-forget side
    effects (they used to be, and could be lost when Vercel froze the function after responding).
@@ -353,13 +354,17 @@ rows (a client `.range(0, 9999)` can't raise it). For a list that can exceed 100
 
 ### Sets — bloom → fruit count → harvest
 
-A set is one bloom wave on one tree, identified in the field by a ribbon colour. `sets` holds only
-identity and lifecycle dates; every count is derived (`set_state`). At most one **open** set per
-ribbon colour per tree (partial unique index), so a harvest always maps to exactly one set.
-- **Bloom** (`bloom_log_v1`) creates the set; harvest window = bloom date + variety ripening days
-  (`maturation_days()`) ± 7.
+A set is one ribbon group on one tree ("group" on screen), identified in the field by its ribbon
+colour. `sets` holds only identity and lifecycle dates; every count is derived (`set_state`). At
+most one **open** set per ribbon colour per tree (partial unique index), so a harvest always maps
+to exactly one set.
+- **Ribbons** (`ribbon_tag_v1`, since `041`) create the sets, one per colour; the season's
+  **first bloom** (`bloom_log_v1`) creates none. Harvest window = the season's first-bloom date
+  + variety ripening days (`maturation_days()`) … +15 days. Sets from before 041 were created
+  by a bloom log (window ± 7 days) and keep their dates. See "Bloom → harvest guide" below.
 - **Fruit count** (`fruit_count_v1`, repeatable) records fruit still on the tree; it can only go
-  down. `remaining` = latest count (or bloom flowers) − harvested since that count.
+  down. `remaining` = latest count (or the ribbon count, `set_start_count()`) − harvested since
+  that count.
   `set_available_at(set, at, exclude)` is the ONE definition of "available", used by submit
   (fruit-count ceiling, over-harvest flag) and by corrections, which re-apply the same rules as
   they were at the record's time (and re-sync the over-harvest and pest alerts both ways).
@@ -448,7 +453,8 @@ lifecycle in `problem_cases`, everything else derived. At most one live case per
 - **Nobody is assigned a problem** (farm, Dec 2026: the supervisor directs the work in
   person; "take this problem" and the case assignee were removed in `042`'s PR). The
   `036`/`037` tables and views (`problem_case_assignments`, `worker_problem_load`) stay,
-  unused; `todo_assignments` still holds zone watering to-dos (`zone:` keys). The dashboard's
+  unused, and so does `todo_assignments` (zone watering to-dos; its route and the "assigned to
+  you" marks were removed in the Dec 2026 audit — prod had no rows). The dashboard's
   overdue list is grouped by zone side.
   Alerts have no "Seen" button any more (owner); old `reviewed` alerts stay on the Open tab.
 - **Manager screens** (`025_problem_reports.sql`): `/problems` (list from `problem_case_list`:

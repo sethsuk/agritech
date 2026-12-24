@@ -29,8 +29,8 @@ export function DueLabel({ todo }: { todo: Pick<CaseTodo, "due_date" | "overdue"
  * "draft" mark until the farm confirms the step.
  */
 export function CaseTodoLink({
-  todo, href, title, assigned,
-}: { todo: CaseTodo; href: string; title?: string; assigned?: boolean }) {
+  todo, href, title,
+}: { todo: CaseTodo; href: string; title?: string }) {
   const { lang, tr } = useT();
   return (
     <Link
@@ -47,7 +47,6 @@ export function CaseTodoLink({
         </span>
         <span className="mt-1 flex flex-wrap gap-x-3 text-sm">
           <DueLabel todo={todo} />
-          {assigned && <span className="font-semibold text-status-ink">👤 {tr("todoAssignedToYou")}</span>}
           {!todo.confirmed && <span className="text-muted">📝 {tr("stepDraftBadge")}</span>}
         </span>
       </span>

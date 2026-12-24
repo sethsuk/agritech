@@ -278,13 +278,12 @@ function TaskForm() {
         // Closed or retracted meanwhile: nothing to log against any more.
         toast.error(errorMessage(body, lang), { duration: 6000 });
         queryClient.invalidateQueries({ queryKey: qk.workerTree(treeId) });
-      } else if (["ribbon_in_use", "set_not_open", "fruit_count_exceeds_remaining", "empty_harvest", "problem_already_open", "problem_already_reported"].includes(body.error)) {
+      } else if (["ribbon_in_use", "set_not_open", "fruit_count_exceeds_remaining", "empty_harvest"].includes(body.error)) {
         const field = body.error === "ribbon_in_use" ? (taskDef.task_type === "ribbon_tag" ? "ribbon_counts" : "color")
           : body.error === "fruit_count_exceeds_remaining" ? "fruit_count"
-          : body.error === "empty_harvest" ? "grade_counts"
-          : body.error === "problem_already_open" || body.error === "problem_already_reported" ? "problem_type" : "set_id";
+          : body.error === "empty_harvest" ? "grade_counts" : "set_id";
         showFieldError(field, errorMessage(body, lang));
-        if (body.error === "set_not_open" || body.error === "problem_already_reported") queryClient.invalidateQueries({ queryKey: qk.workerTree(treeId) });
+        if (body.error === "set_not_open") queryClient.invalidateQueries({ queryKey: qk.workerTree(treeId) });
       } else {
         toast.error(errorMessage(body, lang), { duration: 6000 });
       }
