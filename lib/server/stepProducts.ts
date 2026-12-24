@@ -38,3 +38,19 @@ export function logHidesProduct(
     ? stepHidesProduct(admin, { stepId: row.plan_step_id, planStep: true })
     : stepHidesProduct(admin, { stepId: row?.step_id, planStep: false });
 }
+
+/**
+ * case_todos rows carry a step's suggested products but not whether it is a hands-on step
+ * (`problem_steps.no_product`). Mark those, so a screen says "no medicine for this step"
+ * instead of showing nothing — the farm read the empty spot as "the app doesn't say which
+ * medicine" (Dec 2026: base rot opens the base on day 0 and treats the wound on day 7).
+ */
+export async function withNoProduct<T extends { step_id: string | null }>(
+  admin: SupabaseClient, todos: T[],
+): Promise<(T & { no_product: boolean })[]> {
+  if (todos.length === 0) return [];
+  const { data } = await admin.from("problem_steps").select("step_id").eq("no_product", true)
+    .returns<{ step_id: string }[]>();
+  const handsOn = new Set((data ?? []).map((s) => s.step_id));
+  return todos.map((t) => ({ ...t, no_product: t.step_id !== null && handsOn.has(t.step_id) }));
+}

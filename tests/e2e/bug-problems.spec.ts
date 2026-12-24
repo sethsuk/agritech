@@ -98,18 +98,35 @@ test.describe("problems", () => {
     await expect(boss.getByTestId("report-card")).toContainText("ใบเหลือง รากดำ");
     await expect(boss.getByTestId("sort-submit")).toBeDisabled();
     await boss.getByTestId("sort-type-0").selectOption("root_rot");
+    // Picking a problem shows its plan and medicine at once (farm, Dec 2026): root rot's day 0
+    // is hands-on (says so), day 7 suggests products.
+    const rootPlan = boss.getByTestId("sort-row").nth(0).getByTestId("plan-preview-treat");
+    await expect(rootPlan.first()).toContainText(th("dayN", { n: 0 }));
+    await expect(rootPlan.first().getByTestId("step-no-product")).toContainText(th("stepNoProduct"));
+    await expect(rootPlan.nth(1).getByTestId("product-chips")).toBeVisible();
     await boss.getByTestId("sort-add-row").click();
     await boss.getByTestId("sort-type-1").selectOption("thrips");
     await boss.getByTestId("sort-sev-1-2").click();
     await boss.getByTestId("sort-submit").click();
     await expect(boss.getByText(th("sortDoneToast", { n: 2 }))).toBeVisible();
     await expect(boss.getByTestId("report-sorted")).toContainText(th("sortedInto", { n: 2 }));
+    await expect(boss.getByTestId("report-sorted").getByTestId("plan-preview")).toHaveCount(2);
 
     const { data: cases } = await admin.from("problem_case_state").select("problem_type_id, severity").eq("tree_id", tree).order("problem_type_id");
     expect(cases).toEqual([{ problem_type_id: "root_rot", severity: 3 }, { problem_type_id: "thrips", severity: 2 }]);
     const { count } = await admin.from("alerts").select("alert_id", { count: "exact", head: true })
       .eq("triggered_by_log_id", rep!.log_id).in("status", ["open", "reviewed"]);
     expect(count).toBe(0);
+
+    // The supervisor's tree page: each problem's next treatment and its medicine.
+    await go(boss, `/trees/${tree}`);
+    const next = boss.getByTestId("tree-next-treat");
+    await expect(next).toHaveCount(2);
+    await expect(next.getByTestId("step-no-product")).toHaveCount(1);
+    await expect(next.getByTestId("product-chips")).toHaveCount(1);
+    // "My work": the tree's thrips treatment shows its products too.
+    await go(boss, "/today");
+    await expect(boss.getByTestId("today-problem-tree").filter({ hasText: tree }).getByTestId("product-chips")).toBeVisible();
     await boss.context().close();
 
     // Back on the worker's phone: the problems are on the tree, the waiting note is gone.

@@ -9,14 +9,16 @@ import { BackLink } from "@/components/BackLink";
 import { ErrorState } from "@/components/QueryState";
 import { InfoTip } from "@/components/InfoTip";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
+import { PlanPreview } from "@/components/manager/PlanPreview";
 import { api, errorBody } from "@/lib/client/api";
-import { qk, useProblemReport, type ProblemReportDetail } from "@/lib/client/queries";
+import { qk, useProblemReport, useTaskDefs, type ProblemReportDetail } from "@/lib/client/queries";
 import { errorMessage } from "@/lib/i18n/labels";
 import { useT } from "@/lib/i18n/LanguageContext";
 import { t } from "@/lib/i18n/t";
 import { photoUrls } from "@/lib/photoValue";
 import { formatDateTime } from "@/lib/time";
 import { zoneKey } from "@/lib/treeId";
+import type { DbTaskDefinition, TaskFieldOption } from "@/types/database";
 
 type Row = { problemType: string; severity: number };
 const MAX_ROWS = 10;
@@ -25,12 +27,15 @@ const MAX_ROWS = 10;
  * Sort one worker report (farm, Dec 2026: workers can't diagnose, they only report). The
  * supervisor looks at the photos and turns the report into one or more problems — each row
  * opens a case and starts its plan now, or joins the case already live on the tree — or
- * marks it "no problem found". All or nothing (sort_problem_report, 042).
+ * marks it "no problem found". All or nothing (sort_problem_report, 042). Each picked problem
+ * shows its plan and medicine right away (PlanPreview), and so does each sorted one.
  */
 export default function SortReportPage() {
   const { logId } = useParams<{ logId: string }>();
   const { tr } = useT();
   const detail = useProblemReport(logId);
+  // The treat form's product options carry each product's photo, name and shelf hint.
+  const products = treatProducts(useTaskDefs().data);
 
   if (detail.isPending) {
     return <div className="mx-auto max-w-3xl space-y-3 px-4 py-6">{[1, 2, 3].map((i) => <div key={i} className="h-24 animate-pulse rounded-lg bg-surface-alt" />)}</div>;
@@ -44,7 +49,7 @@ export default function SortReportPage() {
       <BackLink fallback="/problems" />
       <h1 className="mb-4 text-xl font-bold text-ink">🩺 {tr("sortReportTitle")}</h1>
       <ReportCard d={d} />
-      {d.review ? <Sorted d={d} /> : <SortForm d={d} logId={logId} />}
+      {d.review ? <Sorted d={d} products={products} /> : <SortForm d={d} logId={logId} products={products} />}
     </div>
   );
 }
@@ -94,7 +99,26 @@ function ReportCard({ d }: { d: ProblemReportDetail }) {
   );
 }
 
-function SortForm({ d, logId }: { d: ProblemReportDetail; logId: string }) {
+function treatProducts(defs: DbTaskDefinition[] | undefined): TaskFieldOption[] {
+  return defs?.find((x) => x.task_type === "problem_treat")?.fields.find((f) => f.type === "product_picker")?.options ?? [];
+}
+
+/** A problem's plan, or — when it is already live on the tree — a link to that case's plan. */
+function RowPlan({ d, problemType, products }: { d: ProblemReportDetail; problemType: string; products: TaskFieldOption[] }) {
+  const { tr } = useT();
+  const live = d.liveCases.find((c) => c.problem_type_id === problemType);
+  if (live) {
+    return (
+      <Link href={`/problems/${live.case_id}`} data-testid="sort-live-plan"
+        className="mt-3 inline-flex min-h-11 items-center text-sm font-semibold text-primary-ink hover:underline">
+        {tr("seeCasePlan")}
+      </Link>
+    );
+  }
+  return <PlanPreview steps={(d.steps ?? []).filter((s) => s.problem_type_id === problemType)} options={products} />;
+}
+
+function SortForm({ d, logId, products }: { d: ProblemReportDetail; logId: string; products: TaskFieldOption[] }) {
   const { lang, tr } = useT();
   const queryClient = useQueryClient();
   const start = d.report.severity ?? 2;
@@ -157,6 +181,7 @@ function SortForm({ d, logId }: { d: ProblemReportDetail; logId: string }) {
                 </button>
               ))}
             </div>
+            {row.problemType && <RowPlan d={d} problemType={row.problemType} products={products} />}
             {rows.length > 1 && (
               <button type="button" onClick={() => setRows((rs) => rs.filter((_, j) => j !== i))}
                 className="mt-2 min-h-11 text-sm text-warning-ink hover:underline">✕ {tr("sortRemoveRow")}</button>
@@ -191,7 +216,7 @@ function SortForm({ d, logId }: { d: ProblemReportDetail; logId: string }) {
   );
 }
 
-function Sorted({ d }: { d: ProblemReportDetail }) {
+function Sorted({ d, products }: { d: ProblemReportDetail; products: TaskFieldOption[] }) {
   const { lang, tr } = useT();
   const r = d.review!;
   const typeOf = new Map(d.problemTypes.map((p) => [p.problem_type_id, p]));
@@ -203,7 +228,7 @@ function Sorted({ d }: { d: ProblemReportDetail }) {
       <p className="mt-1 text-xs text-muted">{formatDateTime(r.at, lang)}{r.actor_name ? ` · ${r.actor_name}` : ""}</p>
       {r.note && <p className="mt-2 text-sm text-body">“{r.note}”</p>}
       {d.cases.length > 0 && (
-        <ul className="mt-3 space-y-1">
+        <ul className="mt-3 space-y-4">
           {d.cases.map((c) => {
             const p = typeOf.get(c.problem_type_id);
             return (
@@ -211,6 +236,7 @@ function Sorted({ d }: { d: ProblemReportDetail }) {
                 <Link href={`/problems/${c.case_id}`} className="inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-primary-ink hover:underline">
                   <span aria-hidden>{p?.icon}</span>{p ? t({ th: p.name_th, my: p.name_my, en: p.name_en }, lang) : c.problem_type_id} →
                 </Link>
+                <PlanPreview steps={(d.steps ?? []).filter((s) => s.problem_type_id === c.problem_type_id)} options={products} />
               </li>
             );
           })}

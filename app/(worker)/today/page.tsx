@@ -8,7 +8,7 @@ import { t } from "@/lib/i18n/t";
 import { useT } from "@/lib/i18n/LanguageContext";
 import { errorMessage } from "@/lib/i18n/labels";
 import { api, errorBody } from "@/lib/client/api";
-import { invalidateSprayedTrees, qk, useToday, useZoneSprays, type Today, type TodayTodo, type ZoneSprayRow } from "@/lib/client/queries";
+import { invalidateSprayedTrees, qk, useTaskDefs, useToday, useZoneSprays, type Today, type TodayTodo, type ZoneSprayRow } from "@/lib/client/queries";
 import { zoneKey } from "@/lib/treeId";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { formatDateTime } from "@/lib/time";
@@ -16,6 +16,7 @@ import { WorkerHeader } from "@/components/worker/WorkerHeader";
 import { TreeIdForm } from "@/components/worker/TreeIdForm";
 import { useOpenTree } from "@/lib/client/useOpenTree";
 import { DueLabel } from "@/components/worker/CaseTodoLink";
+import { StepProducts } from "@/components/worker/ProductChips";
 import { PlanDueLabel } from "@/components/worker/PlanTodoLink";
 import type { GrowthNudgeTree, TodayPlanTree } from "@/types/database";
 import { RIBBON_SWATCH } from "@/lib/ribbons";
@@ -132,9 +133,12 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 }
 
 
-/** A problem tree with work due: every problem's next step on it. Tapping opens the tree. */
+/** A problem tree with work due: every problem's next step on it, a treatment with the
+ *  products it suggests (or that it uses none). Tapping opens the tree. */
 function TreeTodosRow({ group: g, pinned }: { group: TreeGroup<TodayTodo>; pinned: boolean }) {
   const { lang, tr } = useT();
+  const products = useTaskDefs().data?.find((d) => d.task_type === "problem_treat")
+    ?.fields.find((f) => f.type === "product_picker")?.options ?? [];
   return (
     <Link
       href={`/tree/${g.treeId}`}
@@ -163,6 +167,12 @@ function TreeTodosRow({ group: g, pinned }: { group: TreeGroup<TodayTodo>; pinne
                 {tr(td.kind === "treat" ? "todoTreat" : "todoCheck")}: {t({ th: td.action_th, my: td.action_my, en: td.action_en }, lang)}
               </span>
               <span className="text-sm"><DueLabel todo={td} /></span>
+              {/* Inside the row's link: photos don't zoom here, a tap opens the tree. */}
+              {td.kind === "treat" && (
+                <span className="mt-1 block">
+                  <StepProducts noProduct={td.no_product} productIds={td.suggested_products} options={products} zoomable={false} />
+                </span>
+              )}
             </span>
           </li>
         ))}

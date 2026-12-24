@@ -329,6 +329,9 @@ export interface DbProblemStep {
   no_product: boolean;
 }
 
+/** A plan step as the sorting page previews it (no `active`: only active steps are sent). */
+export type ProblemPlanStep = Omit<DbProblemStep, "active">;
+
 /** problem_case_state — a case plus its derived severity, last outcome and counts. */
 export interface ProblemCaseState extends DbProblemCase {
   zone: string;
@@ -374,6 +377,9 @@ export interface CaseTodo {
   done: boolean;
   overdue: boolean;
   due_today: boolean;
+  /** A hands-on treat step (040 `problem_steps.no_product`) — not in the view; the APIs add it
+   *  (`withNoProduct`, lib/server/stepProducts.ts) so screens can say "no medicine this step". */
+  no_product?: boolean;
 }
 
 /** zone_sprays (031) — one spray for a row range of a zone side, logged without scanning. */

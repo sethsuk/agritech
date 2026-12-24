@@ -5,11 +5,13 @@ import { treeInScope } from "@/lib/auth/scope";
 import { plantedDateProblem, todayBkk } from "@/lib/time";
 import { canonicalVariety } from "@/lib/i18n/varieties";
 import { TREE_LOCATION_MAX_ACCURACY_M } from "@/lib/geo";
-import type { DbTree } from "@/types/database";
+import type { CaseTodo, DbTree } from "@/types/database";
+import { withNoProduct } from "@/lib/server/stepProducts";
 import { personName } from "@/lib/personName";
 
 // GET   /api/manager/trees/:treeId — tree + live status + every set (with derived
-//       counts) + recent logs (corrections applied, voids removed) + open alerts + problem cases.
+//       counts) + recent logs (corrections applied, voids removed) + open alerts + problem cases
+//       (each live one with its next treatment and the products it suggests).
 // PATCH /api/manager/trees/:treeId — edit variety / planted date / GPS, or retire.
 
 export async function GET(_request: Request, ctx: { params: Promise<{ treeId: string }> }) {
@@ -19,7 +21,7 @@ export async function GET(_request: Request, ctx: { params: Promise<{ treeId: st
   const { admin } = gate;
   if (!(await treeInScope(admin, treeId, gate.scope))) return NextResponse.json({ error: "not_found" }, { status: 404 });
 
-  const [tree, summary, sets, recentLogs, openAlerts, cases, plans, planTodos] = await Promise.all([
+  const [tree, summary, sets, recentLogs, openAlerts, cases, plans, planTodos, treats] = await Promise.all([
     admin.from("trees").select("*").eq("tree_id", treeId).maybeSingle(),
     admin.from("tree_summary").select("*").eq("tree_id", treeId).maybeSingle(),
     admin.from("set_state").select("*").eq("tree_id", treeId).order("bloom_date", { ascending: false }),
@@ -41,6 +43,9 @@ export async function GET(_request: Request, ctx: { params: Promise<{ treeId: st
     // Open care plans (030) and their steps.
     admin.from("care_plan_state").select("*").eq("tree_id", treeId).eq("status", "open"),
     admin.from("care_todos").select("*").eq("tree_id", treeId).order("sort_order"),
+    // The treatments still to do on the tree's cases, soonest first.
+    admin.from("case_todos").select("*").eq("tree_id", treeId).eq("kind", "treat").eq("done", false)
+      .order("due_date").order("day_offset").returns<CaseTodo[]>(),
   ]);
 
   if (!tree.data) return NextResponse.json({ error: "tree_not_found" }, { status: 404 });
@@ -59,6 +64,8 @@ export async function GET(_request: Request, ctx: { params: Promise<{ treeId: st
     recentLogs: recentLogs.data ?? [],
     openAlerts: openAlerts.data ?? [],
     cases: cases.data ?? [],
+    // One per case: what to treat next and with what (farm, Dec 2026: "which medicine?").
+    nextTreats: await withNoProduct(admin, (treats.data ?? []).filter((t, i, all) => all.findIndex((x) => x.case_id === t.case_id) === i)),
     plans: plans.data ?? [],
     planTodos: planTodos.data ?? [],
     // Who logged it: a note is their own words, often in their own language (farm, Dec 2026).
