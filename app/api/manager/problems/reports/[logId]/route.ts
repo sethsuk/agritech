@@ -3,12 +3,13 @@ import { z } from "zod";
 import { requireStaff } from "@/lib/auth/gate";
 import { itemInScope } from "@/lib/auth/scope";
 import { personName } from "@/lib/personName";
-import type { ProblemCaseState, ProblemReportInboxRow } from "@/types/database";
+import type { ProblemCaseState, ProblemPlanStep, ProblemReportInboxRow } from "@/types/database";
 
 /**
  * GET  /api/manager/problems/reports/:logId — one worker report to sort (042): the report,
  *      its review if it was already sorted (and the cases it became), the problems already
- *      live on the tree, and the problem list.
+ *      live on the tree, the problem list, and every problem's plan (its steps and the
+ *      products they suggest — shown as soon as a problem is picked, farm, Dec 2026).
  * POST /api/manager/problems/reports/:logId — sort it: { problems: [{ problemType, severity }],
  *      note? }. An empty list = "no problem found". All or nothing (sort_problem_report).
  */
@@ -25,7 +26,7 @@ export async function GET(_request: Request, ctx: { params: Promise<{ logId: str
     .eq("log_id", logId).maybeSingle();
   if (!log || log.task_type !== "problem_report") return NextResponse.json({ error: "not_found" }, { status: 404 });
 
-  const [review, linked, live, problemTypes] = await Promise.all([
+  const [review, linked, live, problemTypes, steps] = await Promise.all([
     admin.from("problem_report_reviews").select("outcome, at, note, users(display_name, display_name_en)")
       .eq("report_log_id", logId).maybeSingle(),
     admin.from("problem_case_reports").select("case_id, problem_cases(problem_type_id)").eq("report_log_id", logId),
@@ -34,6 +35,9 @@ export async function GET(_request: Request, ctx: { params: Promise<{ logId: str
       .returns<Pick<ProblemCaseState, "case_id" | "problem_type_id" | "name_th" | "name_my" | "name_en" | "icon" | "severity" | "status">[]>(),
     admin.from("problem_types").select("problem_type_id, problem_group, name_th, name_my, name_en, icon")
       .eq("active", true).order("sort_order"),
+    admin.from("problem_steps").select("step_id, problem_type_id, kind, day_offset, action_th, action_my, action_en, suggested_products, confirmed, no_product")
+      .eq("active", true).order("problem_type_id").order("day_offset").order("kind", { ascending: false })
+      .returns<ProblemPlanStep[]>(),
   ]);
   const severity = typeof log.form_data?.severity === "string" && /^[1-4]$/.test(log.form_data.severity) ? Number(log.form_data.severity) : null;
   const r = review.data as unknown as { outcome: "cases" | "no_problem"; at: string; note: string | null; users: { display_name: string; display_name_en: string | null } | null } | null;
@@ -47,6 +51,7 @@ export async function GET(_request: Request, ctx: { params: Promise<{ logId: str
     })),
     liveCases: live.data ?? [],
     problemTypes: problemTypes.data ?? [],
+    steps: steps.data ?? [],
   });
 }
 

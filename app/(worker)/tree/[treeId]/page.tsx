@@ -14,7 +14,7 @@ import { zoneKey } from "@/lib/treeId";
 import { WorkerHeader } from "@/components/worker/WorkerHeader";
 import { ErrorState } from "@/components/QueryState";
 import { CaseTodoLink, caseTodoHref } from "@/components/worker/CaseTodoLink";
-import { ProductChips } from "@/components/worker/ProductChips";
+import { StepProducts } from "@/components/worker/ProductChips";
 import { actionableTodos, nextUpcomingTodo } from "@/lib/derived/todos";
 import { t } from "@/lib/i18n/t";
 import { formatDate } from "@/lib/time";
@@ -295,7 +295,7 @@ function ProblemsSection({
                   {treat && check && caseDue.map((td) => (
                     <div key={td.todo_key} className="space-y-2">
                       <CaseTodoLink todo={td} href={caseTodoHref(td, { treat, check })} />
-                      {td.kind === "treat" && <ProductChips productIds={td.suggested_products} options={productOptions} />}
+                      {td.kind === "treat" && <StepProducts noProduct={td.no_product} productIds={td.suggested_products} options={productOptions} />}
                     </div>
                   ))}
                   {caseDue.length === 0 && (

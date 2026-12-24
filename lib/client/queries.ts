@@ -7,7 +7,7 @@
 import { useQuery, keepPreviousData, type QueryClient } from "@tanstack/react-query";
 import { api } from "./api";
 import type { Side } from "@/lib/treeId";
-import type { BloomProgressSide, DbZoneSpray, ProblemReportInboxRow, ZoneProblemProgress, GrowthNudgeTree, GrowthStage, GrowthStageEvent, GrowthTarget, OpenSeason, TodayPlanTree, AlertCategory, AlertStatus, AlertTier, CarePlanState, CareTodo, CaseTodo, DbAlert, DbProblemCaseAction, DbProblemType, DbTaskDefinition, DbTree, EffectiveTaskLog, ProblemCaseListRow, ProblemCaseLog, ProblemCaseState, SetState, TreeSummary, UserRole, ValidationStatus, WorkerLanguage, WorkerProblemTimeliness, WorkerTrustTier, ZoneTodo } from "@/types/database";
+import type { BloomProgressSide, DbZoneSpray, ProblemReportInboxRow, ZoneProblemProgress, GrowthNudgeTree, GrowthStage, GrowthStageEvent, GrowthTarget, OpenSeason, TodayPlanTree, AlertCategory, AlertStatus, AlertTier, CarePlanState, CareTodo, CaseTodo, DbAlert, DbProblemCaseAction, DbProblemType, DbTaskDefinition, DbTree, EffectiveTaskLog, ProblemCaseListRow, ProblemCaseLog, ProblemCaseState, ProblemPlanStep, SetState, TreeSummary, UserRole, ValidationStatus, WorkerLanguage, WorkerProblemTimeliness, WorkerTrustTier, ZoneTodo } from "@/types/database";
 import type { WorkerReliability } from "@/lib/derived/reliability";
 
 export const qk = {
@@ -223,6 +223,8 @@ export interface TreeDetail {
   openAlerts: Pick<DbAlert, "alert_id" | "tier" | "category" | "subtype" | "created_at">[];
   cases: Pick<ProblemCaseListRow, "case_id" | "problem_type_id" | "name_th" | "name_my" | "name_en" | "icon" | "status"
     | "severity" | "opened_at" | "closed_at" | "overdue_count" | "next_due">[];
+  /** Each case's next treatment still to do (its products, or `no_product`). */
+  nextTreats: CaseTodo[];
   /** The tree's open care plans (030) and their steps. */
   plans: CarePlanState[];
   planTodos: CareTodo[];
@@ -335,6 +337,8 @@ export interface ProblemReportDetail {
   cases: { case_id: string; problem_type_id: string }[];
   liveCases: Pick<ProblemCaseState, "case_id" | "problem_type_id" | "name_th" | "name_my" | "name_en" | "icon" | "severity" | "status">[];
   problemTypes: Pick<DbProblemType, "problem_type_id" | "problem_group" | "name_th" | "name_my" | "name_en" | "icon">[];
+  /** Every active problem's plan steps, in plan order — previewed under each picked problem. */
+  steps: ProblemPlanStep[];
 }
 
 export function useProblemReport(logId: string) {

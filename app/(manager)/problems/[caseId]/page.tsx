@@ -20,7 +20,7 @@ import { FieldValue } from "@/components/FieldValue";
 import { InfoTip } from "@/components/InfoTip";
 import { PhotoCapture } from "@/components/worker/PhotoCapture";
 import { DueLabel } from "@/components/worker/CaseTodoLink";
-import { ProductChips } from "@/components/worker/ProductChips";
+import { StepProducts } from "@/components/worker/ProductChips";
 import { CaseStatusBadge } from "@/components/manager/CaseStatusBadge";
 import type { DbTaskDefinition } from "@/types/database";
 import { personName } from "@/lib/personName";
@@ -243,8 +243,10 @@ function Todos({ d, defs, live }: { d: ProblemDetail; defs: DbTaskDefinition[] |
                     <DueLabel todo={td} />
                     {!td.confirmed && <span className="text-muted">📝 {tr("stepDraftBadge")}</span>}
                   </p>
-                  {td.suggested_products.length > 0 && (
-                    <div className="mt-2"><ProductChips productIds={td.suggested_products} options={productOptions} /></div>
+                  {(td.suggested_products.length > 0 || (td.kind === "treat" && td.no_product)) && (
+                    <div className="mt-2">
+                      <StepProducts noProduct={td.kind === "treat" && td.no_product} productIds={td.suggested_products} options={productOptions} />
+                    </div>
                   )}
                 </div>
               </div>

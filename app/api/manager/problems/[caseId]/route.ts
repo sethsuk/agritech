@@ -3,6 +3,8 @@ import { z } from "zod";
 import { requireStaff } from "@/lib/auth/gate";
 import { itemInScope } from "@/lib/auth/scope";
 import { isOwnPhotoUrl } from "@/lib/server/photos";
+import { withNoProduct } from "@/lib/server/stepProducts";
+import type { CaseTodo } from "@/types/database";
 
 /**
  * GET   /api/manager/problems/:caseId — one case: its state, every live log (report,
@@ -46,7 +48,7 @@ export async function GET(_request: Request, ctx: { params: Promise<{ caseId: st
     logs: [...(logs.data ?? []), ...(sourceLogs ?? []).map((l) => ({ ...l, step_id: null }))]
       .sort((a, b) => a.submitted_at.localeCompare(b.submitted_at)),
     actions: actions.data ?? [],
-    todos: todos.data ?? [],
+    todos: await withNoProduct(admin, (todos.data ?? []) as CaseTodo[]),
     problemTypes: problemTypes.data ?? [],
   });
 }

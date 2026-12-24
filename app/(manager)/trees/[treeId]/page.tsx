@@ -26,7 +26,8 @@ import { t } from "@/lib/i18n/t";
 import { GpsField, PlantedDateField, VarietyField, varietyFromStored, varietyOf, type VarietyValue } from "@/components/manager/TreeFields";
 import { StartPlanForm } from "@/components/manager/StartPlanForm";
 import { GrowthPanel } from "@/components/manager/GrowthPanel";
-import type { CarePlanState, CareTodo, SetState } from "@/types/database";
+import { StepProducts } from "@/components/worker/ProductChips";
+import type { CarePlanState, CareTodo, CaseTodo, SetState, TaskFieldOption } from "@/types/database";
 
 export default function ManagerTreeDetailPage() {
   const { treeId } = useParams<{ treeId: string }>();
@@ -74,6 +75,10 @@ export default function ManagerTreeDetailPage() {
   }
 
   const { sets, recentLogs, openAlerts, cases, plans, planTodos, zoneSprays } = detail.data;
+  // Each live case's next treatment, with its medicine (farm, Dec 2026: "which medicine?").
+  const nextTreat = new Map((detail.data.nextTreats ?? []).map((td) => [td.case_id, td]));
+  const treatProducts = taskDefs.data?.find((d) => d.task_type === "problem_treat")
+    ?.fields.find((f) => f.type === "product_picker")?.options ?? [];
   // A problem type's name, from the report form's (DB-filled) problem picker options.
   const problemName = (id: string) => {
     const o = taskDefs.data?.find((d) => d.task_def_id === "problem_report_v1")
@@ -186,7 +191,8 @@ export default function ManagerTreeDetailPage() {
         )}
       </div>
 
-      {/* Problem cases (024) — live first, then recent closed; each opens its case page. */}
+      {/* Problem cases (024) — live first, then recent closed; each opens its case page. A live
+          one shows its next treatment and the medicine it suggests (or that it uses none). */}
       <div className="mb-4 rounded-lg border border-line bg-surface p-5" data-testid="tree-problems">
         <h2 className="mb-3 text-sm font-semibold text-body">🩺 {tr("treeProblemsTitle")}</h2>
         {cases.length === 0 ? (
@@ -205,6 +211,7 @@ export default function ManagerTreeDetailPage() {
                   </span>
                   <CaseStatusBadge row={{ ...c, oldest_overdue: null }} />
                 </Link>
+                {c.status === "open" && nextTreat.has(c.case_id) && <NextTreatment todo={nextTreat.get(c.case_id)!} products={treatProducts} />}
               </li>
             ))}
           </ul>
@@ -450,6 +457,20 @@ function PlanPanel({ plan, todos, treeId }: { plan: CarePlanState; todos: CareTo
       </button>
       <ConfirmDialog open={confirm} title={tr("planCancelButton")} message={tr("planCancelConfirm")} confirmLabel={tr("planCancelButton")}
         destructive onConfirm={() => { setConfirm(false); cancel.mutate(); }} onCancel={() => setConfirm(false)} />
+    </div>
+  );
+}
+
+/** A live problem's next treatment on this tree: when, what, and the medicine it suggests. */
+function NextTreatment({ todo: td, products }: { todo: CaseTodo; products: TaskFieldOption[] }) {
+  const { lang, tr } = useT();
+  return (
+    <div className="mt-2 space-y-1 px-3" data-testid="tree-next-treat">
+      <p className="text-sm text-body">
+        <span className="font-semibold text-ink">💊 {tr("nextTreatOn", { date: formatDate(td.due_date, lang) })}:</span>{" "}
+        {t({ th: td.action_th, my: td.action_my, en: td.action_en }, lang)}
+      </p>
+      <StepProducts noProduct={td.no_product} productIds={td.suggested_products} options={products} />
     </div>
   );
 }

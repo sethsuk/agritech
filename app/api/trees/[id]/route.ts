@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getSession } from "@/lib/auth/gate";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { withNoProduct } from "@/lib/server/stepProducts";
 import type { GrowthStage, GrowthStageEvent, GrowthTarget, OpenSeason, CarePlanState, CareTodo, CaseTodo, DbTree, ProblemCaseState, SetState } from "@/types/database";
 
 // GET /api/trees/:id — look up an active tree by tree_id OR qr_code, plus its OPEN sets
@@ -65,7 +66,7 @@ export async function GET(_req: Request, ctx: { params: Promise<{ id: string }> 
     .select("log_id", { count: "exact", head: true }).eq("tree_id", tree.tree_id);
 
   return NextResponse.json({
-    tree, sets: sets ?? [], cases: cases ?? [], todos: todos ?? [], waitingReports: waitingReports ?? 0,
+    tree, sets: sets ?? [], cases: cases ?? [], todos: await withNoProduct(admin, todos ?? []), waitingReports: waitingReports ?? 0,
     plans: plans ?? [], planTodos: planTodos ?? [], staff: session.role !== "worker",
     season: season ?? null, growthTargets: targets ?? [], stages: stages ?? [], stageEvents: stageEvents ?? [],
   });

@@ -3,6 +3,7 @@ import { requireFieldWork } from "@/lib/auth/gate";
 import { actionableTodos } from "@/lib/derived/todos";
 import { todayBkk } from "@/lib/time";
 import { fetchAll } from "@/lib/supabase/fetchAll";
+import { withNoProduct } from "@/lib/server/stepProducts";
 import type { GrowthNudgeTree, CaseTodo, ProblemCaseState, TodayPlanTree, ZoneTodo } from "@/types/database";
 
 /** Most trees listed in "care plan steps" (a whole harvested zone can be on a plan at once). */
@@ -64,7 +65,7 @@ export async function GET() {
   const ownZone = (zone: string, side?: string) => zones.has(zone) || (side !== undefined && sides.has(zone + side));
   const rank = (t: { assignedToMe?: boolean; ownZone: boolean }) => (t.assignedToMe ? 0 : t.ownZone ? 1 : 2);
 
-  const todos = actionableTodos(due ?? []);
+  const todos = await withNoProduct(admin, actionableTodos(due ?? []));
   const caseIds = [...new Set(todos.map((t) => t.case_id))];
   const { data: cases } = caseIds.length
     ? await admin.from("problem_case_state").select("case_id, name_th, name_my, name_en, icon, severity")

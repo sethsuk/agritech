@@ -379,7 +379,12 @@ lifecycle in `problem_cases`, everything else derived. At most one live case per
   only, all or nothing): each row (problem + how bad) opens a case and starts its plan now
   (`manager_open_case`), or, for a problem already live on the tree, links the report to it
   (raising severity if higher); or "no problem found". `problem_case_reports` links reports to
-  cases (many to many); sorting resolves the alert. A worker can't void/correct a sorted report
+  cases (many to many); sorting resolves the alert. Each picked problem previews its plan —
+  treatments by day with their products, or "no medicine this step" — and so does each sorted
+  one (`PlanPreview`; farm, Dec 2026: "where's the medicine for it?"). `case_todos` has no
+  `no_product`, so the APIs that send to-dos add it (`withNoProduct`, `lib/server/stepProducts.ts`)
+  and every to-do list shows `StepProducts` under a treatment (the supervisor tree page shows
+  each live case's next one). A worker can't void/correct a sorted report
   (`report_already_sorted`); staff can, and the cases stand. Pre-042 reports (with `case_id`,
   `submit_problem_report` `029` / merges `035`) keep their rules; `029` is a pass-through now.
   `problem_case_reporters` counts both kinds. The crew lead (หัวหน้าคนงาน) is a **supervisor**
