@@ -1,7 +1,8 @@
 /**
  * SQL tests for the RPCs and views: every tests/sql/NN_*.sql runs after _prelude.sql
  * inside BEGIN … ROLLBACK, so nothing persists. Assertions use plpgsql ASSERT, which
- * raises on failure. Runs against DATABASE_URL (.env.local) — the dev database.
+ * raises on failure. Runs against DATABASE_URL in .env.local (the dev database), or in
+ * ENV_FILE — `npm run test:sql:local` uses the local Docker stack (`npm run db:local`).
  *
  *   npm run test:sql
  */
@@ -11,7 +12,7 @@ import { readdirSync, readFileSync } from "fs";
 import { join, resolve } from "path";
 import { assertDevDatabase } from "./devDbGuard";
 
-config({ path: resolve(process.cwd(), ".env.local"), quiet: true });
+config({ path: resolve(process.cwd(), process.env.ENV_FILE ?? ".env.local"), quiet: true });
 // The concurrency test commits real rows: never against the farm's live database.
 assertDevDatabase("test:sql");
 

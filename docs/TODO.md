@@ -150,6 +150,24 @@ With Claude Code: `claude --worktree task-T-021` gives each session its own chec
     casts) and some RPC return types are wrong (`today_plan_trees`). Found by the Dec 2026 audit.
   - Files: `types/database.ts`, the routes with casts
   - Blocked by: T-102
+  - Notes: the local stack (T-104) can generate them without touching dev or prod:
+    `npx supabase gen types typescript --local` after `npm run db:local`.
+- [x] **T-104** Local Supabase test database for the e2e and SQL tests `area:tests` `size:M`
+  - Why: the dev project is on the free tier, whose CPU is throttled after heavy use — a full e2e
+    run took ~50 min and, after a few runs, failed on timeouts (Dec 2026: ~9× slower).
+  - Files: `supabase/config.jsonc`, `supabase/.gitignore`, `scripts/local-db.ts`,
+    `scripts/devDbGuard.ts`, `scripts/test-sql.ts`, `scripts/seed-users.ts`, `scripts/reset-db.ts`,
+    `playwright.config.ts`, `tests/e2e/global-setup.ts`, `tests/e2e/global-teardown.ts`,
+    `tests/e2e/helpers.ts`, `tests/e2e/bug-05-06-16-dashboard.spec.ts`, `tests/sql/_prelude.sql`,
+    `tests/sql/32_doers.sql`, `next.config.ts`, `tsconfig.json`, `eslint.config.mjs`, `.gitignore`,
+    `package.json`, `package-lock.json`, `CLAUDE.md`
+  - Blocked by: T-099, T-102 (stacked on their branches — `devDbGuard.ts`, `package.json`)
+  - Done when: `npm run db:local` builds the stack from scratch; `npm run test:sql:local` and
+    `npm run test:e2e:local` pass; the dev-project commands behave as before.
+  - Notes: reusing sign-ins across tests (Playwright `storageState`) was looked at again and
+    left out: refresh-token rotation (the reason in `tests/e2e/helpers.ts`) and `signOut()`'s
+    global scope (two tests sign out `manager` / `worker1`, which would end every saved session)
+    still apply, and locally a sign-in costs ~1 s, so it would save ~2 min of a ~10 min run.
 
 ## Feature: tree problems, treatment to-dos, zone watering
 

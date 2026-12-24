@@ -17,7 +17,7 @@ import { toAuthPassword } from "../lib/auth/pin";
 // that constructor. (The Next.js app doesn't need it; its runtime provides WebSocket.)
 (globalThis as { WebSocket?: unknown }).WebSocket ??= ws;
 
-config({ path: resolve(process.cwd(), ".env.local") });
+config({ path: resolve(process.cwd(), process.env.ENV_FILE ?? ".env.local") });
 
 const supabase = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,

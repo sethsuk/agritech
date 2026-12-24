@@ -3,7 +3,8 @@
 -- unknown or inactive doer is refused. Record counts (rollups) still credit the recorder.
 
 CREATE FUNCTION pg_temp.w(n int) RETURNS uuid LANGUAGE sql AS
-$$ SELECT worker_id FROM public.workers WHERE active ORDER BY created_at OFFSET n LIMIT 1 $$;
+$$ SELECT w.worker_id FROM public.workers w JOIN public.users u ON u.id = w.worker_id
+   WHERE w.active AND u.role = 'worker' ORDER BY w.created_at OFFSET n LIMIT 1 $$;
 CREATE FUNCTION pg_temp.jobs(w uuid) RETURNS int LANGUAGE sql AS
 $$ SELECT COALESCE((SELECT jobs_total FROM public.worker_jobs WHERE worker_id = w), 0) $$;
 CREATE FUNCTION pg_temp.treat(c uuid, form jsonb, secs int) RETURNS jsonb LANGUAGE sql AS $$

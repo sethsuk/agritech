@@ -18,7 +18,7 @@ import { resolve } from "path";
 import { execSync } from "child_process";
 import { assertDevDatabase } from "./devDbGuard";
 
-config({ path: resolve(process.cwd(), ".env.local"), quiet: true });
+config({ path: resolve(process.cwd(), process.env.ENV_FILE ?? ".env.local"), quiet: true });
 // Never the farm's live database, whatever .env.local says.
 assertDevDatabase("db:reset:dev");
 
@@ -29,7 +29,7 @@ if (process.env.ALLOW_DB_RESET !== "true") {
 
 const connectionString = process.env.DATABASE_URL;
 if (!connectionString) {
-  console.error("DATABASE_URL is not set in .env.local");
+  console.error(`DATABASE_URL is not set in ${process.env.ENV_FILE ?? ".env.local"}`);
   process.exit(1);
 }
 

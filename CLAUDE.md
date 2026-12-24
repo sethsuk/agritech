@@ -32,6 +32,11 @@ ENV_FILE=.env.prod npm run seed:demo   # test_ accounts (random creds, printed o
 ENV_FILE=.env.prod npm run seed:demo -- --reset --remove-accounts   # remove ALL test_ data before real use
 ALLOW_DB_RESET=true npm run db:reset:dev   # DEV ONLY: wipe public schema → migrate → both seeds
 
+npm run db:local        # local Supabase in Docker for the tests: start → .env.e2e.local → migrate → seeds (`-- --reset` wipes first)
+npm run test:sql:local  # SQL tests against it (~2 s)
+npm run test:e2e:local  # full e2e against it; `E2E_DB=local` works with any playwright command below
+npm run db:local:stop   # stop the containers (data kept)
+
 npm run test:e2e        # full suite before merging: starts `dev:test`, runs desktop + Pixel 7 + iPhone 14
 npm run test:e2e:smoke  # FIRST (~3 min): one login per role + the main flows — catches a broken login/landing before a long run
 npm run test:e2e:quick  # while working: desktop + Pixel only (iPhone is ~40% of the tests; run the full suite at merge)
@@ -56,14 +61,24 @@ against the dev DB and assert with plpgsql `ASSERT`; the prelude gives a throwaw
 transaction). Domain rules belong here — far cheaper than e2e. `scripts/test-sql.ts` also runs a
 concurrency test that needs real commits (it cleans up its own zone-Z tree).
 
-**E2E tests** (`tests/e2e/`) run against the dev Supabase project in `.env.local` — not an isolated
-DB — with `workers: 1`. The `bug-*.spec.ts` files run on phone emulation; the rest on desktop.
+**Local test database (`npm run db:local`, T-104).** Supabase's CLI runs the stack in Docker
+(Postgres 17, auth, data API, storage; `supabase/config.jsonc` — CLI migrations/seeds off, our
+`scripts/migrate.ts` applies them; ES256 signing key like the hosted projects, gitignored).
+`.env.e2e.local` is `.env.local` with the four Supabase settings pointed at it; `ENV_FILE` picks
+the env file for every script, and `E2E_DB=local` makes Playwright use it on port 3100 with its own
+build folder (`.next-e2e/`), so it runs beside `npm run dev`. **Prefer it for SQL and e2e runs**:
+the dev project is on the free tier, whose CPU is throttled after heavy use (Dec 2026: ~9× slower
+after a few full runs; whole runs failed on timeouts). Use the dev project to check something
+hosted-specific (auth settings, storage policies, a real deploy).
+
+**E2E tests** (`tests/e2e/`) run against the dev Supabase project in `.env.local` (or the local
+stack, above) — not an isolated DB — with `workers: 1`. The `bug-*.spec.ts` files run on phone emulation; the rest on desktop.
 Specs create their own trees in the e2e-only zone `Z` (`helpers.freshTree()`) and accounts with an
 `e2e_` username prefix; `global-teardown.ts` deletes both and everything they logged. UI text in
 tests comes from the dictionary (`th("key")`), not hardcoded Thai. `loginWith()` pins the UI to
 Thai, because a worker's first sign-in otherwise switches to the language their manager set.
-`playwright.config.ts`, `test:sql` and `db:reset:dev` refuse to start if `.env.local` points at
-the same Supabase project or database as `.env.prod` (`scripts/devDbGuard.ts`). Run order: smoke → quick → full. `test:e2e` and `:quick` stop after 5 failures (`--max-failures`)
+`playwright.config.ts`, `test:sql` and `db:reset:dev` refuse to start if their env file (`.env.local`,
+or `ENV_FILE`) points at the same Supabase project or database as `.env.prod` (`scripts/devDbGuard.ts`). Run order: smoke → quick → full. `test:e2e` and `:quick` stop after 5 failures (`--max-failures`)
 — a widespread break shouldn't fail every test one 90 s timeout at a time; run one spec without
 the flag to see all its failures. Don't re-run iPhone specs on their own against a fresh dev
 server: each page's first compile pushes a hot-reload to the open tab, WebKit fails to fetch

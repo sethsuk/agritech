@@ -8,7 +8,7 @@ import { fmt } from "../../lib/i18n/labels";
 import { toAuthPassword } from "../../lib/auth/pin";
 
 (globalThis as { WebSocket?: unknown }).WebSocket ??= ws;
-config({ path: resolve(process.cwd(), ".env.local"), quiet: true });
+config({ path: resolve(process.cwd(), process.env.ENV_FILE ?? ".env.local"), quiet: true });
 
 // Real UI login per test, rather than a shared storageState file: Supabase rotates
 // refresh tokens on use, so one browser context's session refresh silently invalidates

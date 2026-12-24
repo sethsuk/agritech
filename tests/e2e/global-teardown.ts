@@ -7,7 +7,7 @@ import ws from "ws";
 // Same eager-RealtimeClient WebSocket requirement as scripts/*.ts — see CLAUDE.md.
 (globalThis as { WebSocket?: unknown }).WebSocket ??= ws;
 
-config({ path: resolve(process.cwd(), ".env.local"), quiet: true });
+config({ path: resolve(process.cwd(), process.env.ENV_FILE ?? ".env.local"), quiet: true });
 
 /**
  * Removes everything the suite created:
