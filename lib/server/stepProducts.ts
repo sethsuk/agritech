@@ -49,8 +49,16 @@ export async function withNoProduct<T extends { step_id: string | null }>(
   admin: SupabaseClient, todos: T[],
 ): Promise<(T & { no_product: boolean })[]> {
   if (todos.length === 0) return [];
+  return markNoProduct(todos, await handsOnSteps(admin));
+}
+
+/** The problem steps that use no product — load it alongside other queries, then markNoProduct. */
+export async function handsOnSteps(admin: SupabaseClient): Promise<Set<string>> {
   const { data } = await admin.from("problem_steps").select("step_id").eq("no_product", true)
     .returns<{ step_id: string }[]>();
-  const handsOn = new Set((data ?? []).map((s) => s.step_id));
+  return new Set((data ?? []).map((s) => s.step_id));
+}
+
+export function markNoProduct<T extends { step_id: string | null }>(todos: T[], handsOn: Set<string>): (T & { no_product: boolean })[] {
   return todos.map((t) => ({ ...t, no_product: t.step_id !== null && handsOn.has(t.step_id) }));
 }
