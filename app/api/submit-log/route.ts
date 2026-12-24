@@ -18,7 +18,7 @@ const BodySchema = z.object({
   gpsAccuracy: z.number().nonnegative().max(100000).nullable().optional(),
   formData: z.record(z.string(), z.unknown()),
   photoUrl: z.string().url().nullable().optional(),
-  notesText: z.string().nullable().optional(),
+  notesText: z.string().max(2000).nullable().optional(),
 });
 
 /** Status for each domain error code submit_task_log can return. */

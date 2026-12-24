@@ -24,4 +24,10 @@ BEGIN
 
   ASSERT NOT EXISTS (SELECT 1 FROM pg_policies WHERE schemaname = 'public' AND roles = '{public}'),
     'a policy still applies to PUBLIC (should be TO authenticated)';
+
+  -- Policies only let signed-in users READ (043). Every write goes through the API routes'
+  -- checks with the service role; a write policy would let a user skip them.
+  SELECT string_agg(tablename || '.' || policyname || ' (' || cmd || ')', ', ') INTO bad
+  FROM pg_policies WHERE schemaname = 'public' AND cmd <> 'SELECT';
+  ASSERT bad IS NULL, 'policies that allow writing: ' || bad;
 END $$;

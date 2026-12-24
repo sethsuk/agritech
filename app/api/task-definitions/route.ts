@@ -1,6 +1,5 @@
 import { NextResponse } from "next/server";
-import { getSession } from "@/lib/auth/gate";
-import { createAdminClient } from "@/lib/supabase/admin";
+import { requireFieldWork } from "@/lib/auth/gate";
 import { hydrateFields, loadCatalog, needsCatalog } from "@/lib/server/taskDefs";
 import type { DbTaskDefinition } from "@/types/database";
 
@@ -9,10 +8,10 @@ import type { DbTaskDefinition } from "@/types/database";
 // Screens that offer tasks to a worker filter on `active`; start-log refuses inactive ones.
 // Problem/product picker options are filled in from the DB (lib/server/taskDefs.ts).
 export async function GET() {
-  const session = await getSession();
-  if (!session) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
-
-  const admin = createAdminClient();
+  // Every role, but not a deactivated account (its "Who did it" options list the staff).
+  const gate = await requireFieldWork();
+  if (!gate.ok) return gate.response;
+  const { admin } = gate;
   const { data, error } = await admin.from("task_definitions").select("*").returns<DbTaskDefinition[]>();
   if (error) return NextResponse.json({ error: "server_error" }, { status: 500 });
 

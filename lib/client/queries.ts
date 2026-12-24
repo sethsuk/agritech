@@ -180,6 +180,8 @@ export type AlertRow = DbAlert & {
   workers: { worker_id: string; users: { display_name: string; display_name_en: string | null } | null } | null;
   /** The triggering log's problem case, if any — problem alerts open the case page. */
   task_logs: { case_id: string | null } | null;
+  /** A fraud alert about the viewer's own work: only an owner can decide it (`own_alert`). */
+  own: boolean;
 };
 
 export function useAlerts() {

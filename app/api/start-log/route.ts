@@ -5,6 +5,7 @@ import { randomUUID } from "crypto";
 import { signToken, verifyToken, type LogTokenPayload } from "@/lib/logToken";
 import { photoDecisionFor } from "@/lib/photoAudit";
 import type { DbWorker, DbTaskDefinition, WorkerTrustTier } from "@/types/database";
+import { skipValidation } from "@/lib/validation/skip";
 
 const BodySchema = z.object({
   treeId: z.string(),
@@ -147,7 +148,7 @@ export async function POST(request: Request) {
     taskDef.photo_policy_mode,
     trustTier,
     { workerId: userId, treeId, taskDefId },
-    process.env.SKIP_VALIDATION === "true",
+    skipValidation(),
   );
 
   const now = new Date();
@@ -169,8 +170,11 @@ export async function POST(request: Request) {
       ? prev.payload
       : null;
 
-  // A scan time in the future (clock skew, tampering) is clamped to now.
-  const scanned = new Date(parsed.data.qrScannedAt);
+  // A scan time in the future (clock skew, tampering) is clamped to now, and one older than
+  // the renewal window to that window — a scan "a day ago" can't hide a rushed record.
+  const oldest = new Date(now.getTime() - RENEW_WINDOW_HOURS * 3_600_000);
+  const sent = new Date(parsed.data.qrScannedAt);
+  const scanned = sent < oldest ? oldest : sent;
   const payload: LogTokenPayload = renewable
     ? { ...renewable, expiresAt }
     : {

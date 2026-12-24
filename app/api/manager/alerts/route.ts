@@ -7,6 +7,10 @@ import { scopeOrFilter, treeInScope } from "@/lib/auth/scope";
 // GET /api/manager/alerts — every active alert plus the most recent closed ones, in one
 // response. The page filters by status client-side, so switching tabs needs no request.
 // PATCH /api/manager/alerts — resolve, dismiss, or REOPEN an alert.
+//
+// Nobody but an owner decides a fraud alert about their OWN work (`own_alert`): supervisors
+// log field work too, and dismissing your own "wrong QR" alert would erase the evidence
+// (the same rule as voiding, which keeps fraud alerts). Rows say so with `own`.
 
 const CLOSED_LIMIT = 300;
 
@@ -19,7 +23,7 @@ const SELECT_IN_TREES = "*, trees!inner(tree_id, zone, side), workers(worker_id,
 export async function GET() {
   const gate = await requireStaff();
   if (!gate.ok) return gate.response;
-  const { admin, scope } = gate;
+  const { admin, scope, userId, role } = gate;
   // A supervisor sees only alerts on trees in their zones (an inner join on the tree);
   // alerts with no tree reach the whole-farm view only.
   const filter = scope === null ? null : scopeOrFilter(scope, { zone: "zone", side: "side" });
@@ -42,9 +46,15 @@ export async function GET() {
     return NextResponse.json({ error: "server_error" }, { status: 500 });
   }
   // types/database.ts doesn't declare the alerts → task_logs relation; the embed is real.
-  type Row = { status: string; task_logs: { case_id: string | null } | null };
-  const alerts = [...(active.data ?? []), ...(closed.data ?? [])] as unknown as Row[];
+  type Row = { status: string; category: string; worker_id: string | null; task_logs: { case_id: string | null } | null };
+  const alerts = ([...(active.data ?? []), ...(closed.data ?? [])] as unknown as Row[])
+    .map((a) => ({ ...a, own: isOwnFraudAlert(a, userId, role) }));
   return NextResponse.json({ alerts });
+}
+
+/** A fraud alert about the caller's own work — only an owner (nobody above them) decides it. */
+function isOwnFraudAlert(a: { category: string; worker_id: string | null }, userId: string, role: string): boolean {
+  return role !== "owner" && a.category === "fraud_signal" && a.worker_id === userId;
 }
 
 const PatchSchema = z.object({
@@ -57,16 +67,15 @@ const PatchSchema = z.object({
 export async function PATCH(request: Request) {
   const gate = await requireStaff();
   if (!gate.ok) return gate.response;
-  const { admin, userId, scope } = gate;
+  const { admin, userId, role, scope } = gate;
 
   const body = await request.json().catch(() => null);
   const parsed = PatchSchema.safeParse(body);
   if (!parsed.success) return NextResponse.json({ error: "bad_request" }, { status: 400 });
   const { alertId, status, notes } = parsed.data;
-  if (scope !== null) {
-    const { data: a } = await admin.from("alerts").select("tree_id").eq("alert_id", alertId).maybeSingle();
-    if (!a || !(await treeInScope(admin, a.tree_id, scope))) return NextResponse.json({ error: "not_found" }, { status: 404 });
-  }
+  const { data: a } = await admin.from("alerts").select("tree_id, category, worker_id").eq("alert_id", alertId).maybeSingle();
+  if (!a || !(await treeInScope(admin, a.tree_id, scope))) return NextResponse.json({ error: "not_found" }, { status: 404 });
+  if (isOwnFraudAlert(a, userId, role)) return NextResponse.json({ error: "own_alert" }, { status: 403 });
 
   // Reopening clears the resolution so the alert reads as genuinely open again.
   const update = status === "open" || status === "reviewed"

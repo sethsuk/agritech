@@ -62,8 +62,8 @@ Specs create their own trees in the e2e-only zone `Z` (`helpers.freshTree()`) an
 `e2e_` username prefix; `global-teardown.ts` deletes both and everything they logged. UI text in
 tests comes from the dictionary (`th("key")`), not hardcoded Thai. `loginWith()` pins the UI to
 Thai, because a worker's first sign-in otherwise switches to the language their manager set.
-`playwright.config.ts` refuses to start if `.env.local` points at the same Supabase project
-as `.env.prod` (`tests/e2e/dev-db-guard.ts`). Run order: smoke → quick → full. `test:e2e` and `:quick` stop after 5 failures (`--max-failures`)
+`playwright.config.ts`, `test:sql` and `db:reset:dev` refuse to start if `.env.local` points at
+the same Supabase project or database as `.env.prod` (`scripts/devDbGuard.ts`). Run order: smoke → quick → full. `test:e2e` and `:quick` stop after 5 failures (`--max-failures`)
 — a widespread break shouldn't fail every test one 90 s timeout at a time; run one spec without
 the flag to see all its failures. Don't re-run iPhone specs on their own against a fresh dev
 server: each page's first compile pushes a hot-reload to the open tab, WebKit fails to fetch
@@ -174,7 +174,9 @@ team; rules in `lib/auth/hierarchy.ts` (`canEditAccount`, `canAssignTo`, `creata
   list (`[]` = sees nothing). Every manager list API filters with `withScope()` /
   `scopeOrFilter()` (`lib/auth/scope.ts`); routes taking an id check `itemInScope()` /
   `treeInScope()` and answer **404** out of scope. `dashboard_snapshot`, `fruit_by_grade`,
-  `log_total` take `p_sides` (NULL = all). A new manager API must apply the scope.
+  `log_total` take `p_sides` (NULL = all). A new manager API must apply the scope
+  (`tests/unit/api-gates.test.ts` fails a `app/api/manager/` route that doesn't). Field-work
+  undo routes (zone sprays, watering) give a supervisor staff rights only in their zones.
 - **Teams:** `workers.supervisor_id`. A supervisor's Workers list is their team (+ themselves;
   `not_your_team` 403); workers still scan and report anywhere. The "Who did it" picker lists
   the recorder's team first.
@@ -207,17 +209,21 @@ Staff land on `/dashboard`; "My work" in their header and "Go to the supervisor 
   Layouts and `app/page.tsx` call it and redirect role mismatches (`/dashboard` ↔ `/scan`); the
   worker layout also sends deactivated workers to `/login?reason=inactive`. If you add a new
   top-level page route, give it a role check too — there's no shared guard for pages.
-- **API routes** call `requireStaff()` (manager/owner), `requireOwner()` or `requireWorker()`
-  (refuses deactivated workers). Each returns `{ ok: true, userId, role, admin }` or
-  `{ ok: false, response }` to return directly. Since the admin client bypasses RLS, this check is
-  the *only* authorization — every new API route must call one (a missing check once let workers
-  read and dismiss their own fraud alerts).
+- **API routes** call `requireStaff()` (supervisor/admin/owner), `requireAccountAdmin()` (the
+  Staff page) or `requireFieldWork()` (every role) — each refuses deactivated accounts. Each
+  returns `{ ok: true, userId, role, admin, scope }` or `{ ok: false, response }` to return
+  directly. Since the admin client bypasses RLS, this check is the *only* authorization — every
+  new API route must call one (a missing check once let workers read and dismiss their own fraud
+  alerts; `tests/unit/api-gates.test.ts` now fails a handler without one). Only an owner can
+  resolve, dismiss or reopen a fraud alert about their own work (`own_alert`).
 - Two Supabase server clients exist in `lib/supabase/`: `server.ts` (`createClient`, cookie-bound,
   respects RLS, used to read `auth.getUser()`) and `admin.ts` (`createAdminClient`, service-role,
   bypasses RLS). The established pattern in every API route and server layout is: use the cookie
   client only to get `user`, then use the admin client for all actual data access plus a manual role
   check in TypeScript. RLS policies (`supabase/migrations/011_rls_policies.sql`) exist as
-  defense-in-depth, not as the primary authorization mechanism.
+  defense-in-depth, not as the primary authorization mechanism, and **only ever allow reading**:
+  `043` dropped 011's write policies, which let a supervisor skip the routes' checks through the
+  database API (the anon key is public), and `tests/sql/05` fails if one comes back.
 - Never import `lib/supabase/admin.ts` into a client component — it holds the service-role key.
 
 ### Worker submission flow — `start-log` / `submit-log`
@@ -263,7 +269,8 @@ This is the core domain flow and spans several files:
      locks the **tree row first**, so writes to one tree serialize and `sync_set` sees them all.
 5. `SKIP_VALIDATION=true` (env var, also toggled by `npm run dev:test`) skips the photo-audit roll
    and the **presence and timing** checks — the ones a laptop can't satisfy. Field and bounds
-   checks, and the RPC's domain rules, always run. Never set in production.
+   checks, and the RPC's domain rules, always run. Never set in production — and it is ignored
+   there anyway (`VERCEL_ENV=production`, `lib/validation/skip.ts`).
 
 ### Validation engine (`lib/validation/`)
 

@@ -1,6 +1,5 @@
 import { NextResponse } from "next/server";
-import { getSession } from "@/lib/auth/gate";
-import { createAdminClient } from "@/lib/supabase/admin";
+import { requireFieldWork } from "@/lib/auth/gate";
 import { withNoProduct } from "@/lib/server/stepProducts";
 import type { GrowthStage, GrowthStageEvent, GrowthTarget, OpenSeason, CarePlanState, CareTodo, CaseTodo, DbTree, ProblemCaseState, SetState } from "@/types/database";
 
@@ -16,8 +15,10 @@ import type { GrowthStage, GrowthStageEvent, GrowthTarget, OpenSeason, CarePlanS
 export async function GET(_req: Request, ctx: { params: Promise<{ id: string }> }) {
   const { id } = await ctx.params;
 
-  const session = await getSession();
-  if (!session) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
+  // Every role, but not a deactivated account.
+  const gate = await requireFieldWork();
+  if (!gate.ok) return gate.response;
+  const { admin, role } = gate;
 
   // `id` is interpolated into a PostgREST filter expression below, where commas and
   // dots are syntax. Tree IDs (AL13-7) and QR codes (QR_AL13-7_v1) only ever use this
@@ -26,7 +27,6 @@ export async function GET(_req: Request, ctx: { params: Promise<{ id: string }> 
     return NextResponse.json({ error: "tree_not_found" }, { status: 404 });
   }
 
-  const admin = createAdminClient();
   // Tree IDs are stored upper-case; QR payloads are matched exactly (they contain "_v1").
   const { data: tree } = await admin
     .from("trees")
@@ -67,7 +67,7 @@ export async function GET(_req: Request, ctx: { params: Promise<{ id: string }> 
 
   return NextResponse.json({
     tree, sets: sets ?? [], cases: cases ?? [], todos: await withNoProduct(admin, todos ?? []), waitingReports: waitingReports ?? 0,
-    plans: plans ?? [], planTodos: planTodos ?? [], staff: session.role !== "worker",
+    plans: plans ?? [], planTodos: planTodos ?? [], staff: role !== "worker",
     season: season ?? null, growthTargets: targets ?? [], stages: stages ?? [], stageEvents: stageEvents ?? [],
   });
 }

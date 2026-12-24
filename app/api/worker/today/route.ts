@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { requireFieldWork } from "@/lib/auth/gate";
+import { inScope } from "@/lib/auth/scope";
 import { actionableTodos } from "@/lib/derived/todos";
 import { todayBkk } from "@/lib/time";
 import { fetchAll } from "@/lib/supabase/fetchAll";
@@ -91,8 +92,8 @@ export async function GET() {
     watering: (watering.data ?? [])
       .map((w) => ({
         ...w, assignedToMe: mine.has(w.todo_key), ownZone: ownZone(w.zone, w.side),
-        /** Today's watering can be undone by whoever logged it, or a supervisor (zone-routines DELETE). */
-        canUndo: w.done && (w.done_by === userId || role !== "worker"),
+        /** Today's watering can be undone by whoever logged it, or staff in their zones (zone-routines DELETE). */
+        canUndo: w.done && (w.done_by === userId || (role !== "worker" && inScope(w, scope))),
       }))
       .sort((a, b) => rank(a) - rank(b)),
     todos: result,

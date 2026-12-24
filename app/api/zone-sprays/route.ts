@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireFieldWork } from "@/lib/auth/gate";
+import { inScope } from "@/lib/auth/scope";
 import { loadCatalog, PRODUCT_NONE, PRODUCT_OTHER } from "@/lib/server/taskDefs";
 import { isOwnPhotoUrl } from "@/lib/server/photos";
 import { personName } from "@/lib/personName";
@@ -80,7 +81,7 @@ export async function POST(request: Request) {
 export async function GET() {
   const gate = await requireFieldWork();
   if (!gate.ok) return gate.response;
-  const { admin, userId, role } = gate;
+  const { admin, userId, role, scope } = gate;
   const since = new Date(Date.now() - 14 * 86_400_000).toISOString();
   const { data, error } = await admin.from("zone_sprays")
     .select("spray_id, zone, side, row_from, row_to, whole_zone, spray_kind, spray_kinds, problem_type_id, products, amount, unit, photo_urls, note, worker_id, sprayed_at, voided_at, workers(users!worker_id(display_name, display_name_en))")
@@ -95,8 +96,9 @@ export async function GET() {
     const day = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Bangkok" }).format(new Date(s.sprayed_at));
     return {
       ...s, workers: undefined, worker_name: personName(users),
-      // Undo: whoever logged it, on the same Bangkok day — or a supervisor/owner any time.
-      canUndo: !s.voided_at && (role !== "worker" || (s.worker_id === userId && day === today)),
+      // Undo: whoever logged it, on the same Bangkok day — or staff any time (a supervisor
+      // only in their own zones).
+      canUndo: !s.voided_at && ((role !== "worker" && inScope(s, scope)) || (s.worker_id === userId && day === today)),
     };
   });
   return NextResponse.json({ sprays });

@@ -102,6 +102,40 @@ With Claude Code: `claude --worktree task-T-021` gives each session its own chec
     uploading state to itself).
   - Files: `components/worker/PhotoCapture.tsx`, the task page, `TaskFormRenderer.tsx`
   - Blocked by: —
+- [x] **T-099** Audit (Dec 2026) — security: read-only RLS, own fraud alerts, zone undo, guards `area:api` `size:M`
+  - Why: the audit found supervisors could skip the app's checks through the database API
+    (011's write policies), dismiss fraud alerts about their own work, and undo other zones'
+    sprays; the wipe/test scripts and SKIP_VALIDATION had no production guard.
+  - Files: `supabase/migrations/011_rls_policies.sql`, `043_read_only_policies.sql`,
+    `tests/sql/05_security_hardening.sql`, `app/api/manager/alerts/route.ts`, the alerts page,
+    `app/api/zone-sprays/…`, `app/api/zone-routines/route.ts`, `app/api/trees/[id]/route.ts`,
+    `app/api/task-definitions/route.ts`, `app/api/manager/trees/route.ts`, `app/api/start-log`,
+    `app/api/submit-log`, `lib/validation/skip.ts`, `scripts/devDbGuard.ts`, `scripts/reset-db.ts`,
+    `scripts/test-sql.ts`, `tests/unit/api-gates.test.ts`, `tests/e2e/staff-hierarchy.spec.ts`
+  - Blocked by: —
+  - Done when: `tests/sql/05` asserts no write policy; `api-gates.test.ts` passes; the e2e
+    out-of-zone test passes; prod migrated with 043.
+- [ ] **T-100** Audit — correctness: doers on corrections, "Who did it" freshness, LINE text, stale screens, bloom count `area:sql` `size:M`
+  - Why: a record naming a since-deactivated worker can't be corrected; a new worker is missing
+    from "Who did it" for minutes; the LINE message has an empty problem slot; some screens
+    show old data after a save; the dashboard's "trees to check" count can cap at 1000.
+  - Files: `supabase/migrations/014_functions.sql`, `044_audit_fixes.sql`, `tests/sql/34_audit_fixes.sql`,
+    `app/api/task-definitions/route.ts`, `lib/client/queries.ts`, the task page, the sorting page,
+    `app/api/manager/overview/route.ts`, `app/api/manager/plans/route.ts`, `lib/i18n/dictionary.ts`
+  - Blocked by: —
+- [ ] **T-101** Audit — speed: fewer sequential round trips on the worker tree page `area:api` `size:S`
+  - Files: `app/api/trees/[id]/route.ts`, `lib/server/stepProducts.ts`, `lib/qrLabel.ts`
+  - Blocked by: —
+- [ ] **T-102** Audit — cleanup: dead code, unused packages, out-of-date docs `area:docs` `size:S`
+  - Files: `CLAUDE.md`, `docs/design-system.md`, `package.json`, `components/VarietyName.tsx`,
+    `app/api/manager/todo-assignments/…`, `lib/i18n/dictionary.ts`, `lib/time.ts`,
+    `app/api/manager/work/route.ts`, `app/api/zone-sprays/route.ts`
+  - Blocked by: T-099, T-100, T-101 (it touches the same files; run it last)
+- [ ] **T-103** Generate `types/database.ts` from the schema (`supabase gen types`) `area:tests` `size:L`
+  - Why: every table declares `Relationships: []`, so embeds are untyped (13 `as unknown as`
+    casts) and some RPC return types are wrong (`today_plan_trees`). Found by the Dec 2026 audit.
+  - Files: `types/database.ts`, the routes with casts
+  - Blocked by: T-102
 
 ## Feature: tree problems, treatment to-dos, zone watering
 

@@ -9,8 +9,11 @@ import { Client } from "pg";
 import { config } from "dotenv";
 import { readdirSync, readFileSync } from "fs";
 import { join, resolve } from "path";
+import { assertDevDatabase } from "./devDbGuard";
 
 config({ path: resolve(process.cwd(), ".env.local"), quiet: true });
+// The concurrency test commits real rows: never against the farm's live database.
+assertDevDatabase("test:sql");
 
 const dir = join(process.cwd(), "tests/sql");
 const prelude = readFileSync(join(dir, "_prelude.sql"), "utf8");

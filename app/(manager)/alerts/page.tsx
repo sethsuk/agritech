@@ -223,7 +223,9 @@ function AlertCard({ alert, onAct }: { alert: AlertRow; onAct: (s: AlertRow["sta
         </div>
       </div>
 
-      {tab === "open" && (
+      {alert.own ? (
+        <p data-testid="alert-own" className="mt-3 rounded-lg bg-surface-alt px-3 py-2 text-xs text-muted">{tr("alertOwnNote")}</p>
+      ) : tab === "open" && (
         <label className="mt-3 block">
           <span className="text-xs text-muted">{tr("alertNoteLabel")}</span>
           <input
@@ -237,7 +239,7 @@ function AlertCard({ alert, onAct }: { alert: AlertRow; onAct: (s: AlertRow["sta
         </label>
       )}
 
-      <div className="mt-3 flex flex-wrap justify-end gap-2">
+      {!alert.own && <div className="mt-3 flex flex-wrap justify-end gap-2">
         {tab === "open" ? (
           <>
             <button
@@ -274,7 +276,7 @@ function AlertCard({ alert, onAct }: { alert: AlertRow; onAct: (s: AlertRow["sta
             ↺ {tr("reopenAction")}
           </button>
         )}
-      </div>
+      </div>}
     </li>
   );
 }
