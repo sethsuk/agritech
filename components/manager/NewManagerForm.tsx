@@ -52,6 +52,7 @@ export function NewManagerForm({ viewerRole }: { viewerRole: UserRole }) {
         },
       });
       queryClient.invalidateQueries({ queryKey: qk.managers });
+      queryClient.invalidateQueries({ queryKey: qk.taskDefs }); // the "Who did it" options
       toast.success(tr("managerCreatedToast"));
       setCreated(data.manager);
     } catch (err) {

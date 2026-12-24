@@ -56,6 +56,10 @@ export function useTaskDefs() {
   return useQuery({
     queryKey: qk.taskDefs,
     queryFn: () => api<DbTaskDefinition[]>("/api/task-definitions"),
+    // The "Who did it" options (042) are the farm's people: re-read them when a form opens
+    // after 5 minutes, so a worker added on another phone shows up. Adding or editing a
+    // worker on this device invalidates them at once.
+    staleTime: 5 * 60_000,
   });
 }
 
@@ -156,8 +160,8 @@ export interface Overview {
   }[];
   /** One entry per live case reported today (Bangkok), for the "new today" tile. */
   newProblems: { zone: string; side: string }[];
-  /** One row per tree the bloom → harvest guide says to go and look at (041). */
-  treesToCheck?: { zone: string; side: string }[];
+  /** Per zone side: trees the bloom → harvest guide says to go and look at (041, 044). */
+  treesToCheck?: { zone: string; side: string; trees: number }[];
   /** One row per worker report waiting to be sorted (042). */
   newReports?: { zone: string; side: string }[];
 }

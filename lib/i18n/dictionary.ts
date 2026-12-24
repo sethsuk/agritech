@@ -597,7 +597,7 @@ export const dict = {
   zoneSprayNoneOnTree: { th: "ยังไม่มีการพ่นยาทั้งโซนที่ครอบคลุมต้นนี้", my: "ဤအပင်ပါဝင်သော ဇုန်ဖျန်းမှု မရှိသေး", en: "No zone sprays have covered this tree yet" },
   shareToLineButton: { th: "📤 ส่งรูปเข้าไลน์กลุ่ม", my: "📤 LINE အုပ်စုသို့ ဓာတ်ပုံ ပို့", en: "📤 Send the photos to the LINE group" },
   shareToLineHint: { th: "ไม่แน่ใจว่าเป็นโรคอะไร ส่งรูปให้กลุ่มทิพย์วิมานช่วยดู", my: "ဘာရောဂါလဲ မသေချာလျှင် ဓာတ်ပုံကို တိဗ်ဝိမာန် အုပ်စုသို့ ပို့ပြီး ကူကြည့်ခိုင်းပါ", en: "Not sure what it is? Send the photos to the Thipwiman group to take a look" },
-  shareReportText: { th: "🩺 แจ้งปัญหา ต้น {tree}: {problems} (ระดับ {severity})", my: "🩺 ပြဿနာ သတင်းပို့ — အပင် {tree}: {problems} (အဆင့် {severity})", en: "🩺 Problem report — tree {tree}: {problems} (severity {severity})" },
+  shareReportText: { th: "🩺 แจ้งปัญหา ต้น {tree} (ระดับ {severity})", my: "🩺 ပြဿနာ သတင်းပို့ — အပင် {tree} (အဆင့် {severity})", en: "🩺 Problem report — tree {tree} (severity {severity})" },
   pickAllProblemsFound: { th: "เลือกได้หลายปัญหา ถ้าพบมากกว่า 1 อย่าง (แต่ละปัญหาจะติดตามแยกกัน)", my: "ပြဿနာ တစ်ခုထက်ပို တွေ့လျှင် အများအပြား ရွေးနိုင်သည် (ပြဿနာတစ်ခုချင်းစီကို သီးခြား စောင့်ကြည့်မည်)", en: "Pick every problem you found (each one is followed up separately)" },
   problemsPicked: { th: "เลือกแล้ว {n} ปัญหา", my: "ပြဿနာ {n} ခု ရွေးပြီး", en: "{n} picked" },
   photosCount: { th: "{n}/{max} รูป", my: "ဓာတ်ပုံ {n}/{max}", en: "{n} of {max} photos" },

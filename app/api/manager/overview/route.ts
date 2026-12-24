@@ -32,8 +32,8 @@ export async function GET() {
       .in("status", ["open", "ready_to_close"]).gte("opened_at", rangeStart("today")!.toISOString())
       .returns<{ trees: { zone: string; side: string } | null }[]>(),
     // Trees the bloom → harvest guide says to go and look at (041), for a "trees to check"
-    // link. Only open seasons and open ribbon groups are in growth_targets: a few rows.
-    gate.admin.from("growth_targets").select("tree_id").eq("nudge", true).returns<{ tree_id: string }[]>(),
+    // link — counted per zone side in SQL (044): at peak bloom every tree has an open season.
+    gate.admin.rpc("growth_check_counts", { p_sides: gate.scope }),
     // Worker reports waiting for a supervisor to sort them (042): the "new reports" tile.
     gate.admin.from("problem_report_inbox").select("zone, side").returns<{ zone: string; side: string }[]>(),
   ]);
@@ -42,12 +42,7 @@ export async function GET() {
     return NextResponse.json({ error: "server_error" }, { status: 500 });
   }
   const newProblems = (fresh.data ?? []).flatMap((r) => (r.trees && inScope(r.trees, gate.scope) ? [r.trees] : []));
-  const growthIds = [...new Set((growth.data ?? []).map((g) => g.tree_id))];
-  const { data: growthTrees } = growthIds.length
-    ? await gate.admin.from("trees").select("zone, side").in("tree_id", growthIds).eq("status", "active")
-        .returns<{ zone: string; side: string }[]>()
-    : { data: [] };
-  const treesToCheck = (growthTrees ?? []).filter((tr) => inScope(tr, gate.scope));
+  const treesToCheck = growth.data ?? [];
   const newReports = (inbox.data ?? []).filter((r) => inScope(r, gate.scope));
   return NextResponse.json({ ...(snap.data as Record<string, unknown>), newProblems, treesToCheck, newReports });
 }

@@ -40,6 +40,7 @@ export function ManagersList({ viewerId, viewerRole }: { viewerId: string; viewe
   const invalidate = () => {
     queryClient.invalidateQueries({ queryKey: qk.managers });
     queryClient.invalidateQueries({ queryKey: qk.workers });
+    queryClient.invalidateQueries({ queryKey: qk.taskDefs }); // the "Who did it" options
   };
   const toggle = useMutation({
     mutationFn: (m: ManagerRow) => api(`/api/owner/managers/${m.id}`, { method: "PATCH", json: { active: !m.active } }),

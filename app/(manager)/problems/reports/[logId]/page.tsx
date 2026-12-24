@@ -141,7 +141,8 @@ function SortForm({ d, logId, products }: { d: ProblemReportDetail; logId: strin
     try {
       await api(`/api/manager/problems/reports/${logId}`, { method: "POST", json: { problems, note: note.trim() || undefined } });
       toast.success(problems.length ? tr("sortDoneToast", { n: problems.length }) : tr("sortNoProblemToast"));
-      for (const key of [qk.problemReports, qk.problemReport(logId), qk.problems, qk.overview, qk.alerts, qk.trees, qk.tree(d.report.tree_id)]) {
+      for (const key of [qk.problemReports, qk.problemReport(logId), qk.problems, qk.overview, qk.alerts, qk.trees,
+        qk.tree(d.report.tree_id), qk.workerTree(d.report.tree_id), qk.staffProgress, ["work"], qk.today]) {
         queryClient.invalidateQueries({ queryKey: key });
       }
     } catch (err) {

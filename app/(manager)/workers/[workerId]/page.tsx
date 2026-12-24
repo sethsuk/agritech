@@ -54,6 +54,7 @@ export default function ManagerWorkerDetailPage() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: qk.worker(workerId) });
       queryClient.invalidateQueries({ queryKey: qk.workers });
+      queryClient.invalidateQueries({ queryKey: qk.taskDefs }); // the "Who did it" options
     },
   });
 

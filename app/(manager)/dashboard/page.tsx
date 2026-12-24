@@ -338,7 +338,7 @@ function select(o: Overview, zone: string | null, range: RangeKey) {
     problemsOpen: problems.reduce((n, p) => n + p.open + p.ready, 0),
     problemsReady: problems.reduce((n, p) => n + p.ready, 0),
     problemsNew: (o.newProblems ?? []).filter(inZone).length,
-    treesToCheck: (o.treesToCheck ?? []).filter(inZone).length,
+    treesToCheck: (o.treesToCheck ?? []).filter(inZone).reduce((n, r) => n + r.trees, 0),
     problemsOverdue: problems.reduce((n, p) => n + p.overdue, 0),
     newReports: (o.newReports ?? []).filter(inZone).length,
     // Grouped by zone side (farm, Dec 2026: each supervisor looks after their zones), oldest first within one.
