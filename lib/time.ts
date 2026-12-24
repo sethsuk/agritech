@@ -86,6 +86,17 @@ export function isRealDate(s: string): boolean {
   return /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(s)) && addDays(s, 0) === s;
 }
 
+/** A Bangkok calendar day → the instant it starts, for timestamp range filters (UTC+7, no DST). */
+export function bkkDayStart(isoDate: string): string {
+  return `${isoDate}T00:00:00+07:00`;
+}
+
+/** The Monday of the calendar week (Monday–Sunday) containing `isoDate`. */
+export function mondayOf(isoDate: string): string {
+  const dow = (new Date(`${isoDate}T12:00:00Z`).getUTCDay() + 6) % 7; // Monday = 0
+  return addDays(isoDate, -dow);
+}
+
 /** Calendar days from `from` to `to` (both `yyyy-mm-dd`); negative if `to` is earlier. */
 export function daysBetween(from: string, to: string): number {
   return Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000);

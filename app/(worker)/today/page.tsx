@@ -74,14 +74,8 @@ export default function TodayPage() {
 
         {data && (
           <>
-            {data.watering.some((w) => w.assignedToMe && !w.done) && (
-              <Section title={tr("todayAssignedTitle")}>
-                {data.watering.filter((w) => w.assignedToMe && !w.done).map((w) => <WateringRow key={w.todo_key} row={w} />)}
-              </Section>
-            )}
-
             <Section title={tr("todayWateringTitle")}>
-              {data.watering.filter((w) => !(w.assignedToMe && !w.done)).map((w) => <WateringRow key={w.todo_key} row={w} />)}
+              {data.watering.map((w) => <WateringRow key={w.todo_key} row={w} />)}
               {data.watering.length === 0 && <p className="text-base text-muted">—</p>}
             </Section>
 
@@ -291,7 +285,6 @@ function WateringRow({ row }: { row: Today["watering"][number] }) {
               ? `✓ ${tr("wateringDoneBy", { name: row.done_by_name ?? "—", min: row.duration_minutes ?? "—" })} · ${row.done_at ? formatDateTime(row.done_at, lang) : ""}`
               : tr("treeCount", { n: row.trees })}
           </p>
-          {row.assignedToMe && !row.done && <p className="text-sm font-semibold text-status-ink">👤 {tr("todoAssignedToYou")}</p>}
         </div>
         {row.done && row.canUndo && (
           <button type="button" disabled={saving} onClick={() => setConfirmUndo(true)}

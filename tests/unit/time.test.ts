@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addDays, bkkDate, formatDate, formatDateTime, isRealDate, plantedDateProblem, rangeStart } from "@/lib/time";
+import { addDays, bkkDate, bkkDayStart, formatDate, formatDateTime, isRealDate, mondayOf, plantedDateProblem, rangeStart } from "@/lib/time";
 
 describe("lib/time — always Bangkok", () => {
   // 2026-11-17 18:30 UTC = 2026-11-18 01:30 Bangkok (a Wednesday).
@@ -7,6 +7,13 @@ describe("lib/time — always Bangkok", () => {
 
   it("bkkDate uses the Bangkok calendar day, not UTC", () => {
     expect(bkkDate(now)).toBe("2026-11-18");
+  });
+
+  it("mondayOf and bkkDayStart: the work report's week and day boundaries", () => {
+    expect(mondayOf("2026-11-18")).toBe("2026-11-16"); // Wednesday → Monday
+    expect(mondayOf("2026-11-16")).toBe("2026-11-16");
+    expect(mondayOf("2026-11-22")).toBe("2026-11-16"); // Sunday ends the week
+    expect(Date.parse(bkkDayStart("2026-11-18"))).toBe(Date.parse("2026-11-17T17:00:00Z"));
   });
 
   it("rangeStart gives Bangkok calendar boundaries (week starts Monday)", () => {

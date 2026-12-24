@@ -5,6 +5,7 @@ import { inScope } from "@/lib/auth/scope";
 import { loadCatalog, PRODUCT_NONE, PRODUCT_OTHER } from "@/lib/server/taskDefs";
 import { isOwnPhotoUrl } from "@/lib/server/photos";
 import { personName } from "@/lib/personName";
+import { bkkDate, todayBkk } from "@/lib/time";
 import { SPRAY_KIND_VALUES } from "@/lib/zoneSprayKinds";
 
 const BodySchema = z.object({
@@ -90,10 +91,10 @@ export async function GET() {
     console.error("zone sprays load failed:", error);
     return NextResponse.json({ error: "server_error" }, { status: 500 });
   }
-  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Bangkok" }).format(new Date());
+  const today = todayBkk();
   const sprays = (data ?? []).map((s) => {
     const users = (s.workers as unknown as { users: { display_name: string; display_name_en: string | null } | null } | null)?.users;
-    const day = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Bangkok" }).format(new Date(s.sprayed_at));
+    const day = bkkDate(s.sprayed_at);
     return {
       ...s, workers: undefined, worker_name: personName(users),
       // Undo: whoever logged it, on the same Bangkok day — or staff any time (a supervisor

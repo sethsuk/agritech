@@ -60,8 +60,8 @@ the color — are what actually distinguish urgent from moderate.** Solid amber
 dark enough to clear AAA turns brown and becomes indistinguishable from the
 warning orange; that trade was made knowingly.
 
-Keep `tierMeta` in `app/(manager)/dashboard/page.tsx` in sync with `tierBadge` in
-`app/(manager)/alerts/page.tsx`.
+Every page takes tier badges from one map, `ALERT_TIER` in
+[`lib/ui/badges.ts`](../lib/ui/badges.ts), so a tier can't read differently on two screens.
 
 ### Ribbon colors are DATA, not semantics
 
@@ -108,7 +108,8 @@ Left-align body copy. No all-caps except short button labels. No italics at smal
 - **No `window.confirm()`.** Use [`components/ConfirmDialog.tsx`](../components/ConfirmDialog.tsx):
   full-width confirm/cancel, no small "X", no tap-outside-to-dismiss — so nothing
   can be dismissed by an accidental gloved touch.
-- **No hamburger menus, no hidden gestures.** Visible bottom tab bar, ≤4 items.
+- **No hamburger menus, no hidden gestures.** Visible bottom tab bar, at most 5 items
+  (the supervisor's phone bar: Overview, Alerts, Bloom, Workers, Trees).
 - **Disabled** stays conventionally faded.
 - **Language toggle** appears on the login page, worker home (`/scan`), and the
   worker tree screen — the point right after scanning, where someone who landed

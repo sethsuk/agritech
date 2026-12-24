@@ -134,11 +134,17 @@ With Claude Code: `claude --worktree task-T-021` gives each session its own chec
     `getSession()` verifies the login token locally (`getClaims`, ES256 keys on both projects)
     instead of an Auth round trip on every request, reading deactivation from `workers.active`;
     the QR library loads only when a label is downloaded.
-- [ ] **T-102** Audit — cleanup: dead code, unused packages, out-of-date docs `area:docs` `size:S`
+- [x] **T-102** Audit — cleanup: dead code, unused packages, out-of-date docs `area:docs` `size:S`
   - Files: `CLAUDE.md`, `docs/design-system.md`, `package.json`, `components/VarietyName.tsx`,
     `app/api/manager/todo-assignments/…`, `lib/i18n/dictionary.ts`, `lib/time.ts`,
     `app/api/manager/work/route.ts`, `app/api/zone-sprays/route.ts`
   - Blocked by: T-099, T-100, T-101 (it touches the same files; run it last)
+  - Result: removed `VarietyName.tsx`, `leaflet`/`react-leaflet`, the `todo-assignments` route
+    and the "assigned to you" marks on /today, 9 unused dictionary keys, the report form's
+    dead `problem_already_*` branches; `mondayOf`/`bkkDayStart` moved to `lib/time.ts`; CLAUDE.md
+    (018, sets since 041) and design-system.md brought up to date. Left in SQL on purpose
+    (removing them needs a prod migration for no user-visible gain): `submit_problem_report`
+    (029), `v_new_case` and the `merged` field in `submit_task_log`.
 - [ ] **T-103** Generate `types/database.ts` from the schema (`supabase gen types`) `area:tests` `size:L`
   - Why: every table declares `Relationships: []`, so embeds are untyped (13 `as unknown as`
     casts) and some RPC return types are wrong (`today_plan_trees`). Found by the Dec 2026 audit.
