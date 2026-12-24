@@ -110,6 +110,7 @@ export const dict = {
   statusDismissed: { th: "ไม่ต้องดำเนินการ", my: "လုပ်ရန်မလို", en: "No action needed" },
   noAlertsAtAll: { th: "ไม่มีการแจ้งเตือน", my: "သတိပေးချက် မရှိပါ", en: "No alerts" },
   dismissAction: { th: "ไม่ต้องดำเนินการ", my: "လုပ်ရန်မလို", en: "No action needed" },
+  alertOwnNote: { th: "แจ้งเตือนเกี่ยวกับงานของคุณเอง — หัวหน้าคนอื่นหรือเจ้าของสวนเป็นผู้ตัดสิน", my: "သင့်ကိုယ်ပိုင်အလုပ်အကြောင်း သတိပေးချက် — အခြားကြီးကြပ်သူ သို့မဟုတ် ခြံပိုင်ရှင်က ဆုံးဖြတ်မည်", en: "About your own work — another supervisor or the owner decides it" },
   alertNoteLabel: { th: "บันทึกเพิ่มเติม (ไม่บังคับ)", my: "မှတ်ချက် (မဖြစ်မနေမဟုတ်)", en: "Note (optional)" },
   alertNotePlaceholder: { th: "เช่น ตรวจแล้ว ฉีดยาแล้ว", my: "ဥပမာ - စစ်ဆေးပြီး၊ ဆေးဖျန်းပြီး", en: "e.g. checked, sprayed" },
   zoneLabel: { th: "โซน", my: "ဇုန်", en: "Zone" },
@@ -898,6 +899,7 @@ export const dict = {
   bloomNothingYet: { th: "ยังไม่มีการบันทึกดอกในโซนนี้", my: "ဤဇုန်တွင် ပန်းပွင့်မှတ်တမ်း မရှိသေးပါ", en: "No bloom records in this zone yet" },
   err_report_already_sorted: { th: "หัวหน้าคนงานดูรายงานนี้แล้ว แก้ไขหรือยกเลิกไม่ได้", my: "ကြီးကြပ်သူ စစ်ဆေးပြီးဖြစ်၍ ဤတင်ပြချက်ကို ပြင်ဆင်ခြင်း သို့မဟုတ် ပယ်ဖျက်ခြင်း မပြုနိုင်ပါ", en: "A supervisor has already sorted this report, so it can't be changed or removed" },
   err_invalid_doer: { th: "ชื่อในช่อง \"ใครทำ\" ไม่ถูกต้อง", my: "\"ဘယ်သူလုပ်ခဲ့လဲ\" ရှိ အမည် မမှန်ကန်ပါ", en: "Someone picked under \"Who did it\" isn't a valid worker" },
+  err_own_alert: { th: "แจ้งเตือนนี้เกี่ยวกับงานของคุณเอง ให้หัวหน้าคนอื่นหรือเจ้าของสวนเป็นผู้ตัดสิน", my: "ဤသတိပေးချက်သည် သင့်ကိုယ်ပိုင်အလုပ်အကြောင်း ဖြစ်၍ အခြားကြီးကြပ်သူ သို့မဟုတ် ခြံပိုင်ရှင်က ဆုံးဖြတ်ရမည်", en: "This alert is about your own work, so another supervisor or the owner decides it" },
   err_staff_only_task: { th: "งานนี้หัวหน้าคนงานเป็นผู้บันทึก", my: "ဤအလုပ်ကို ကြီးကြပ်သူကသာ မှတ်တမ်းတင်နိုင်သည်", en: "Only a supervisor can record this" },
 } as const satisfies Record<string, I18nString>;
 

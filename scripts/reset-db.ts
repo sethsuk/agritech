@@ -16,8 +16,11 @@ import { Client } from "pg";
 import { config } from "dotenv";
 import { resolve } from "path";
 import { execSync } from "child_process";
+import { assertDevDatabase } from "./devDbGuard";
 
 config({ path: resolve(process.cwd(), ".env.local"), quiet: true });
+// Never the farm's live database, whatever .env.local says.
+assertDevDatabase("db:reset:dev");
 
 if (process.env.ALLOW_DB_RESET !== "true") {
   console.error("Refusing to reset: set ALLOW_DB_RESET=true to confirm you want to WIPE this database.");

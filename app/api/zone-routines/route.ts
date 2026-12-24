@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireFieldWork } from "@/lib/auth/gate";
+import { inScope } from "@/lib/auth/scope";
 import { todayBkk } from "@/lib/time";
 import type { Side } from "@/lib/treeId";
 
@@ -61,7 +62,7 @@ const UndoSchema = z.object({
 export async function DELETE(request: Request) {
   const gate = await requireFieldWork();
   if (!gate.ok) return gate.response;
-  const { admin, userId, role } = gate;
+  const { admin, userId, role, scope } = gate;
 
   const parsed = UndoSchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: "bad_request" }, { status: 400 });
@@ -69,7 +70,8 @@ export async function DELETE(request: Request) {
 
   let query = admin.from("zone_routine_logs").delete()
     .eq("zone", zone).eq("side", side).eq("routine", routine).eq("day", todayBkk());
-  if (role === "worker") query = query.eq("worker_id", userId);
+  // Staff undo anyone's watering in their zones; elsewhere (and workers) only their own.
+  if (role === "worker" || !inScope({ zone, side }, scope)) query = query.eq("worker_id", userId);
   const { data, error } = await query.select("routine_log_id");
   if (error) {
     console.error("zone routine undo failed:", error);

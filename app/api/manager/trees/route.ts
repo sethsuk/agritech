@@ -25,7 +25,7 @@ export async function GET() {
       .select("tree_id, qr_code, zone, side, row_num, position, variety, status"), scope)
       .order("zone").order("side").order("row_num").order("position")
       .range(from, to)),
-    fetchAll((from, to) => admin.from("tree_summary").select("*").order("tree_id").range(from, to)),
+    fetchAll((from, to) => withScope(admin.from("tree_summary").select("*"), scope).order("tree_id").range(from, to)),
   ]);
   if (trees.error || summary.error) {
     console.error("trees load failed:", trees.error ?? summary.error);

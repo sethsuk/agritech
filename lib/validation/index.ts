@@ -4,6 +4,7 @@ import { checkTiming } from "./timing";
 import { checkBounds } from "./bounds";
 import { checkFields } from "./fields";
 import type { Rejection } from "./rejection";
+import { skipValidation } from "./skip";
 
 export type { Rejection } from "./rejection";
 
@@ -29,10 +30,11 @@ export interface ValidationOutput {
 }
 
 export function validate(input: ValidationInput): ValidationOutput {
-  // SKIP_VALIDATION=true (local/e2e only) skips the checks a laptop can't satisfy —
-  // presence (GPS/QR) and timing. Field and bounds checks always run: they protect data
-  // integrity, not fraud detection, and skipping them let malformed values reach the DB.
-  const skipPresence = process.env.SKIP_VALIDATION === "true";
+  // SKIP_VALIDATION=true (local/e2e only, never production — see skip.ts) skips the checks a
+  // laptop can't satisfy — presence (GPS/QR) and timing. Field and bounds checks always run:
+  // they protect data integrity, not fraud detection, and skipping them let malformed values
+  // reach the DB.
+  const skipPresence = skipValidation();
 
   const allFlags: string[] = [];
   let gpsDistanceMeters: number | null = null;
