@@ -60,3 +60,7 @@ certificates/
 # Claude Code worktrees (one per parallel task, see docs/TODO.md)
 .claude/worktrees/
 /backups/
+
+# Local test stack (T-104): env file written by `npm run db:local`, and its dev-server build
+.env.e2e.local
+.next-e2e/

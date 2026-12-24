@@ -5,8 +5,11 @@
 INSERT INTO public.trees (tree_id, qr_code, lat, long, zone, side, row_num, position, planted_date, variety)
 VALUES ('ZQ1-1', 'QR_ZQ1-1_v1', 18.75, 98.95, 'Z', 'L', 1, 1, '2020-01-01', 'Monthong');
 
+-- An ordinary worker (role `worker`): since 027 every staff account has a workers row too, and
+-- which row is oldest depends on the order the accounts were seeded (the owner, on a fresh DB).
 CREATE FUNCTION pg_temp.worker() RETURNS uuid LANGUAGE sql AS
-$$ SELECT worker_id FROM public.workers ORDER BY created_at LIMIT 1 $$;
+$$ SELECT w.worker_id FROM public.workers w JOIN public.users u ON u.id = w.worker_id
+   WHERE u.role = 'worker' ORDER BY w.created_at LIMIT 1 $$;
 
 -- Submit a log on ZQ1-1 `secs` seconds after the transaction's now().
 CREATE FUNCTION pg_temp.submit(task_def text, task_type text, form jsonb, secs int, submission uuid DEFAULT NULL)

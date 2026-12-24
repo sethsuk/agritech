@@ -7,7 +7,7 @@ const isPrefetch = (r: Request) => r.headers()["next-router-prefetch"] === "1";
 test.beforeEach(async ({ page }) => {
   await loginAs(page, "manager");
   await go(page, "/dashboard");
-  await expect(page.getByRole("button", { name: th("rangeToday") })).toBeVisible();
+  await expect(page.getByRole("button", { name: th("rangeToday"), exact: true })).toBeVisible();
   await page.waitForLoadState("networkidle");
 });
 

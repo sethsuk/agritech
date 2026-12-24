@@ -16,7 +16,7 @@ const ROUTES = [
 ];
 
 export default async function globalSetup() {
-  const baseURL = "http://localhost:3000";
+  const baseURL = process.env.E2E_BASE_URL ?? "http://localhost:3000";
   for (const route of ROUTES) {
     try {
       await fetch(`${baseURL}${route}`, { redirect: "manual" });
