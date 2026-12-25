@@ -291,6 +291,12 @@ lead = a manager account, grouped problem list, fixed check days.
   - Files: `app/(manager)/trees/[treeId]/page.tsx`, `app/(manager)/problems/page.tsx`,
     `components/manager/CaseStatusBadge.tsx`, `tests/e2e/bug-problems.spec.ts`
   - Done when: the badge moves under the name when both don't fit, in every language; the name is never cut off by it.
+- [x] **T-112** In Burmese the bottom menu's labels overlapped and the top bar was wider than a small phone `area:manager-ui` `size:S`
+  - Why: labels too long for one line had their two lines on top of each other and off-centre; the top bar
+    was 6 px wider than a 360 px screen, so every supervisor page slid sideways. Found while retaking the manual's pictures.
+  - Files: `components/manager/ManagerBottomNav.tsx`, `components/manager/MyWorkLink.tsx`, `app/(manager)/layout.tsx`,
+    `lib/i18n/dictionary.ts`, `tests/e2e/bug-ux-heuristics.spec.ts`
+  - Done when: labels are centred with their lines apart, and no page is wider than a 360 px phone, in every language.
 - [ ] **T-039** Drop the unused `assignments` table (to-do assignment is `todo_assignments`) `area:sql` `size:S`
   - Blocked by: —
 

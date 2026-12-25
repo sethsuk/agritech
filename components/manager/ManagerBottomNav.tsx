@@ -55,7 +55,7 @@ export function ManagerBottomNav({ canManageStaff }: { canManageStaff?: boolean 
   const { tr } = useT();
   const isActive = useActive();
   return (
-    <nav className="fixed inset-x-0 bottom-0 z-10 border-t border-line bg-surface pb-[env(safe-area-inset-bottom)] sm:hidden">
+    <nav data-testid="bottom-nav" className="fixed inset-x-0 bottom-0 z-10 border-t border-line bg-surface pb-[env(safe-area-inset-bottom)] sm:hidden">
       <div className="flex">
         {(canManageStaff ? [...TABS, STAFF_TAB] : TABS).filter((tab) => !tab.desktopOnly).map((tab) => {
           const active = isActive(tab.href);
@@ -64,12 +64,13 @@ export function ManagerBottomNav({ canManageStaff }: { canManageStaff?: boolean 
               key={tab.href}
               href={tab.href}
               aria-current={active ? "page" : undefined}
-              className={`flex min-h-14 flex-1 flex-col items-center justify-center gap-1 py-2 text-[11px] font-semibold ${
+              className={`flex min-h-14 min-w-0 flex-1 flex-col items-center gap-1 py-2 text-[11px] font-semibold ${
                 active ? "text-primary-ink" : "text-muted"
               }`}
             >
               <span aria-hidden className="text-xl leading-none">{tab.icon}</span>
-              <span className="leading-none">{tr(tab.labelKey)}</span>
+              {/* Long labels (Burmese) take two lines; 15px is the least that keeps the lines apart. */}
+              <span className="w-full text-balance text-center leading-[15px]">{tr(tab.labelKey)}</span>
             </Link>
           );
         })}
