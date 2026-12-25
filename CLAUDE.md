@@ -483,6 +483,12 @@ lifecycle in `problem_cases`, everything else derived. At most one live case per
   you" marks were removed in the Dec 2026 audit — prod had no rows). The dashboard's
   overdue list is grouped by zone side.
   Alerts have no "Seen" button any more (owner); old `reviewed` alerts stay on the Open tab.
+- **The bell** (`/alerts`, Open tab; T-109) answers "what needs doing?": overdue work, then work
+  whose last day is today (one row per tree, `bellWork()` in `lib/derived/bellWork.ts`, built
+  from the `/work` report), then new reports waiting to be identified, then other alerts. Work with
+  days left stays out until its last day; `/work` lists it. An identified report's alert is closed
+  and can't be reopened (`report_already_sorted`; `046` closes leftovers on every `db:migrate`).
+- **Problem plans show calendar dates**, never day numbers ("วันที่ 42" reads as a date in Thai).
 - **Manager screens** (`025_problem_reports.sql`): `/problems` (list from `problem_case_list`:
   case state + overdue count / next due) and `/problems/[caseId]` (timeline with photos,
   before/after photo comparison, plan to-dos, the reports it was sorted from, and the `manager_case_action`

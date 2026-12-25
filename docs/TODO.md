@@ -266,6 +266,25 @@ lead = a manager account, grouped problem list, fixed check days.
   - Notes: works before `db:migrate` too (the badges then keep the old wording), so the order of
     deploy and migrate doesn't matter. The farm manual's step 4 explains the old wording: update it
     once this is live.
+- [x] **T-109** The bell shows the work that needs doing; problem plans show calendar dates `area:manager-ui` `size:M`
+  - Why: the farm looked in the bell for overdue work (Dec 2026) and found 19 "new report" alerts, all
+    already dealt with. In the plan preview "วันที่ 42" (day 42) read as a date.
+  - Files: `supabase/migrations/046_sorted_report_alerts.sql`, `app/(manager)/alerts/page.tsx`,
+    `components/manager/BellWork.tsx`, `ExpandList.tsx`, `PlanPreview.tsx`, `lib/derived/bellWork.ts`,
+    `app/api/manager/alerts/route.ts`, `app/api/manager/problems/reports/[logId]/route.ts`,
+    `app/(manager)/problems/**`, `app/(manager)/work/page.tsx`, `app/(manager)/trees/[treeId]/page.tsx`
+  - Blocked by: T-108 (stacked on its branch)
+  - Done when: the Open tab lists overdue work, then work due today, then reports waiting to be
+    identified; work with days left stays out; an identified report's alert is closed and can't be
+    reopened; the plan preview and problem page show dates, not day numbers.
+  - Notes: works before `db:migrate` (the old alerts just stay open until it runs). Update the farm
+    manual once this is live.
+- [ ] **T-110** A voided urgent report leaves its alert in the bell, linking to a page that isn't there `area:sql` `size:S`
+  - Why: `void_task_log` keeps every tier-1 alert (so voiding can't erase evidence of fraud), and a
+    severity 3–4 report's alert is tier 1. Found by reading the code while doing T-109.
+  - Files: `supabase/migrations/014_functions.sql`, `tests/sql/31_report_sorting.sql`
+  - Blocked by: T-109
+  - Done when: voiding a report that was never identified closes its `problem_reported` alert, whatever its tier.
 - [ ] **T-039** Drop the unused `assignments` table (to-do assignment is `todo_assignments`) `area:sql` `size:S`
   - Blocked by: —
 

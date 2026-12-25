@@ -8,10 +8,12 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { useT } from "@/lib/i18n/LanguageContext";
 import { alertSubtypeLabel, errorMessage } from "@/lib/i18n/labels";
-import { useAlerts, qk, type AlertRow, type AlertStatusTab } from "@/lib/client/queries";
+import { useAlerts, useWorkReport, qk, type AlertRow, type AlertStatusTab } from "@/lib/client/queries";
 import { api, errorBody } from "@/lib/client/api";
-import { formatDateTime } from "@/lib/time";
+import { formatDateTime, todayBkk } from "@/lib/time";
 import { parseZoneKey, zoneKey } from "@/lib/treeId";
+import { bellWork } from "@/lib/derived/bellWork";
+import { BellWorkSection } from "@/components/manager/BellWork";
 import { ZonePills } from "@/components/manager/FilterGroups";
 import { ALERT_CATEGORY_ICON, ALERT_TIER, chipClass } from "@/lib/ui/badges";
 import { ErrorState, RefreshBar } from "@/components/QueryState";
@@ -37,6 +39,17 @@ export default function AlertsPage() {
 }
 
 /**
+ * An identified report's "new report" alert: there is nothing left to do about it, so it can't
+ * be reopened (the API refuses too).
+ */
+const reportIdentified = (a: AlertRow) =>
+  a.subtype === "problem_reported" && !!(a.task_logs?.case_id || a.task_logs?.problem_report_reviews);
+
+/**
+ * The bell. Its Open tab answers "what needs doing?" (farm, Dec 2026): work that is overdue,
+ * work whose last day is today, reports waiting to be identified, then any other alert. The
+ * work comes from the daily work report (the dashboard's query, so usually cached).
+ *
  * Every alert is loaded once and cached; the Open/Resolved/Dismissed tabs filter in
  * memory, so switching is instant and there's no loading gap. Resolve / Dismiss /
  * Reopen update the cache immediately (optimistic) and offer Undo.
@@ -46,6 +59,7 @@ function Alerts() {
   const params = useSearchParams();
   const queryClient = useQueryClient();
   const alerts = useAlerts();
+  const work = useWorkReport(todayBkk(), "day");
 
   const tab = (TABS.find((t) => t.value === params.get("status"))?.value ?? "open") as AlertStatusTab;
   const urgentOnly = params.get("tier") === "tier_1";
@@ -98,12 +112,20 @@ function Alerts() {
     });
   }
 
-  // Zones that have alerts (plus the one asked for, so its pill shows even with none).
-  const zones = [...new Set([...(alerts.data ?? []).map(zoneOf), zone].filter((z): z is string => !!z))]
+  const noWork: ReturnType<typeof bellWork> = { overdue: [], today: [] };
+  const allWork = work.data ? bellWork(work.data) : noWork;
+  // Work has no urgency level, so "urgent only" shows the urgent alerts alone.
+  const showWork = tab === "open" && !urgentOnly;
+  const todo = work.data ? bellWork(work.data, zone) : noWork;
+
+  // Zones that have work or alerts (plus the one asked for, so its pill shows even with none).
+  const zones = [...new Set([...(alerts.data ?? []).map(zoneOf), ...allWork.overdue.concat(allWork.today).map((w) => zoneKey(w.zone, w.side)), zone].filter((z): z is string => !!z))]
     .sort((a, b) => a.localeCompare(b, "en", { numeric: true }));
   // An alert with no tree (e.g. a worker-level one) belongs to no zone: shown under "All" only.
   const all = (alerts.data ?? []).filter((a) => !zone || zoneOf(a) === zone);
-  const counts = Object.fromEntries(TABS.map((t) => [t.value, all.filter((a) => tabOf(a) === t.value).length]));
+  // The Open count is what the tab lists: trees with work + open alerts.
+  const counts = Object.fromEntries(TABS.map((t) => [t.value, all.filter((a) => tabOf(a) === t.value).length
+    + (t.value === "open" ? todo.overdue.length + todo.today.length : 0)]));
   const visible = all
     .filter((a) => tabOf(a) === tab && (!urgentOnly || a.tier === "tier_1"))
     .sort((a, b) =>
@@ -111,12 +133,19 @@ function Alerts() {
         ? a.tier.localeCompare(b.tier) || b.created_at.localeCompare(a.created_at)
         : (b.resolution_resolved_at ?? b.created_at).localeCompare(a.resolution_resolved_at ?? a.created_at),
     );
+  const loading = alerts.isPending || (showWork && work.isPending);
+  const groups: { key: string; title: string | null; rows: AlertRow[] }[] = tab === "open"
+    ? [
+        { key: "reports", title: `📥 ${tr("bellReportsTitle")}`, rows: visible.filter((a) => a.subtype === "problem_reported") },
+        { key: "other", title: `🔔 ${tr("bellOtherTitle")}`, rows: visible.filter((a) => a.subtype !== "problem_reported") },
+      ]
+    : [{ key: "closed", title: null, rows: visible }];
 
   return (
     <div className="mx-auto max-w-4xl px-4 py-6">
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
         <h1 className="text-2xl font-bold text-ink">{tr("navAlerts")}</h1>
-        <RefreshBar updatedAt={alerts.dataUpdatedAt || undefined} fetching={alerts.isFetching} onRefresh={() => alerts.refetch()} />
+        <RefreshBar updatedAt={alerts.dataUpdatedAt || undefined} fetching={alerts.isFetching || work.isFetching} onRefresh={() => { alerts.refetch(); work.refetch(); }} />
       </div>
 
       {/* Zone first (as on the dashboard), so the status tabs sit right above the list. */}
@@ -135,7 +164,7 @@ function Alerts() {
             onClick={() => setParam("status", t.value === "open" ? null : t.value)}
             className={chipClass(tab === t.value)}
           >
-            {tr(t.key)}{alerts.data ? ` (${counts[t.value]})` : ""}
+            {tr(t.key)}{alerts.data && (t.value !== "open" || !work.isPending) ? ` (${counts[t.value]})` : ""}
           </button>
         ))}
         <button
@@ -151,21 +180,42 @@ function Alerts() {
       {alerts.isError && !alerts.data && <ErrorState error={alerts.error} onRetry={() => alerts.refetch()} />}
 
       {/* Skeleton only before the first load — never stacked above a stale list. */}
-      {alerts.isPending && (
+      {loading && (
         <div className="space-y-3">
           {[1, 2, 3].map((i) => <div key={i} className="h-24 animate-pulse rounded-lg bg-surface-alt" />)}
         </div>
       )}
 
-      {alerts.data && visible.length === 0 && (
+      {showWork && work.isError && !work.data && <div className="mb-6"><ErrorState error={work.error} onRetry={() => work.refetch()} /></div>}
+      {showWork && work.data && (
+        <>
+          <BellWorkSection kind="overdue" trees={todo.overdue} today={work.data.today} />
+          <BellWorkSection kind="today" trees={todo.today} today={work.data.today} />
+        </>
+      )}
+
+      {alerts.data && !loading && !(showWork && work.isError) && visible.length === 0
+        && (!showWork || todo.overdue.length + todo.today.length === 0) && (
         <div className="rounded-lg border border-line bg-surface p-10 text-center text-muted">{tr("noAlertsAtAll")}</div>
       )}
 
-      <ul className="space-y-3">
-        {visible.map((alert) => (
-          <AlertCard key={alert.alert_id} alert={alert} onAct={(s, notes) => act(alert, s, notes)} />
-        ))}
-      </ul>
+      {groups.filter((g) => g.rows.length > 0).map((g) => (
+        <section key={g.key} data-testid={`bell-${g.key}`} className="mb-6">
+          {g.title && <h2 className="mb-2 font-semibold text-ink">{g.title} <span className="text-sm font-normal text-muted">· {g.rows.length}</span></h2>}
+          <ul className="space-y-3">
+            {g.rows.map((alert) => (
+              <AlertCard key={alert.alert_id} alert={alert} onAct={(s, notes) => act(alert, s, notes)} />
+            ))}
+          </ul>
+        </section>
+      ))}
+
+      {showWork && (
+        <Link href={zone ? `/work?zone=${zone}` : "/work"} data-testid="bell-all-work"
+          className="inline-flex min-h-11 items-center text-sm font-semibold text-primary-ink hover:underline">
+          📋 {tr("bellAllWork")} →
+        </Link>
+      )}
     </div>
   );
 }
@@ -267,7 +317,7 @@ function AlertCard({ alert, onAct }: { alert: AlertRow; onAct: (s: AlertRow["sta
               </button>
             )}
           </>
-        ) : (
+        ) : !reportIdentified(alert) && (
           <button
             type="button"
             onClick={() => onAct("open")}

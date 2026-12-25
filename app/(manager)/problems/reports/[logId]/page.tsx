@@ -16,7 +16,7 @@ import { errorMessage } from "@/lib/i18n/labels";
 import { useT } from "@/lib/i18n/LanguageContext";
 import { t } from "@/lib/i18n/t";
 import { photoUrls } from "@/lib/photoValue";
-import { formatDateTime } from "@/lib/time";
+import { bkkDate, formatDateTime, todayBkk } from "@/lib/time";
 import { zoneKey } from "@/lib/treeId";
 import type { DbTaskDefinition, TaskFieldOption } from "@/types/database";
 
@@ -115,7 +115,8 @@ function RowPlan({ d, problemType, products }: { d: ProblemReportDetail; problem
       </Link>
     );
   }
-  return <PlanPreview steps={(d.steps ?? []).filter((s) => s.problem_type_id === problemType)} options={products} />;
+  // Identifying it now starts the plan today.
+  return <PlanPreview steps={(d.steps ?? []).filter((s) => s.problem_type_id === problemType)} options={products} startsOn={todayBkk()} />;
 }
 
 function SortForm({ d, logId, products }: { d: ProblemReportDetail; logId: string; products: TaskFieldOption[] }) {
@@ -237,7 +238,8 @@ function Sorted({ d, products }: { d: ProblemReportDetail; products: TaskFieldOp
                 <Link href={`/problems/${c.case_id}`} className="inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-primary-ink hover:underline">
                   <span aria-hidden>{p?.icon}</span>{p ? t({ th: p.name_th, my: p.name_my, en: p.name_en }, lang) : c.problem_type_id} →
                 </Link>
-                <PlanPreview steps={(d.steps ?? []).filter((s) => s.problem_type_id === c.problem_type_id)} options={products} />
+                <PlanPreview steps={(d.steps ?? []).filter((s) => s.problem_type_id === c.problem_type_id)} options={products}
+                  startsOn={bkkDate(c.plan_started_at ?? r.at)} />
               </li>
             );
           })}

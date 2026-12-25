@@ -51,7 +51,7 @@ export default function ProblemCasePage() {
   const live = c.status === "open" || c.status === "ready_to_close";
 
   const refresh = () => {
-    for (const key of [qk.problem(caseId), qk.problems, qk.overview, qk.alerts, qk.tree(c.tree_id), qk.trees]) {
+    for (const key of [qk.problem(caseId), qk.problems, qk.overview, qk.alerts, ["work"], qk.tree(c.tree_id), qk.trees]) {
       queryClient.invalidateQueries({ queryKey: key });
     }
   };
@@ -237,10 +237,12 @@ function Todos({ d, defs, live }: { d: ProblemDetail; defs: DbTaskDefinition[] |
                 <div className="min-w-0 flex-1">
                   <p className="text-sm font-semibold text-ink">
                     {tr(td.kind === "treat" ? "todoTreat" : "todoCheck")}
-                    {td.day_offset !== null ? ` · ${tr("dayN", { n: td.day_offset })}` : ""}: {t({ th: td.action_th, my: td.action_my, en: td.action_en }, lang)}
+{": "}{t({ th: td.action_th, my: td.action_my, en: td.action_en }, lang)}
                   </p>
                   <p className="mt-0.5 flex flex-wrap gap-x-3 text-xs">
                     <DueLabel todo={td} />
+                    {/* The label names the date itself unless the step is done or overdue. */}
+                    {(td.done || td.overdue) && <span className="text-muted">{tr("todoDueOn", { date: formatDate(td.due_date, lang) })}</span>}
                     {!td.confirmed && <span className="text-muted">📝 {tr("stepDraftBadge")}</span>}
                   </p>
                   {(td.suggested_products.length > 0 || (td.kind === "treat" && td.no_product)) && (

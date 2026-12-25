@@ -1,5 +1,6 @@
 import { test, expect, type Browser, type Page } from "@playwright/test";
 import { admin, field, freshTree, go, loginAs, openTask, QUICK_TASK, QUICK_TASK_NAME, rpcReportCase, submitTask, th, workerId } from "./helpers";
+import { addDays, formatDate, todayBkk } from "@/lib/time";
 
 /**
  * Problems on a phone (042, farm feedback Dec 2026): a worker only REPORTS — photos, how bad,
@@ -126,7 +127,9 @@ test.describe("problems", () => {
     // Picking a problem shows its plan and medicine at once (farm, Dec 2026): root rot's day 0
     // is hands-on (says so), day 7 suggests products.
     const rootPlan = boss.getByTestId("sort-row").nth(0).getByTestId("plan-preview-treat");
-    await expect(rootPlan.first()).toContainText(th("dayN", { n: 0 }));
+    // Calendar dates, the to-dos' own (T-109): the first treatment has 3 days' grace.
+    await expect(rootPlan.first()).toContainText(th("todoDoBy", { date: formatDate(addDays(todayBkk(), 3), "th") }));
+    await expect(rootPlan.nth(1)).toContainText(formatDate(addDays(todayBkk(), 7), "th"));
     await expect(rootPlan.first().getByTestId("step-no-product")).toContainText(th("stepNoProduct"));
     await expect(rootPlan.nth(1).getByTestId("product-chips")).toBeVisible();
     await boss.getByTestId("sort-add-row").click();
