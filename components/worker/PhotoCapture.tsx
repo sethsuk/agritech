@@ -8,13 +8,16 @@ import { useLang } from "@/lib/i18n/LanguageContext";
 import { dict } from "@/lib/i18n/dictionary";
 import { errorMessage } from "@/lib/i18n/labels";
 import { timeoutSignal } from "@/lib/client/api";
+import type { OnUpload } from "@/lib/client/usePhotoUploads";
 
 type Props = {
   photoUrl: string | null;
   onChange: (url: string | null) => void;
+  /** Tells the form an upload started / ended, so its Submit can wait (usePhotoUploads). */
+  onUpload?: OnUpload;
 };
 
-export function PhotoCapture({ photoUrl, onChange }: Props) {
+export function PhotoCapture({ photoUrl, onChange, onUpload }: Props) {
   const { lang } = useLang();
   const inputRef = useRef<HTMLInputElement>(null);
   const [uploading, setUploading] = useState(false);
@@ -25,7 +28,9 @@ export function PhotoCapture({ photoUrl, onChange }: Props) {
     if (!file) return;
 
     setUploading(true);
-    const toastId = toast.loading(t(dict.photoCompressing, lang));
+    onUpload?.(1);
+    // No "uploading" toast: it sat over the header's Back button until the upload ended (up to a
+    // minute on weak signal, and it can't be dismissed). This button and Submit both say so.
     try {
       const compressed = await imageCompression(file, {
         // ~300 KB at 1024 px: still clear enough to see leaf disease, a third of the storage
@@ -35,8 +40,6 @@ export function PhotoCapture({ photoUrl, onChange }: Props) {
         useWebWorker: true,
         fileType: "image/jpeg",
       });
-
-      toast.loading(t(dict.photoUploadingToast, lang), { id: toastId });
 
       const fd = new FormData();
       fd.append("file", compressed, "photo.jpg");
@@ -52,12 +55,14 @@ export function PhotoCapture({ photoUrl, onChange }: Props) {
       }
       const { url } = await res.json() as { url: string };
       onChange(url);
-      toast.success(t(dict.photoUploadSuccess, lang), { id: toastId });
+      toast.success(t(dict.photoUploadSuccess, lang));
     } catch (err) {
       const msg = err instanceof Error ? err.message : t(dict.photoUploadFailed, lang);
-      toast.error(msg, { id: toastId });
+      // Longer than usual: Submit works again now, and the record would go without this photo.
+      toast.error(msg, { duration: 8000 });
     } finally {
       setUploading(false);
+      onUpload?.(-1);
     }
   }
 

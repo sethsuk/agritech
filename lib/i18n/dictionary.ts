@@ -67,8 +67,8 @@ export const dict = {
 
   photoTake: { th: "📸 ถ่ายรูป", my: "📸 ဓာတ်ပုံရိုက်ရန်", en: "📸 Take photo" },
   photoUploading: { th: "กำลังอัปโหลด...", my: "အပ်လုဒ်တင်နေသည်...", en: "Uploading..." },
-  photoCompressing: { th: "กำลังบีบอัดรูป…", my: "ဓာတ်ပုံချုံ့နေသည်…", en: "Compressing photo…" },
   photoUploadingToast: { th: "กำลังอัปโหลดรูป…", my: "ဓာတ်ပုံ အပ်လုဒ်တင်နေသည်…", en: "Uploading photo…" },
+  photoWaitThenSave: { th: "รูปยังอัปโหลดไม่เสร็จ — รอสักครู่แล้วกดบันทึกอีกครั้ง", my: "ဓာတ်ပုံ တင်နေဆဲဖြစ်သည် — ခဏစောင့်ပြီး ထပ်နှိပ်ပါ", en: "A photo is still uploading — wait a moment, then save again" },
   photoUploadFailed: { th: "อัปโหลดไม่สำเร็จ", my: "အပ်လုဒ်တင်၍မရပါ", en: "Upload failed" },
   photoUploadSuccess: { th: "อัปโหลดสำเร็จ", my: "အပ်လုဒ်တင်ပြီးပါပြီ", en: "Upload successful" },
   photoAlt: { th: "รูปที่ถ่าย", my: "ရိုက်ထားသောဓာတ်ပုံ", en: "Captured photo" },

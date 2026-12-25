@@ -20,6 +20,7 @@ import { PhotoSet } from "./PhotoSet";
 import { photoUrls } from "@/lib/photoValue";
 import { PhotoCapture } from "./PhotoCapture";
 import { TEXT_MAX_LENGTH } from "@/lib/validation/fields";
+import type { OnUpload } from "@/lib/client/usePhotoUploads";
 
 type Props = {
   fields: TaskField[];
@@ -36,6 +37,8 @@ type Props = {
   disabledProblems?: string[];
   /** Problems open on the tree that someone else reported (value → name) — see ProblemPicker. */
   problemsReportedBy?: Record<string, string>;
+  /** photo fields: an upload started / ended (usePhotoUploads) — hold Submit meanwhile. */
+  onUpload?: OnUpload;
 };
 
 /** DOM id of a field's card, so the page can scroll the offending field into view. */
@@ -45,7 +48,7 @@ export const fieldDomId = (fieldId: string) => `field-${fieldId}`;
  * Renders a task form generically from `task_definitions.fields`. Adding a field type
  * means a case here, a widget, and (if it needs checking) a case in lib/validation.
  */
-export function TaskFormRenderer({ fields, formData, onChange, openSets = [], errorField, errorMessage, suggestedProducts, disabledProblems, problemsReportedBy }: Props) {
+export function TaskFormRenderer({ fields, formData, onChange, openSets = [], errorField, errorMessage, suggestedProducts, disabledProblems, problemsReportedBy, onUpload }: Props) {
   const { lang, tr } = useT();
 
   return (
@@ -140,8 +143,8 @@ export function TaskFormRenderer({ fields, formData, onChange, openSets = [], er
         } else if (field.type === "photo") {
           const max = field.max_photos ?? 1;
           control = max > 1
-            ? <PhotoSet max={max} value={photoUrls(raw)} onChange={(v) => onChange(field.field_id, v.length ? v : undefined)} />
-            : <PhotoCapture photoUrl={typeof raw === "string" ? raw : null} onChange={(v) => onChange(field.field_id, v ?? undefined)} />;
+            ? <PhotoSet max={max} value={photoUrls(raw)} onUpload={onUpload} onChange={(v) => onChange(field.field_id, v.length ? v : undefined)} />
+            : <PhotoCapture photoUrl={typeof raw === "string" ? raw : null} onUpload={onUpload} onChange={(v) => onChange(field.field_id, v ?? undefined)} />;
         } else if (field.type === "text") {
           control = (
             <textarea
