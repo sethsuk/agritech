@@ -8,6 +8,7 @@ import { useT } from "@/lib/i18n/LanguageContext";
 import { errorMessage } from "@/lib/i18n/labels";
 import { api, errorBody } from "@/lib/client/api";
 import { invalidateSprayedTrees, useTaskDefs, useToday } from "@/lib/client/queries";
+import { usePhotoUploads } from "@/lib/client/usePhotoUploads";
 import { zoneKey } from "@/lib/treeId";
 import { WorkerHeader } from "@/components/worker/WorkerHeader";
 import { ProductPicker } from "@/components/worker/ProductPicker";
@@ -60,6 +61,7 @@ function ZoneSprayForm() {
   const [rowTo, setRowTo] = useState("");
   const [products, setProducts] = useState<string[]>([]);
   const [photos, setPhotos] = useState<string[]>([]);
+  const { uploading, onUpload } = usePhotoUploads();
   const [note, setNote] = useState("");
   const [saving, setSaving] = useState(false);
 
@@ -67,7 +69,7 @@ function ZoneSprayForm() {
   const rowsOk = !someRows || (Number.isInteger(from) && Number.isInteger(to) && from >= 1 && to >= from);
   // A product is required ("no product" counts), as on the treatment form: the spray's
   // treatment logs must pass that form's checks if they're ever corrected.
-  const ready = !!zone && kinds.length > 0 && rowsOk && products.length > 0 && photos.length > 0 && !saving;
+  const ready = !!zone && kinds.length > 0 && rowsOk && products.length > 0 && photos.length > 0 && !uploading && !saving;
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -155,7 +157,7 @@ function ZoneSprayForm() {
           </div>
           <div className="rounded-lg border border-line bg-surface p-4" role="group" aria-labelledby="zs-photos">
             <p id="zs-photos" className="mb-3 text-lg font-semibold text-body">📸 {tr("zoneSprayPhotos")} <span className="text-warning-ink">*</span></p>
-            <PhotoSet max={4} value={photos} onChange={setPhotos} />
+            <PhotoSet max={4} value={photos} onChange={setPhotos} onUpload={onUpload} />
           </div>
           <FormField htmlFor="zs-note" label={tr("zoneSprayNote")}>
             <textarea id="zs-note" rows={3} maxLength={1000} value={note} onChange={(e) => setNote(e.target.value)}
@@ -163,7 +165,7 @@ function ZoneSprayForm() {
           </FormField>
           <button type="submit" disabled={!ready}
             className="h-15 w-full rounded-lg bg-primary text-lg font-semibold text-white active:bg-primary-press disabled:bg-surface-press disabled:text-muted">
-            {saving ? tr("submitting") : tr("submitButton")}
+            {saving ? tr("submitting") : uploading ? tr("photoUploadingToast") : tr("submitButton")}
           </button>
         </form>
       </main>

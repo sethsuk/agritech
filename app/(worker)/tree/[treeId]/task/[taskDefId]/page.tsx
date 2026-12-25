@@ -16,6 +16,7 @@ import { api, ApiError, errorBody } from "@/lib/client/api";
 import { qk, useTaskDefs, useWorkerTree } from "@/lib/client/queries";
 import { scanFor } from "@/lib/client/scanContext";
 import { draftKey, readDraft, removeDraft, writeDraft } from "@/lib/client/drafts";
+import { usePhotoUploads } from "@/lib/client/usePhotoUploads";
 import { zoneKey } from "@/lib/treeId";
 import { WorkerHeader } from "@/components/worker/WorkerHeader";
 import { TaskFormRenderer, fieldDomId } from "@/components/worker/TaskFormRenderer";
@@ -71,6 +72,7 @@ function TaskForm() {
   const [startError, setStartError] = useState<unknown>(null);
   const [formData, setFormData] = useState<Record<string, unknown>>({});
   const [photoUrl, setPhotoUrl] = useState<string | null>(null);
+  const { uploading, onUpload } = usePhotoUploads();
   const [submitting, setSubmitting] = useState(false);
   const [confirmExit, setConfirmExit] = useState(false);
   const formRef = useRef<HTMLFormElement>(null);
@@ -194,7 +196,7 @@ function TaskForm() {
   const goToTree = (saved = false) => router.replace(`/tree/${treeId}${saved ? "?saved=1" : ""}`);
 
   function handleBack() {
-    if (dirty) setConfirmExit(true);
+    if (dirty || uploading) setConfirmExit(true); // leaving would drop a photo on its way
     else goToTree();
   }
 
@@ -208,6 +210,11 @@ function TaskForm() {
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (!startLog || !taskDef) return;
+    // The button is off meanwhile, but the Back dialog's "Save" submits without it.
+    if (uploading) {
+      toast.error(tr("photoWaitThenSave"));
+      return;
+    }
     setFieldError(null);
 
     const missing = firstMissingRequiredField(formData, taskDef.fields);
@@ -420,6 +427,7 @@ function TaskForm() {
             suggestedProducts={step?.suggested_products ?? stage?.suggested_products}
             errorField={fieldError?.field}
             errorMessage={fieldError?.message}
+            onUpload={onUpload}
             onChange={(field, value) => {
               setFormData((prev) => {
                 const next = { ...prev, [field]: value };
@@ -436,17 +444,17 @@ function TaskForm() {
                 ? (startLog.photoRequirementReason === "random_audit" ? tr("photoAuditNotice") : tr("photoRequiredNotice"))
                 : tr("photoOptionalNotice")}
             </p>
-            <PhotoCapture photoUrl={photoUrl} onChange={setPhotoUrl} />
+            <PhotoCapture photoUrl={photoUrl} onChange={setPhotoUrl} onUpload={onUpload} />
           </div>}
 
           <div className="fixed inset-x-0 bottom-0 border-t border-line bg-surface p-4 pb-[max(env(safe-area-inset-bottom),1rem)]">
             <div className="mx-auto max-w-md">
               <button
                 type="submit"
-                disabled={submitting}
+                disabled={submitting || uploading}
                 className="h-15 w-full rounded-lg bg-primary text-lg font-semibold text-white transition active:bg-primary-press disabled:bg-surface-press"
               >
-                {submitting ? tr("submitting") : tr("submitButton")}
+                {submitting ? tr("submitting") : uploading ? tr("photoUploadingToast") : tr("submitButton")}
               </button>
             </div>
           </div>

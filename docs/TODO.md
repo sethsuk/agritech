@@ -85,23 +85,20 @@ With Claude Code: `claude --worktree task-T-021` gives each session its own chec
   - Blocked by: —
   - Done when: merged with refreshed screenshots, or closed with a note why.
 
-- [ ] **T-054** Error monitoring (Sentry or similar) `area:ops` `size:S`
-  - Why: moved up from Later (Dec 2026 review) — the real team starts using the app; today
-    a server error is only visible in Vercel's logs if someone goes looking.
-  - Blocked by: —
-- [ ] **T-055** Verify a Supabase backup restore works `area:ops` `size:S`
-  - Why: moved up from Later (Dec 2026 review) — prod now holds real farm records.
-  - Blocked by: —
 - [ ] **T-091** Re-tier a problem's alert when a supervisor changes its severity `area:sql` `size:S`
   - Why: `manager_case_action` `set_severity` leaves the report's `problem_reported` alert at
     its original tier (a level-1 report raised to 4 stays tier 2).
   - Files: `supabase/migrations/024_problems.sql`, `tests/sql/10_problem_cases.sql`
   - Blocked by: —
-- [ ] **T-092** Block Submit while an optional photo is still uploading `area:worker-ui` `size:S`
+- [x] **T-092** Block Submit while a photo is still uploading `area:worker-ui` `size:S`
   - Why: submitting mid-upload saves the log without the photo (`PhotoCapture` keeps its
     uploading state to itself).
-  - Files: `components/worker/PhotoCapture.tsx`, the task page, `TaskFormRenderer.tsx`
+  - Files: `lib/client/usePhotoUploads.ts`, `components/worker/PhotoCapture.tsx`, `PhotoSet.tsx`,
+    `TaskFormRenderer.tsx`, the task page, `app/(worker)/zone-spray/page.tsx`,
+    `lib/i18n/dictionary.ts`, `tests/e2e/bug-problems.spec.ts`
   - Blocked by: —
+  - Result: it also lost the 2nd–10th photo of a problem report and the 2nd–4th of a zone spray,
+    not only optional ones. Submit now waits (`usePhotoUploads`), and so does the Back dialog's Save.
 - [x] **T-099** Audit (Dec 2026) — security: read-only RLS, own fraud alerts, zone undo, guards `area:api` `size:M`
   - Why: the audit found supervisors could skip the app's checks through the database API
     (011's write policies), dismiss fraud alerts about their own work, and undo other zones'
@@ -260,6 +257,15 @@ mixing list (T-044) — both dropped; doses deferred to "the next phase". Non-tr
   - Blocked by: —
 - [ ] **T-053** Behavioural fraud checks (Layer 5: always-clean worker, volume spikes) `area:sql` `size:L`
   - Blocked by: —
+- [ ] **T-054** Error monitoring (Sentry or similar) `area:ops` `size:S`
+  - Why: a server error is only visible in Vercel's logs if someone goes looking.
+  - Blocked by: the owner — decided against it for now (25 Dec 2026): overkill for ~15 people
+    who can say when something breaks.
+- [ ] **T-055** Verify a Supabase backup restore works `area:ops` `size:S`
+  - Why: prod holds real farm records.
+  - Blocked by: the owner — not needed for now (25 Dec 2026).
+  - Notes: Supabase's daily backups cover the database only, not the photos in Storage
+    (267 files, 62 MB on that day).
 - [ ] **T-056** Offline submission queue `area:worker-ui` `size:L`
   - Blocked by: —
 

@@ -3,6 +3,7 @@
 import { useRef } from "react";
 import { PhotoCapture } from "./PhotoCapture";
 import { useT } from "@/lib/i18n/LanguageContext";
+import type { OnUpload } from "@/lib/client/usePhotoUploads";
 
 /**
  * Up to `max` photos for one field (e.g. 1–4 of the affected spot): one PhotoCapture per
@@ -10,7 +11,7 @@ import { useT } from "@/lib/i18n/LanguageContext";
  * Uploads finish asynchronously, so every change reads the CURRENT list from a ref — a
  * removal made while another photo was uploading must not come back when it finishes.
  */
-export function PhotoSet({ max, value, onChange }: { max: number; value: string[]; onChange: (v: string[]) => void }) {
+export function PhotoSet({ max, value, onChange, onUpload }: { max: number; value: string[]; onChange: (v: string[]) => void; onUpload?: OnUpload }) {
   const { tr } = useT();
   const latest = useRef(value);
   latest.current = value;
@@ -20,6 +21,7 @@ export function PhotoSet({ max, value, onChange }: { max: number; value: string[
         <PhotoCapture
           key={url}
           photoUrl={url}
+          onUpload={onUpload}
           onChange={(next) => {
             const cur = latest.current;
             const at = cur.indexOf(url); // this photo's position now (others may have been removed)
@@ -31,7 +33,7 @@ export function PhotoSet({ max, value, onChange }: { max: number; value: string[
         />
       ))}
       {value.length < max && (
-        <PhotoCapture key={`add-${value.length}`} photoUrl={null} onChange={(next) => {
+        <PhotoCapture key={`add-${value.length}`} photoUrl={null} onUpload={onUpload} onChange={(next) => {
           if (!next || latest.current.length >= max) return;
           const out = [...latest.current, next];
           latest.current = out;

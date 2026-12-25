@@ -27,12 +27,37 @@ async function fakeUploads(page: Page, owner: string) {
     }));
 }
 
+/**
+ * Hold the next uploads open, as on weak signal: each one waits for `finish()` (saved) or
+ * `fail()` (server error). Call it after fakeUploads — the newest route handler wins.
+ */
+async function slowUploads(page: Page, owner: string) {
+  const waiting: ((ok: boolean) => void)[] = [];
+  await page.route("**/api/upload-photo", async (route) => {
+    const ok = await new Promise<boolean>((resolve) => waiting.push(resolve));
+    if (!ok) return route.fulfill({ status: 500, json: { error: "server_error" } });
+    return route.fulfill({
+      json: { url: `${process.env.NEXT_PUBLIC_SUPABASE_URL}/storage/v1/object/public/task-photos/${owner}/${Date.now()}9.jpg` },
+    });
+  });
+  const settle = async (ok: boolean) => {
+    await expect.poll(() => waiting.length).toBeGreaterThan(0); // the upload has reached the server
+    waiting.shift()!(ok);
+  };
+  return { finish: () => settle(true), fail: () => settle(false) };
+}
+
+/** Pick a photo without waiting for its upload (see addPhoto, which does). */
+async function pickPhoto(page: Page, label: string) {
+  await field(page, label).locator('input[type="file"]').last().setInputFiles({ name: "p.jpg", mimeType: "image/jpeg", buffer: JPEG });
+}
+
 /** Add one photo to a photo field (a multi-photo field's empty slot is its last picker). */
 async function addPhoto(page: Page, label: string) {
   const card = field(page, label);
   const retake = card.getByRole("button", { name: th("photoRetake") });
   const before = await retake.count();
-  await card.locator('input[type="file"]').last().setInputFiles({ name: "p.jpg", mimeType: "image/jpeg", buffer: JPEG });
+  await pickPhoto(page, label);
   await expect(retake).toHaveCount(before + 1);
 }
 
@@ -133,6 +158,82 @@ test.describe("problems", () => {
     await go(page, `/tree/${tree}`);
     await expect(page.getByTestId("problem-case")).toHaveCount(2);
     await expect(page.getByTestId("report-waiting")).toHaveCount(0);
+  });
+
+  test("a report can't be sent while a photo is still uploading — the photo used to be lost (T-092)", async ({ page }) => {
+    const tree = await freshTree();
+    const w1 = await workerId("worker1");
+    await loginAs(page, "worker1");
+    await fakeUploads(page, w1);
+    await openTask(page, tree, "problem_report_v1");
+    await field(page, "หนักแค่ไหน").getByRole("radio", { name: /2 / }).click();
+    await addPhoto(page, REPORT_PHOTOS); // one photo is enough for the form's own check
+
+    const submit = page.locator('button[type="submit"]');
+    const retake = field(page, REPORT_PHOTOS).getByRole("button", { name: th("photoRetake") });
+    const uploads = await slowUploads(page, w1);
+    await pickPhoto(page, REPORT_PHOTOS);
+    await expect(submit).toBeDisabled();
+    await expect(submit).toHaveText(th("photoUploadingToast"));
+
+    // Taking the first photo away meanwhile rebuilds the picker: the upload still counts.
+    await retake.first().click();
+    await expect(retake).toHaveCount(0);
+    await expect(submit).toBeDisabled();
+    await uploads.finish();
+    await expect(retake).toHaveCount(1);
+    await expect(submit).toBeEnabled();
+
+    // A failed upload lets go of Submit too, and keeps the photos already there.
+    await pickPhoto(page, REPORT_PHOTOS);
+    await expect(submit).toBeDisabled();
+    await uploads.fail();
+    await expect(submit).toBeEnabled();
+    await expect(retake).toHaveCount(1);
+
+    // One more, sent as soon as the form allows it: the report has both.
+    await pickPhoto(page, REPORT_PHOTOS);
+    await expect(submit).toBeDisabled();
+    await uploads.finish();
+    await submitTask(page);
+    await expect(page).toHaveURL(new RegExp(`/tree/${tree}\\?saved=1$`));
+    const { data: rep } = await admin.from("problem_report_inbox").select("form_data").eq("tree_id", tree).single();
+    expect((rep?.form_data as { photo_spot: string[] }).photo_spot).toHaveLength(2);
+  });
+
+  test("Back while a photo is uploading asks first, and its Save waits for the photo (T-092)", async ({ page }) => {
+    const tree = await freshTree();
+    const w1 = await workerId("worker1");
+    await loginAs(page, "worker1");
+    const uploads = await slowUploads(page, w1);
+    await openTask(page, tree, "problem_report_v1");
+    const back = page.getByRole("button", { name: th("back"), exact: true });
+    const save = page.getByRole("dialog").getByRole("button", { name: th("exitFormSave") });
+
+    // Nothing filled in yet, but a photo is on its way: leaving would drop it.
+    await pickPhoto(page, REPORT_PHOTOS);
+    await expect(page.locator('button[type="submit"]')).toBeDisabled();
+    await back.click();
+    await expect(save).toBeVisible();
+    await page.getByRole("dialog").getByRole("button", { name: th("cancelAction") }).click();
+    await uploads.finish();
+    await expect(page.locator('button[type="submit"]')).toBeEnabled();
+
+    // The form is complete; a second photo is uploading. The dialog's Save must not skip it.
+    await field(page, "หนักแค่ไหน").getByRole("radio", { name: /2 / }).click();
+    await pickPhoto(page, REPORT_PHOTOS);
+    await expect(page.locator('button[type="submit"]')).toBeDisabled();
+    await back.click();
+    await save.click();
+    await expect(page.getByText(th("photoWaitThenSave"))).toBeVisible();
+    await expect(page).toHaveURL(/\/task\/problem_report_v1/);
+    expect((await admin.from("task_logs").select("log_id").eq("tree_id", tree)).data).toHaveLength(0);
+
+    await uploads.finish();
+    await submitTask(page);
+    await expect(page).toHaveURL(new RegExp(`/tree/${tree}\\?saved=1$`));
+    const { data: rep } = await admin.from("problem_report_inbox").select("form_data").eq("tree_id", tree).single();
+    expect((rep?.form_data as { photo_spot: string[] }).photo_spot).toHaveLength(2);
   });
 
   test("the supervisor records a treatment with everyone who did it → each one gets the job", async ({ page }) => {
@@ -303,8 +404,17 @@ test.describe("problems", () => {
     // …and a product ("no product" counts): its treatment logs must pass the treatment form's checks.
     await expect(save).toBeDisabled();
     await form.getByRole("checkbox", { name: /#47/ }).click();
+    await expect(save).toBeEnabled();
+    // A second photo still uploading holds Submit back, so it isn't left out (T-092).
+    const uploads = await slowUploads(page, await workerId("manager"));
+    await pickPhoto(page, th("zoneSprayPhotos"));
+    await expect(form.locator('button[type="submit"]')).toBeDisabled();
+    await uploads.finish();
     await save.click();
     await expect(page).toHaveURL(/\/today$/);
+    const { data: spray } = await admin.from("zone_sprays").select("photo_urls").eq("zone", "Z").eq("side", "L")
+      .is("voided_at", null).order("sprayed_at", { ascending: false }).limit(1).single();
+    expect(spray?.photo_urls).toHaveLength(2);
     await expect.poll(treatDone).toBe(true);
     const { data: treat } = await admin.from("task_logs").select("form_data").eq("case_id", caseId).eq("task_type", "problem_treat").single();
     expect((treat?.form_data as { product: string[] }).product).toEqual(["R47"]);
