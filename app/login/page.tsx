@@ -134,7 +134,10 @@ function Login() {
           </div>
         )}
 
-        <form onSubmit={handleSubmit} className="space-y-4 rounded-lg border border-line bg-surface p-6">
+        {/* method="post": handleSubmit normally does the sign-in, but if this form is ever tapped
+            before the page's code has loaded, the browser submits it itself — and the default
+            (GET) would put the PIN in the address, so in the phone's history (T-105). */}
+        <form method="post" onSubmit={handleSubmit} className="space-y-4 rounded-lg border border-line bg-surface p-6">
           <FormField htmlFor="login-username" label={tr("usernameOrEmailLabel")} hint={tr("usernameOrEmailHint")}>
             <input
               id="login-username"

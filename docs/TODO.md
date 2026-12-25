@@ -149,13 +149,15 @@ With Claude Code: `claude --worktree task-T-021` gives each session its own chec
   - Blocked by: T-102
   - Notes: the local stack (T-104) can generate them without touching dev or prod:
     `npx supabase gen types typescript --local` after `npm run db:local`.
-- [ ] **T-105** Login: a tap before the page's code has loaded puts the PIN in the web address `area:worker-ui` `size:S`
-  - Why: the form has no `method`, so until React takes over the browser submits it itself, to
-    `/login?username=…&password=…` — kept in the phone's history and the server's request logs.
-    Farm phones are shared and the signal is weak. Seen in an e2e run (T-092).
+- [x] **T-105** Login: a tap before the page's code has loaded must never put the PIN in the web address `area:worker-ui` `size:S`
+  - Why: the form had no `method`, so a browser submitting it by itself would go to
+    `/login?username=…&password=…`, kept in the phone's history. Seen in an e2e run (T-092).
   - Files: `app/login/page.tsx`, `tests/e2e/auth.spec.ts`
   - Blocked by: —
   - Done when: submitting with JavaScript off or not yet loaded never puts either field in the address.
+  - Result: `method="post"`. **Production was never affected** (checked 25 Dec 2026): its login page
+    is prebuilt without the form, which only appears once the code has loaded. Only the dev server
+    sends the form early; this keeps it safe if the page is ever rendered on the server.
 - [x] **T-104** Local Supabase test database for the e2e and SQL tests `area:tests` `size:M`
   - Why: the dev project is on the free tier, whose CPU is throttled after heavy use — a full e2e
     run took ~50 min and, after a few runs, failed on timeouts (Dec 2026: ~9× slower).

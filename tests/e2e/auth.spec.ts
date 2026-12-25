@@ -48,3 +48,19 @@ test("a worker can sign in with a bare username and 4-digit PIN", async ({ page 
   await loginWith(page, "worker1", "1111");
   await expect(page).toHaveURL(/\/scan/);
 });
+
+test("submitting before the page's code has loaded never puts the PIN in the address (T-105)", async ({ browser }) => {
+  // JavaScript off = the moment before React takes over: the browser submits the form itself.
+  const ctx = await browser.newContext({ javaScriptEnabled: false });
+  const page = await ctx.newPage();
+  const urls: string[] = [];
+  page.on("request", (r) => urls.push(r.url()));
+  await page.goto("/login");
+  await page.locator("#login-username").fill("worker1");
+  await page.locator("#login-password").fill("1111");
+  await Promise.all([page.waitForEvent("request", (r) => r.isNavigationRequest()), page.locator('button[type="submit"]').click()]);
+  await page.waitForLoadState();
+  expect(urls.filter((u) => /password=|username=|1111/.test(u))).toEqual([]);
+  expect(page.url()).toMatch(/\/login$/);
+  await ctx.close();
+});
