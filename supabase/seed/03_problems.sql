@@ -462,6 +462,7 @@ ON CONFLICT (step_id) DO UPDATE SET
 -- keep the picker until the farm names what it buys.
 UPDATE public.problem_steps SET no_product = step_id IN (
   'root_rot_w1', 'base_rot_w1', 'pink_disease_d0', 'fruit_rot_d0', 'sunburn_d0',
+  'sunburn_d0b', -- retired (T-107), but a correction of an old record still reads this
   'fruit_borer_d0', 'scale_d0', 'moles_w1', 'stunting_w1', 'nutrient_deficiency_w1',
   'soil_acidic_d0', 'soil_alkaline_d0', 'leaf_flush_d0'
 );
