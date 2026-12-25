@@ -149,6 +149,18 @@ test.describe("problems", () => {
     await expect(next).toHaveCount(2);
     await expect(next.getByTestId("step-no-product")).toHaveCount(1);
     await expect(next.getByTestId("product-chips")).toHaveCount(1);
+    // Both can be done today and have days left: "do by …", never "next … on …" (T-108).
+    const doBy = th("todoDoBy", { date: "" }).trim(), nextOn = th("nextTodoOn", { date: "" }).trim();
+    const problems = boss.getByTestId("tree-problems");
+    await expect(next.first()).toContainText(doBy);
+    await expect(problems.getByRole("link").first()).toContainText(doBy);
+    await expect(problems).not.toContainText(nextOn);
+    // Once late, the tree page says how late, like the problems list.
+    await admin.from("problem_cases").update({ plan_started_at: new Date(Date.now() - 5 * 86_400_000).toISOString() })
+      .eq("tree_id", tree).eq("problem_type_id", "thrips");
+    await go(boss, `/trees/${tree}`);
+    await expect(problems.getByRole("link").filter({ hasText: "เพลี้ยไฟ" })).toContainText(th("todoOverdue", { n: 2 }));
+    await expect(next.filter({ hasText: th("todoOverdue", { n: 2 }) })).toHaveCount(1);
     // "My work": the tree's thrips treatment shows its products too.
     await go(boss, "/today");
     await expect(boss.getByTestId("today-problem-tree").filter({ hasText: tree }).getByTestId("product-chips")).toBeVisible();

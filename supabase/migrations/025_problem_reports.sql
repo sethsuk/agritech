@@ -44,18 +44,22 @@ LEFT JOIN (
 -- to-do summary (how many are overdue, the next due date) and whether anything is assigned.
 -- overdue_count counts VISITS needed, like lib/derived/todos.ts actionableTodos: each
 -- overdue treatment, plus one for any overdue checks (one visit covers them all).
+-- due_now: the last day for work that can be done today already (a first treatment has days
+-- allowed, T-107), so screens say "do by …", not "next … on …", which reads as "wait".
 CREATE OR REPLACE VIEW public.problem_case_list WITH (security_invoker = true) AS
 SELECT
   st.*,
   COALESCE(td.overdue_count, 0) AS overdue_count,
   td.oldest_overdue,
-  td.next_due
+  td.next_due,
+  td.due_now
 FROM public.problem_case_state st
 LEFT JOIN (
   SELECT case_id,
          (COUNT(*) FILTER (WHERE overdue AND kind = 'treat')
           + CASE WHEN bool_or(overdue AND kind = 'check') THEN 1 ELSE 0 END)::int AS overdue_count,
          MIN(due_date) FILTER (WHERE overdue) AS oldest_overdue,
-         MIN(due_date) FILTER (WHERE NOT done AND NOT overdue) AS next_due
+         MIN(due_date) FILTER (WHERE NOT done AND NOT overdue) AS next_due,
+         MIN(due_date) FILTER (WHERE NOT done AND due_today) AS due_now
   FROM public.case_todos GROUP BY case_id
 ) td ON td.case_id = st.case_id;

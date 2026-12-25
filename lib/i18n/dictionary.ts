@@ -865,7 +865,7 @@ export const dict = {
   treatTreeSave: { th: "บันทึก {n} อย่าง", my: "{n} ခု မှတ်တမ်းတင်ရန်", en: "Save {n}" },
   treatTreeNone: { th: "ตอนนี้ไม่มีการรักษาที่ต้องทำที่ต้นนี้", my: "ဤပင်တွင် ယခု လုပ်ရန် ကုသမှု မရှိပါ", en: "No treatments due on this tree right now" },
   stepNoProduct: { th: "ขั้นนี้ไม่ใช้ยา", my: "ဤအဆင့်တွင် ဆေးမသုံးပါ", en: "No medicine for this step" },
-  nextTreatOn: { th: "รักษาครั้งถัดไป {date}", my: "နောက်တစ်ကြိမ် ကုသရန် {date}", en: "Next treatment {date}" },
+  nextTreat: { th: "รักษาครั้งถัดไป", my: "နောက်တစ်ကြိမ် ကုသရန်", en: "Next treatment" },
   severityLabel: { th: "รุนแรงแค่ไหน", my: "ဘယ်လောက်ဆိုးလဲ", en: "How bad is it" },
   sortRemoveRow: { th: "เอาออก", my: "ဖယ်ရှားရန်", en: "Remove" },
   sortDuplicate: { th: "เลือกปัญหาเดียวกันซ้ำ", my: "ပြဿနာတူကို နှစ်ခါရွေးထားသည်", en: "The same problem is picked twice" },

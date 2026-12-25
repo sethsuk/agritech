@@ -26,6 +26,7 @@ import { t } from "@/lib/i18n/t";
 import { GpsField, PlantedDateField, VarietyField, varietyFromStored, varietyOf, type VarietyValue } from "@/components/manager/TreeFields";
 import { StartPlanForm } from "@/components/manager/StartPlanForm";
 import { GrowthPanel } from "@/components/manager/GrowthPanel";
+import { DueLabel } from "@/components/worker/CaseTodoLink";
 import { StepProducts } from "@/components/worker/ProductChips";
 import type { CarePlanState, CareTodo, CaseTodo, SetState, TaskFieldOption } from "@/types/database";
 
@@ -209,7 +210,7 @@ export default function ManagerTreeDetailPage() {
                       {tr("problemOpenedOn", { date: formatDate(c.opened_at, lang) })}{c.severity ? ` · ${tr("severityLevel", { n: c.severity })}` : ""}
                     </span>
                   </span>
-                  <CaseStatusBadge row={{ ...c, oldest_overdue: null }} />
+                  <CaseStatusBadge row={c} />
                 </Link>
                 {c.status === "open" && nextTreat.has(c.case_id) && <NextTreatment todo={nextTreat.get(c.case_id)!} products={treatProducts} />}
               </li>
@@ -467,7 +468,7 @@ function NextTreatment({ todo: td, products }: { todo: CaseTodo; products: TaskF
   return (
     <div className="mt-2 space-y-1 px-3" data-testid="tree-next-treat">
       <p className="text-sm text-body">
-        <span className="font-semibold text-ink">💊 {tr("nextTreatOn", { date: formatDate(td.due_date, lang) })}:</span>{" "}
+        <span className="font-semibold text-ink">💊 {tr("nextTreat")}</span> · <DueLabel todo={td} />:{" "}
         {t({ th: td.action_th, my: td.action_my, en: td.action_en }, lang)}
       </p>
       <StepProducts noProduct={td.no_product} productIds={td.suggested_products} options={products} />

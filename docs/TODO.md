@@ -251,6 +251,21 @@ lead = a manager account, grouped problem list, fixed check days.
     the same on /today, the dashboard, the Staff page and on-time rates; sunburn has one first step.
   - Notes: 3 days (`problem_steps.grace_days`, set at the end of seed `03`) is a starting value — the
     farm may choose another. Prod needs `db:migrate` right after the deploy.
+- [x] **T-108** Problem dates say when to do the work; no Thai text in the Burmese app `area:manager-ui` `size:S`
+  - Why: since T-107 the supervisor's tree page said "Next treatment 28 Dec" for a treatment that can
+    be done today (28 Dec is its last day), and never said when a problem was overdue; the severity
+    follow-up's Burmese text was Thai.
+  - Files: `supabase/migrations/024_problems.sql`, `025_problem_reports.sql` (edited in place,
+    re-applied by `db:migrate`), `components/manager/CaseStatusBadge.tsx`,
+    `app/(manager)/trees/[treeId]/page.tsx`, `app/(manager)/problems/[caseId]/page.tsx`,
+    `app/api/manager/trees/[treeId]/route.ts`, `tests/sql/36_first_treatment_grace.sql`,
+    `tests/e2e/bug-problems.spec.ts`
+  - Blocked by: T-107
+  - Done when: the tree page, problems list and problem page say "do by …" / "due today" /
+    "overdue …" alike, and no `case_todos` text is Thai under `_my`.
+  - Notes: works before `db:migrate` too (the badges then keep the old wording), so the order of
+    deploy and migrate doesn't matter. The farm manual's step 4 explains the old wording: update it
+    once this is live.
 - [ ] **T-039** Drop the unused `assignments` table (to-do assignment is `todo_assignments`) `area:sql` `size:S`
   - Blocked by: —
 

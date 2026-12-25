@@ -239,7 +239,7 @@ export interface TreeDetail {
   recentLogs: Pick<EffectiveTaskLog, "log_id" | "task_def_id" | "task_type" | "worker_name" | "submitted_at" | "validation_status" | "validation_flags">[];
   openAlerts: Pick<DbAlert, "alert_id" | "tier" | "category" | "subtype" | "created_at">[];
   cases: Pick<ProblemCaseListRow, "case_id" | "problem_type_id" | "name_th" | "name_my" | "name_en" | "icon" | "status"
-    | "severity" | "opened_at" | "closed_at" | "overdue_count" | "next_due">[];
+    | "severity" | "opened_at" | "closed_at" | "overdue_count" | "oldest_overdue" | "next_due" | "due_now">[];
   /** Each case's next treatment still to do (its products, or `no_product`). */
   nextTreats: CaseTodo[];
   /** The tree's open care plans (030) and their steps. */

@@ -37,7 +37,7 @@ export async function GET(_request: Request, ctx: { params: Promise<{ treeId: st
       .order("created_at", { ascending: false }),
     // Problem cases (024): live ones first, then the most recent closed.
     admin.from("problem_case_list")
-      .select("case_id, problem_type_id, name_th, name_my, name_en, icon, status, severity, opened_at, closed_at, overdue_count, next_due")
+      .select("*")
       .eq("tree_id", treeId).neq("status", "voided")
       .order("opened_at", { ascending: false }).limit(20),
     // Open care plans (030) and their steps.

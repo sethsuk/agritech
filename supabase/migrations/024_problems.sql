@@ -376,7 +376,7 @@ SELECT
   'check'::text AS kind,
   NULL::integer AS day_offset,
   'ตรวจติดตามตามความรุนแรง (ระดับ ' || st.severity || ')' AS action_th,
-  'ตรวจติดตามตามความรุนแรง (ระดับ ' || st.severity || ')' AS action_my,
+  'ပြင်းထန်မှုအလိုက် စစ်ဆေးရန် (အဆင့် ' || st.severity || ')' AS action_my,
   'Follow-up check for severity ' || st.severity AS action_en,
   '{}'::text[] AS suggested_products,
   TRUE AS confirmed,
