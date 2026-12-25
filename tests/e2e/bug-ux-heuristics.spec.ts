@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { dict } from "@/lib/i18n/dictionary";
 import { field, fillQuickTask, freshTree, loginAs, openTask, QUICK_TASK, submitTask, th } from "./helpers";
 
 /**
@@ -104,3 +105,38 @@ test.describe("worker usability", () => {
     await expect(page).toHaveURL(/\/scan/);
   });
 });
+
+// Long Burmese labels: in the bottom menu the two lines overlapped and sat off-centre; in the top bar
+// they made every supervisor page wider than a 360 px phone.
+for (const role of ["manager", "owner"] as const) { // the owner has a sixth tab (Staff)
+  test(`the top and bottom bars fit a small phone in every language (${role}, T-112)`, async ({ page }) => {
+    await loginAs(page, role);
+    for (const lang of ["th", "my", "en"] as const) {
+      await page.evaluate((l) => localStorage.setItem("app_lang", l), lang);
+      await page.goto("/alerts");
+      const nav = page.getByTestId("bottom-nav");
+      await expect(nav).toContainText(dict.navBloom[lang]);
+      await page.evaluate(() => document.fonts.ready);
+      for (const width of [360, 375]) {
+        await page.setViewportSize({ width, height: 812 });
+        const tabs = await nav.getByRole("link").evaluateAll((links) => links.map((a) => {
+          const label = a.lastElementChild!;
+          const range = document.createRange();
+          range.selectNodeContents(label);
+          const [text, tab] = [range.getBoundingClientRect(), a.getBoundingClientRect()];
+          const problems = [
+            text.left < tab.left - 0.5 || text.right > tab.right + 0.5 ? "wider than its tab" : "",
+            Math.abs(text.left + text.right - tab.left - tab.right) > 3 ? "off-centre" : "",
+            text.height > 20 && text.height > label.getBoundingClientRect().height + 1 ? "lines overlap" : "",
+          ].filter(Boolean);
+          return { label: a.textContent, problems };
+        }));
+        expect(tabs.length).toBe(role === "owner" ? 6 : 5);
+        expect(tabs.filter((t) => t.problems.length), `${lang} at ${width}px`).toEqual([]);
+        expect(await page.evaluate(() => document.documentElement.scrollWidth), `${lang} page at ${width}px`).toBeLessThanOrEqual(width);
+        // The page leaves 5rem at the bottom for this bar.
+        expect((await nav.boundingBox())!.height).toBeLessThanOrEqual(80);
+      }
+    }
+  });
+}

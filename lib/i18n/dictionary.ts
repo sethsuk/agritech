@@ -77,8 +77,9 @@ export const dict = {
   totalFruitCount: { th: "จำนวนผลรวม", my: "စုစုပေါင်း အသီးအရေအတွက်", en: "Total fruit count" },
 
   // --- Manager UI ---
-  navOverview: { th: "ภาพรวม", my: "ခြုံငုံသုံးသပ်ချက်", en: "Overview" },
-  navAlerts: { th: "การแจ้งเตือน", my: "သတိပေးချက်များ", en: "Alerts" },
+  // \u200b: where the Burmese label may break into two lines on the phone's bottom bar.
+  navOverview: { th: "ภาพรวม", my: "ခြုံငုံ\u200bသုံးသပ်ချက်", en: "Overview" },
+  navAlerts: { th: "การแจ้งเตือน", my: "သတိပေး\u200bချက်များ", en: "Alerts" },
   navWorkers: { th: "คนงาน", my: "အလုပ်သမား", en: "Workers" },
   navTrees: { th: "ต้นทุเรียน", my: "ဒူးရင်းပင်", en: "Trees" },
   navManagers: { th: "แอดมิน/หัวหน้า", my: "အက်ဒမင်/ကြီးကြပ်သူ", en: "Staff" },

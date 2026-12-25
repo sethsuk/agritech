@@ -13,7 +13,7 @@ export function MyWorkLink() {
   return (
     <Link
       href="/today"
-      className="flex min-h-11 flex-shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-primary px-3 text-sm font-semibold text-primary-ink hover:bg-primary-tint sm:min-h-0 sm:py-1"
+      className="flex min-h-11 flex-shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-primary px-2.5 text-sm font-semibold text-primary-ink hover:bg-primary-tint sm:min-h-0 sm:px-3 sm:py-1"
     >
       <span aria-hidden>🧑‍🌾</span>
       <span>{tr("myWorkLink")}</span>
