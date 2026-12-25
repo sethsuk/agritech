@@ -21,6 +21,8 @@ const BodySchema = z.object({
   /** "I did this" on a growth stage (041): the stage, and the ribbon group for a group stage. */
   stageId: z.string().max(100).optional(),
   setId: z.string().uuid().optional(),
+  /** The treatment form for everything due on the tree (045) — instead of caseId + stepId. */
+  wholeTree: z.boolean().optional(),
 });
 
 /** Task types logged against a problem case (024). */
@@ -76,9 +78,16 @@ export async function POST(request: Request) {
   const planId = parsed.data.planId ?? null;
   const stageId = parsed.data.stageId ?? null;
   const setId = parsed.data.setId ?? null;
+  const wholeTree = parsed.data.wholeTree ?? false;
   // The step uses no product (040): the form hides its product picker.
   let hideProduct = false;
-  if (taskDef.task_type === "stage_check") {
+  if (wholeTree) {
+    // All of the tree's due treatments on one form: which problems is decided on the form, and
+    // submit_tree_treatments checks each one.
+    if (taskDef.task_type !== "problem_treat" || caseId || stepId || planId || stageId || setId) {
+      return NextResponse.json({ error: "bad_request" }, { status: 400 });
+    }
+  } else if (taskDef.task_type === "stage_check") {
     // A growth stage (041): an active stage done by "I did this" (not one with its own form),
     // on the tree's open season — or, for a group stage, an open ribbon group on this tree.
     // submit_task_log re-checks it (check_stage_log).
@@ -166,6 +175,7 @@ export async function POST(request: Request) {
     (prev.payload.caseId ?? null) === caseId && (prev.payload.stepId ?? null) === stepId &&
     (prev.payload.planId ?? null) === planId &&
     (prev.payload.stageId ?? null) === stageId && (prev.payload.setId ?? null) === setId &&
+    (prev.payload.wholeTree ?? false) === wholeTree &&
     now.getTime() - Date.parse(prev.payload.formOpenedAt) < RENEW_WINDOW_HOURS * 3_600_000
       ? prev.payload
       : null;
@@ -192,6 +202,7 @@ export async function POST(request: Request) {
         planId,
         stageId,
         setId,
+        wholeTree,
         expiresAt,
       };
   const token = signToken(payload);

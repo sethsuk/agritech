@@ -324,6 +324,105 @@ test.describe("problems", () => {
     expect(cases?.map((c) => c.treat_count)).toEqual([1, 1]);
   });
 
+  test("three problems on a tree: one form records the treatments that were done (T-106)", async ({ page }) => {
+    // Farm usage (Dec 2026): 53 untreated problems on 19 trees — one form each was too many.
+    const tree = await freshTree();
+    const boss = await workerId("manager");
+    const { case_ids: [spot, pink, thrips] } = await rpcReportCase(tree, await workerId("worker1"), ["leaf_spot", "pink_disease", "thrips"]);
+    await loginAs(page, "manager");
+    await fakeUploads(page, boss);
+    await go(page, `/tree/${tree}`);
+    await expect(page.getByTestId("treat-tree")).toContainText(th("treatTreeButton", { n: 3 }));
+    await page.getByTestId("treat-tree").click();
+    await expect(page).toHaveURL(new RegExp(`/tree/${tree}/treat$`));
+
+    // Nothing is ticked to start with, and saving nothing is refused.
+    const item = (step: string) => page.locator(`[data-testid="treat-item"][data-step="${step}"]`);
+    const tick = (step: string) => item(step).getByRole("checkbox").first();
+    await expect(page.getByTestId("treat-item")).toHaveCount(3);
+    await expect(tick("leaf_spot_d0")).toHaveAttribute("aria-checked", "false");
+    await submitTask(page);
+    await expect(page.getByText(th("treatTreePickOne"))).toBeVisible();
+
+    // Two of the three were done. The hands-on one asks for no product; the spray needs one.
+    await tick("pink_disease_d0").click();
+    await expect(item("pink_disease_d0")).toContainText(th("stepNoProduct"));
+    await expect(item("pink_disease_d0").getByTestId("suggested-products")).toHaveCount(0);
+    await tick("leaf_spot_d0").click();
+    const save = page.getByRole("button", { name: th("treatTreeSave", { n: 2 }) });
+    await save.click();
+    await expect(item("leaf_spot_d0").getByRole("alert")).toBeVisible();
+    await item("leaf_spot_d0").getByRole("checkbox", { name: /#44/ }).click();
+    await expect(item("leaf_spot_d0").getByRole("alert")).toHaveCount(0);
+
+    // People and photo once; the entries survive the phone reloading the page.
+    await addPhoto(page, MIX_PHOTO);
+    page.once("dialog", (d) => d.accept());
+    await page.reload();
+    await expect(page.getByText(th("draftRestored"))).toBeVisible();
+    await expect(field(page, DOERS).getByTestId(`doer-${boss}`)).toHaveAttribute("aria-checked", "true");
+    await save.click();
+    await expect(page).toHaveURL(new RegExp(`/tree/${tree}\\?saved=1$`));
+
+    // One ordinary treatment per problem, each on its own step, sharing the photo.
+    const { data: logs } = await admin.from("problem_case_logs").select("case_id, step_id, worker_id, form_data")
+      .eq("task_type", "problem_treat").in("case_id", [spot, pink, thrips]).order("step_id");
+    expect(logs?.map((l) => [l.case_id, l.step_id, l.worker_id])).toEqual([[spot, "leaf_spot_d0", boss], [pink, "pink_disease_d0", boss]]);
+    const [a, b] = logs!.map((l) => l.form_data as Record<string, unknown>);
+    expect(a.product).toEqual(["R44"]);
+    expect(b).not.toHaveProperty("product");
+    expect(a.photo_mix).toBe(b.photo_mix);
+    expect(a.doers).toEqual([boss]);
+
+    // The one left is the next tap — and with a single treatment due, the big button is gone.
+    await expect(page.getByTestId("saved-next-here")).toContainText(th("moreWorkHere", { n: 1 }));
+    await expect(page.getByTestId("treat-tree")).toHaveCount(0);
+  });
+
+  test("the whole-tree form: someone else treats one problem meanwhile → nothing is recorded twice (T-106)", async ({ page }) => {
+    const tree = await freshTree();
+    const [w1, w2] = [await workerId("worker1"), await workerId("worker2")];
+    const { case_ids: [pink, base] } = await rpcReportCase(tree, w1, ["pink_disease", "base_rot"]);
+    await loginAs(page, "worker1"); // a worker told to do it can use the form too
+    await fakeUploads(page, w1);
+    await go(page, `/tree/${tree}/treat`);
+    for (const step of ["pink_disease_d0", "base_rot_w1"]) {
+      await page.locator(`[data-testid="treat-item"][data-step="${step}"]`).getByRole("checkbox").first().click();
+    }
+    await addPhoto(page, MIX_PHOTO);
+
+    const at = new Date().toISOString();
+    const { data: other } = await admin.rpc("submit_task_log", { p: {
+      tree_id: tree, task_def_id: "problem_treat_v1", task_type: "problem_treat", worker_id: w2, case_id: pink, step_id: "pink_disease_d0",
+      submitted_at: at, form_opened_at: at, qr_scanned_at: at, qr_value: "", validation_status: "passed", validation_flags: [],
+      form_data: { doers: [w2], photo_mix: "https://x/mix.jpg" },
+    } });
+    expect(other.error).toBeUndefined();
+
+    const treats = async () => (await admin.from("problem_case_logs").select("case_id, worker_id")
+      .eq("task_type", "problem_treat").in("case_id", [pink, base])).data;
+    await page.getByRole("button", { name: th("treatTreeSave", { n: 2 }) }).click();
+    await expect(page.getByText(th("err_step_already_done"))).toBeVisible();
+    expect(await treats()).toEqual([{ case_id: pink, worker_id: w2 }]); // all or nothing
+
+    // The list drops the one that's done; the rest saves as it stands.
+    await page.getByRole("button", { name: th("treatTreeSave", { n: 1 }) }).click();
+    await expect(page).toHaveURL(new RegExp(`/tree/${tree}\\?saved=1$`));
+    expect(await treats()).toHaveLength(2);
+
+    // Neither form's token can be used on the other's route.
+    const start = async (extra: object) => (await (await page.request.post("/api/start-log", {
+      data: { treeId: tree, taskDefId: "problem_treat_v1", qrScannedAt: at, ...extra },
+    })).json()).logToken as string;
+    const blank = { qrValue: null, gpsLat: null, gpsLong: null, formData: {} };
+    const wrong = await page.request.post("/api/submit-log", { data: { ...blank, logToken: await start({ wholeTree: true }) } });
+    expect((await wrong.json()).error).toBe("token_invalid");
+    const swapped = await page.request.post("/api/submit-treatments", { data: {
+      ...blank, logToken: await start({ caseId: base }), treatments: [{ caseId: base, stepId: "base_rot_w1", products: [] }],
+    } });
+    expect((await swapped.json()).error).toBe("token_invalid");
+  });
+
   test("the week-2 treatment shows its shelf products; products combine, 'no product' excludes them", async ({ page }) => {
     const tree = await freshTree();
     const { case_id } = await rpcReportCase(tree, await workerId("worker1"), "root_rot");

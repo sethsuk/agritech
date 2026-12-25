@@ -49,6 +49,8 @@ export interface LogTokenPayload {
    */
   stageId?: string | null;
   setId?: string | null;
+  /** The form for all of a tree's due treatments (045): no single case or step. */
+  wholeTree?: boolean;
   expiresAt: string;    // ISO timestamp
 }
 

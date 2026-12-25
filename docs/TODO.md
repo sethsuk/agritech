@@ -225,6 +225,18 @@ lead = a manager account, grouped problem list, fixed check days.
     rough). No new API: it reuses the Trees and Problems queries. Follow-ups if the farm asks:
     severity shades / overdue, zones D and E, a "you are here" dot.
 
+- [x] **T-106** One form that records every treatment done on a tree `area:worker-ui` `size:M`
+  - Why: zone D (25 Dec 2026) had 53 problems with an overdue treatment on only 19 trees, and only
+    4 treatments recorded: one form per problem asks for the same people and photo 3–4 times a tree.
+  - Files: `supabase/migrations/045_tree_treatments.sql`, `tests/sql/35_tree_treatments.sql`,
+    `app/api/submit-treatments/route.ts`, `app/api/submit-log/route.ts`, `app/api/start-log/route.ts`,
+    `lib/server/logSubmission.ts`, `lib/logToken.ts`, `app/(worker)/tree/[treeId]/treat/page.tsx`,
+    `app/(worker)/tree/[treeId]/page.tsx`, the task page, `components/worker/GpsChip.tsx`,
+    `lib/client/useGpsFix.ts`, `lib/client/submitForm.ts`, `tests/e2e/bug-problems.spec.ts`
+  - Blocked by: —
+  - Done when: a tree with several treatments due offers one form; each ticked treatment becomes an
+    ordinary treatment of its own problem; nothing is saved twice or half-saved.
+  - Notes: prod needs `045` (`db:migrate`) with the deploy — the form's save fails without it.
 - [ ] **T-039** Drop the unused `assignments` table (to-do assignment is `todo_assignments`) `area:sql` `size:S`
   - Blocked by: —
 

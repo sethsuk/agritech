@@ -259,6 +259,7 @@ function ProblemsSection({
   const check = defOf("problem_check");
   if (!report) return null;
   const due = actionableTodos(todos);
+  const dueTreats = due.filter((td) => td.kind === "treat").length;
   // The treat form's product options carry the bottle photos and shelf hints.
   const productOptions = defs.find((d) => d.task_def_id === treat)?.fields.find((f) => f.type === "product_picker")?.options ?? [];
 
@@ -269,6 +270,16 @@ function ProblemsSection({
         <p role="alert" className="mb-3 rounded-lg border-2 border-warning bg-warning-tint p-3 text-base font-semibold text-warning-ink">
           ⛔ {tr("criticalNoFertiliser")}
         </p>
+      )}
+      {treat && dueTreats > 1 && (
+        // Several treatments due: one form for all of them (045) — a tree can have five problems.
+        <Link
+          href={`/tree/${treeId}/treat`}
+          data-testid="treat-tree"
+          className="mb-3 flex min-h-15 w-full items-center justify-center gap-2 rounded-lg bg-primary px-4 py-3 text-center text-lg font-semibold text-white active:bg-primary-press"
+        >
+          <span aria-hidden>💊</span>{tr("treatTreeButton", { n: dueTreats })}
+        </Link>
       )}
       <div className="space-y-3">
         {cases.map((c) => {
