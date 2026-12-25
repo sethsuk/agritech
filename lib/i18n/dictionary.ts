@@ -610,6 +610,7 @@ export const dict = {
   todoDone: { th: "ทำแล้ว", my: "ပြီးပြီ", en: "Done" },
   todoOverdue: { th: "เลยกำหนด {n} วัน", my: "{n} ရက် နောက်ကျ", en: "Overdue {n} days" },
   todoDueToday: { th: "ทำวันนี้", my: "ယနေ့ လုပ်ရန်", en: "Due today" },
+  todoDoBy: { th: "ทำภายใน {date}", my: "{date} နောက်ဆုံးထား လုပ်ရန်", en: "Do by {date}" },
   todoDueOn: { th: "กำหนด {date}", my: "{date} တွင် လုပ်ရန်", en: "Due {date}" },
   todoTreat: { th: "รักษา", my: "ကုသရန်", en: "Treat" },
   todoCheck: { th: "ตรวจติดตาม", my: "နောက်ဆက်တွဲ စစ်ဆေးရန်", en: "Check" },

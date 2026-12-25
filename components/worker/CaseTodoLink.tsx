@@ -13,12 +13,15 @@ export function caseTodoHref(todo: Pick<CaseTodo, "tree_id" | "case_id" | "step_
   return `/tree/${todo.tree_id}/task/${def}?case=${todo.case_id}${step}`;
 }
 
-/** "Overdue 3 days" / "Due today" / "Due 12 Dec" for a to-do. */
+/** "Overdue 3 days" / "Due today" / "Do by 12 Dec" (to do now, days left) / "Due 12 Dec". */
 export function DueLabel({ todo }: { todo: Pick<CaseTodo, "due_date" | "overdue" | "due_today" | "done"> }) {
   const { lang, tr } = useT();
   if (todo.done) return <span className="text-primary-ink">✓ {tr("todoDone")}</span>;
   if (todo.overdue) {
     return <span className="font-semibold text-warning-ink">⏰ {tr("todoOverdue", { n: daysBetween(todo.due_date, todayBkk()) })}</span>;
+  }
+  if (todo.due_today && todo.due_date > todayBkk()) {
+    return <span className="font-semibold text-caution-ink">{tr("todoDoBy", { date: formatDate(todo.due_date, lang) })}</span>;
   }
   if (todo.due_today) return <span className="font-semibold text-caution-ink">{tr("todoDueToday")}</span>;
   return <span className="text-muted">{tr("todoDueOn", { date: formatDate(todo.due_date, lang) })}</span>;

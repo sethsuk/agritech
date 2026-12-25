@@ -327,10 +327,12 @@ export interface DbProblemStep {
   active: boolean;
   /** 040: hands-on step — the treat form hides its product picker. */
   no_product: boolean;
+  /** T-107: days allowed after day_offset before the step is overdue (3 on a first treatment). */
+  grace_days: number;
 }
 
 /** A plan step as the sorting page previews it (no `active`: only active steps are sent). */
-export type ProblemPlanStep = Omit<DbProblemStep, "active">;
+export type ProblemPlanStep = Omit<DbProblemStep, "active" | "grace_days">;
 
 /** problem_case_state — a case plus its derived severity, last outcome and counts. */
 export interface ProblemCaseState extends DbProblemCase {
@@ -376,6 +378,7 @@ export interface CaseTodo {
   done_log_id: string | null;
   done: boolean;
   overdue: boolean;
+  /** To do now and not overdue — for a first treatment, from day 0 to its due date (T-107). */
   due_today: boolean;
   /** A hands-on treat step (040 `problem_steps.no_product`) — not in the view; the APIs add it
    *  (`withNoProduct`, lib/server/stepProducts.ts) so screens can say "no medicine this step". */

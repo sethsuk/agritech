@@ -52,7 +52,7 @@ export async function GET(request: Request) {
       .select("log_id, tree_id, zone, side, task_def_id, task_type, worker_id, worker_name, submitted_at, validation_status, qr_value")
       .gte("submitted_at", dayStart(from)).lt("submitted_at", dayStart(addDays(to, 1))))
       .order("submitted_at").order("log_id").range(a, b)),
-    fetchAll<CaseTodo>((a, b) => sc(admin.from("case_todos").select("*").eq("done", false).lte("due_date", today))
+    fetchAll<CaseTodo>((a, b) => sc(admin.from("case_todos").select("*").eq("done", false).or("overdue.eq.true,due_today.eq.true"))
       .order("due_date").order("todo_key").range(a, b)),
     fetchAll<WorkReport["careTodos"][number]>((a, b) => sc(admin.from("care_todos")
       .select("todo_key, plan_id, tree_id, zone, side, step_id, title_th, title_my, title_en, end_date, overdue, staff_only")

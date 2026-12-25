@@ -67,6 +67,8 @@ CREATE TABLE IF NOT EXISTS public.problem_steps (
   confirmed BOOLEAN NOT NULL DEFAULT FALSE,
   active BOOLEAN NOT NULL DEFAULT TRUE
 );
+-- Days allowed after day_offset before the step counts as overdue (T-107; the seed sets it).
+ALTER TABLE public.problem_steps ADD COLUMN IF NOT EXISTS grace_days INTEGER NOT NULL DEFAULT 0 CHECK (grace_days >= 0);
 CREATE INDEX IF NOT EXISTS idx_problem_steps_type ON public.problem_steps(problem_type_id, day_offset);
 
 -- ---------------------------------------------------------------------------------
@@ -313,7 +315,10 @@ LEFT JOIN LATERAL (
 
 -- case_todos — one row per plan step of every OPEN case (a case waiting for the manager
 -- to close it has no to-dos).
---   due_date  Bangkok date of plan_started_at + day_offset
+--   due_date  the last day to do it: Bangkok date of plan_started_at + day_offset + grace_days
+--   due_today to do now: its day has come and it isn't overdue. With no days allowed that is
+--             exactly the due date; a first treatment (3 days, T-107: a plan starts the moment a
+--             report is sorted, so every one was "overdue" the next morning) is due from day 0.
 --   done      a treat step: a log for that exact step since the plan (re)started.
 --             a check step: ANY check logged on or after its due date (or for that step) —
 --             a late check on day 8 covers the day-3 and day-7 checks, so a worker isn't
@@ -341,12 +346,12 @@ SELECT
   done.log_id AS done_log_id,
   done.log_id IS NOT NULL AS done,
   (done.log_id IS NULL AND d.due_date < (NOW() AT TIME ZONE 'Asia/Bangkok')::date) AS overdue,
-  (d.due_date = (NOW() AT TIME ZONE 'Asia/Bangkok')::date) AS due_today
+  ((NOW() AT TIME ZONE 'Asia/Bangkok')::date BETWEEN d.due_date - s.grace_days AND d.due_date) AS due_today
 FROM public.problem_cases c
 JOIN public.trees t ON t.tree_id = c.tree_id
 JOIN public.problem_steps s ON s.problem_type_id = c.problem_type_id AND s.active
 CROSS JOIN LATERAL (
-  SELECT (c.plan_started_at AT TIME ZONE 'Asia/Bangkok')::date + s.day_offset AS due_date
+  SELECT (c.plan_started_at AT TIME ZONE 'Asia/Bangkok')::date + s.day_offset + s.grace_days AS due_date
 ) d
 LEFT JOIN LATERAL (
   SELECT l.log_id FROM public.problem_case_logs l

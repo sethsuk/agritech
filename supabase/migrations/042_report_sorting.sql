@@ -231,7 +231,7 @@ WITH sides AS (
 steps AS (
   SELECT t.zone, t.side,
          (l.submitted_at AT TIME ZONE 'Asia/Bangkok')::date AS done_on,
-         (c.plan_started_at AT TIME ZONE 'Asia/Bangkok')::date + s.day_offset AS due_on
+         (c.plan_started_at AT TIME ZONE 'Asia/Bangkok')::date + s.day_offset + s.grace_days AS due_on
   FROM public.problem_case_logs l
   JOIN public.problem_cases c ON c.case_id = l.case_id
   JOIN public.trees t ON t.tree_id = c.tree_id

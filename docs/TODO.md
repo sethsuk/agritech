@@ -237,6 +237,20 @@ lead = a manager account, grouped problem list, fixed check days.
   - Done when: a tree with several treatments due offers one form; each ticked treatment becomes an
     ordinary treatment of its own problem; nothing is saved twice or half-saved.
   - Notes: prod needs `045` (`db:migrate`) with the deploy — the form's save fails without it.
+- [x] **T-107** First treatments get days before they're overdue; one sunburn first step `area:sql` `size:S`
+  - Why: a plan starts the moment a report is sorted, so every first treatment was "overdue" the next
+    morning and the word stopped meaning anything (zone D, 25 Dec 2026: 64 overdue to-dos). 11 of
+    them were the sunburn plan's young-trees-only shade netting, asked of every sunburnt tree.
+  - Files: `supabase/migrations/024_problems.sql`, `025_problem_reports.sql`,
+    `034_zone_spray_hardening.sql`, `042_report_sorting.sql` (edited in place, re-applied by
+    `db:migrate`), `supabase/seed/03_problems.sql`, `04_problems_my.sql`,
+    `tests/sql/36_first_treatment_grace.sql`, `app/api/worker/today/route.ts`,
+    `app/api/manager/work/route.ts`, `components/worker/CaseTodoLink.tsx`
+  - Blocked by: T-106 (stacked on its branch)
+  - Done when: a first treatment shows at once as "do by …" and is overdue only after its days are up,
+    the same on /today, the dashboard, the Staff page and on-time rates; sunburn has one first step.
+  - Notes: 3 days (`problem_steps.grace_days`, set at the end of seed `03`) is a starting value — the
+    farm may choose another. Prod needs `db:migrate` right after the deploy.
 - [ ] **T-039** Drop the unused `assignments` table (to-do assignment is `todo_assignments`) `area:sql` `size:S`
   - Blocked by: —
 

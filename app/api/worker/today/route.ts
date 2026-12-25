@@ -40,7 +40,7 @@ export async function GET() {
     .eq("worker_id", userId).maybeSingle<{ assigned_zones: string[] }>();
   const [watering, dueQ, planQ, growthQ, stagesQ] = await Promise.all([
     admin.from("zone_todos").select("*").order("zone").order("side").returns<ZoneTodo[]>(),
-    fetchAll<CaseTodo>((from, to) => admin.from("case_todos").select("*").eq("done", false).lte("due_date", today)
+    fetchAll<CaseTodo>((from, to) => admin.from("case_todos").select("*").eq("done", false).or("overdue.eq.true,due_today.eq.true")
       .order("due_date").order("todo_key").range(from, to).returns<CaseTodo[]>()),
     // One row per tree, built in SQL (030 today_plan_trees) so it never truncates at the
     // 1000-row cap; a worker doesn't see supervisor steps nor a "gone" awaiting confirmation.
