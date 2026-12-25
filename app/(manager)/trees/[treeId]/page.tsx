@@ -204,13 +204,16 @@ export default function ManagerTreeDetailPage() {
               <li key={c.case_id}>
                 <Link href={`/problems/${c.case_id}`} className="flex min-h-11 items-center gap-3 rounded-lg border border-line px-3 py-2 active:bg-surface-alt">
                   <span aria-hidden className="text-xl">{c.icon}</span>
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate text-sm font-semibold text-ink">{t({ th: c.name_th, my: c.name_my, en: c.name_en }, lang)}</span>
-                    <span className="block text-xs text-muted">
-                      {tr("problemOpenedOn", { date: formatDate(c.opened_at, lang) })}{c.severity ? ` · ${tr("severityLevel", { n: c.severity })}` : ""}
+                  {/* The badge drops under the name when both don't fit (Burmese dates on a phone). */}
+                  <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1">
+                    <span className="min-w-[6.5rem] flex-1">
+                      <span className="block text-sm font-semibold text-ink" data-testid="tree-problem-name">{t({ th: c.name_th, my: c.name_my, en: c.name_en }, lang)}</span>
+                      <span className="block text-xs text-muted">
+                        {tr("problemOpenedOn", { date: formatDate(c.opened_at, lang) })}{c.severity ? ` · ${tr("severityLevel", { n: c.severity })}` : ""}
+                      </span>
                     </span>
+                    <CaseStatusBadge row={c} />
                   </span>
-                  <CaseStatusBadge row={c} />
                 </Link>
                 {c.status === "open" && nextTreat.has(c.case_id) && <NextTreatment todo={nextTreat.get(c.case_id)!} products={treatProducts} />}
               </li>
