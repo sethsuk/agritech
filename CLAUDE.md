@@ -451,7 +451,11 @@ lifecycle in `problem_cases`, everything else derived. At most one live case per
 - **To-dos are derived** (`case_todos`): a treat step is done by a log for that step; a check
   step by ANY check on/after its due date (one late visit covers earlier checks). Plus a rolling
   **severity follow-up** (farm-confirmed): level 2 every 3 days, 3–4 daily (`step_id` NULL).
-  `lib/derived/todos.ts` `actionableTodos` collapses them to what needs a visit. Treat/check
+  `lib/derived/todos.ts` `actionableTodos` collapses them to what needs a visit. A step has
+  **days allowed** (`problem_steps.grace_days`, T-107): `due_date` is its last allowed day and
+  `due_today` means "to do now". Only first treatments have any (3, set at the end of seed `03`):
+  a plan starts the moment its report is sorted, so without them every first treatment was
+  overdue the next morning. Treat/check
   logs carry `task_logs.case_id` / `step_id` (root rows only; signed into the log token by
   start-log, so they can't be swapped). `problem_case_logs` = a case's effective logs.
 - **Closing**: a worker's check can propose it (`ready_to_close` + photo → status

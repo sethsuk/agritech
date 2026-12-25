@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-import { admin, field, freshTree, loginAs, openTask, submitTask, th, workerId } from "./helpers";
+import { admin, field, freshTree, loginAs, openTask, QUICK_FORM, QUICK_TASK, rpcSubmit, submitTask, th, workerId } from "./helpers";
 
 // A 1×1 JPEG — enough for the photo picker's compression step.
 const JPEG = Buffer.from(
@@ -33,6 +33,8 @@ test("bug 9 — a worker's new log shows up in the manager's workers view", asyn
 });
 
 test("bug 13 — worker metrics use plain names with explanations", async ({ page }) => {
+  // The page shows no rates for someone with no records, as U Aung is on a fresh database.
+  await rpcSubmit(await freshTree(), await workerId("worker1"), "soil_check", QUICK_TASK, QUICK_FORM);
   await loginAs(page, "manager");
   await page.goto("/workers");
   await expect(page.getByText(th("flagRatePrefix")).filter({ visible: true }).first()).toBeVisible();

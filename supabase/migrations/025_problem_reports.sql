@@ -12,7 +12,7 @@ CREATE OR REPLACE VIEW public.worker_problem_timeliness WITH (security_invoker =
 WITH step_logs AS (
   SELECT l.worker_id,
          (l.submitted_at AT TIME ZONE 'Asia/Bangkok')::date AS done_on,
-         (c.plan_started_at AT TIME ZONE 'Asia/Bangkok')::date + s.day_offset AS due_on
+         (c.plan_started_at AT TIME ZONE 'Asia/Bangkok')::date + s.day_offset + s.grace_days AS due_on
   FROM public.problem_case_logs l
   JOIN public.problem_cases c ON c.case_id = l.case_id
   JOIN public.problem_steps s ON s.step_id = l.step_id

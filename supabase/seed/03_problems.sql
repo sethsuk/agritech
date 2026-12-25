@@ -336,8 +336,8 @@ SELECT id, pt, kind, day, th, th, en, prods, conf, TRUE FROM (VALUES
   ('fruit_rot_c14', 'fruit_rot', 'check', 14, 'ตรวจผลเน่าเพิ่ม', 'Check for more rotting fruit', '{}', FALSE),
   ('fruit_rot_c21', 'fruit_rot', 'check', 21, 'ประเมินปิดปัญหา (ไม่พบผลเน่าเพิ่ม 14 วันติดต่อกัน)', 'Assess closing (no new rotting fruit for 14 days in a row)', '{}', FALSE),
 
-  ('sunburn_d0', 'sunburn', 'treat', 0, 'ตรวจความชื้นดินและระบบน้ำ ตรวจรากและโคนต้นว่ามีโรคร่วมหรือไม่ ปรับการให้น้ำให้สม่ำเสมอ ไม่ให้แห้งจัดหรือแฉะ', 'Check soil moisture and the water system; check roots and trunk base for disease too; water evenly, never bone-dry or waterlogged', '{}', FALSE),
-  ('sunburn_d0b', 'sunburn', 'treat', 0, 'ต้นเล็กที่โดนแดดจัด: ขึงสแลนพรางแสง 30–50% คลุมดินด้วยฟางหรือหญ้าแห้ง เว้นระยะจากโคนต้น ห้ามตัดใบที่ยังมีส่วนเขียวออก', 'Young trees in strong sun: put up 30–50% shade netting; mulch with straw or dry grass, away from the trunk; do not cut off leaves that are still partly green', '{}', FALSE),
+  -- One first step (T-107): shade netting for young trees was its own to-do on every sunburnt tree.
+  ('sunburn_d0', 'sunburn', 'treat', 0, 'ตรวจความชื้นดินและระบบน้ำ ตรวจรากและโคนต้นว่ามีโรคร่วมหรือไม่ ปรับการให้น้ำให้สม่ำเสมอ ไม่ให้แห้งจัดหรือแฉะ · เฉพาะต้นเล็กที่โดนแดดจัด: ขึงสแลนพรางแสง 30–50% คลุมดินด้วยฟางหรือหญ้าแห้ง เว้นระยะจากโคนต้น ห้ามตัดใบที่ยังมีส่วนเขียวออก', 'Check soil moisture and the water system; check roots and trunk base for disease too; water evenly, never bone-dry or waterlogged. Young trees only, in strong sun: put up 30–50% shade netting; mulch with straw or dry grass, away from the trunk; do not cut off leaves that are still partly green', '{}', FALSE),
   ('sunburn_c3', 'sunburn', 'check', 3, 'ตรวจว่ามีใบไหม้เพิ่มหรือไม่', 'Check for new scorched leaves', '{}', FALSE),
   ('sunburn_c7', 'sunburn', 'check', 7, 'ตรวจว่ามีใบไหม้เพิ่มหรือไม่', 'Check for new scorched leaves', '{}', FALSE),
   ('sunburn_w3', 'sunburn', 'treat', 14, 'เมื่อรากสมบูรณ์และต้นไม่ขาดน้ำ พิจารณาบำรุงด้วยปุ๋ยสูตรเสมอ อะมิโน หรือสาหร่ายทะเลตามฉลาก (ห้ามเร่งปุ๋ยเคมีขณะต้นขาดน้ำ)', 'Once roots are healthy and the tree is not short of water, consider a balanced fertiliser, amino acids or seaweed per label (never push chemical fertiliser while the tree is short of water)', '{R1}', FALSE),
@@ -461,10 +461,17 @@ ON CONFLICT (step_id) DO UPDATE SET
 -- Steps that need a product the register lacks (root_rot_w4, scale_d0b, soil_alkaline_w2)
 -- keep the picker until the farm names what it buys.
 UPDATE public.problem_steps SET no_product = step_id IN (
-  'root_rot_w1', 'base_rot_w1', 'pink_disease_d0', 'fruit_rot_d0', 'sunburn_d0', 'sunburn_d0b',
+  'root_rot_w1', 'base_rot_w1', 'pink_disease_d0', 'fruit_rot_d0', 'sunburn_d0',
+  'sunburn_d0b', -- retired (T-107), but a correction of an old record still reads this
   'fruit_borer_d0', 'scale_d0', 'moles_w1', 'stunting_w1', 'nutrient_deficiency_w1',
   'soil_acidic_d0', 'soil_alkaline_d0', 'leaf_flush_d0'
 );
+
+-- Days allowed before a step is overdue (T-107). A plan starts the moment its report is sorted,
+-- so the first treatment gets 3 days — the same as the farm's follow-up visit at level 2 — or it
+-- would be "overdue" the next morning. A level 3–4 problem still shows as overdue after a day,
+-- through its daily follow-up. The farm can change the number here.
+UPDATE public.problem_steps SET grace_days = CASE WHEN kind = 'treat' AND day_offset = 0 THEN 3 ELSE 0 END;
 
 -- Every suggested product must exist (suggested_products is an array, so no real FK).
 DO $$

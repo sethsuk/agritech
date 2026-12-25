@@ -104,7 +104,7 @@ BEGIN
         AND tr.zone = p->>'zone' AND tr.side = p->>'side'
         AND tr.row_num BETWEEN v_from AND v_to
         AND td.kind = 'treat' AND NOT td.done AND td.step_id IS NOT NULL
-        AND td.due_date <= (v_at AT TIME ZONE 'Asia/Bangkok')::date
+        AND (td.due_today OR td.overdue) -- "due_today" includes a first treatment's days allowed (T-107)
       ORDER BY c.case_id, td.due_date, td.step_id
       ) due ORDER BY due.tree_id, due.case_id -- tree order, like every other tree-locking RPC
     LOOP

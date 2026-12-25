@@ -341,6 +341,8 @@ test.describe("problems", () => {
     const tick = (step: string) => item(step).getByRole("checkbox").first();
     await expect(page.getByTestId("treat-item")).toHaveCount(3);
     await expect(tick("leaf_spot_d0")).toHaveAttribute("aria-checked", "false");
+    // Sorted just now: to do now, with a few days before it counts as overdue (T-107).
+    await expect(item("leaf_spot_d0")).toContainText(th("todoDoBy", { date: "" }).trim());
     await submitTask(page);
     await expect(page.getByText(th("treatTreePickOne"))).toBeVisible();
 

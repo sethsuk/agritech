@@ -16,7 +16,7 @@ BEGIN
     'rot day-0 steps are hands-on';
   ASSERT NOT (SELECT bool_or(no_product) FROM public.problem_steps WHERE step_id IN ('root_rot_w4', 'scale_d0b', 'soil_alkaline_w2')),
     'steps waiting for a register product keep the picker';
-  ASSERT (SELECT count(*) FROM public.problem_steps WHERE active AND no_product) = 14, '14 hands-on problem steps';
+  ASSERT (SELECT count(*) FROM public.problem_steps WHERE active AND no_product) = 13, '13 hands-on problem steps (sunburn_d0b joined sunburn_d0, T-107)';
 
   -- Care plan: only steps on the shared care_task form, and the feeding steps keep the picker.
   SELECT array_agg(step_id) INTO bad FROM public.care_plan_steps WHERE active AND no_product AND task_def_id <> 'care_task_v1';
