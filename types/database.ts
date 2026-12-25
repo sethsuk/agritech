@@ -497,6 +497,8 @@ export interface ProblemCaseListRow extends ProblemCaseState {
   overdue_count: number;
   oldest_overdue: string | null;
   next_due: string | null;
+  /** Last day for work that can be done today already; null when nothing is due yet. */
+  due_now: string | null;
   /** Live reports on the case (035: other workers' reports are added to it); from the API. */
   report_count?: number;
 }

@@ -4,8 +4,8 @@ import { useT } from "@/lib/i18n/LanguageContext";
 import { daysBetween, formatDate, todayBkk } from "@/lib/time";
 import type { ProblemCaseListRow } from "@/types/database";
 
-/** A case's state at a glance: waiting to close, overdue (by how long), next due, closed. */
-export function CaseStatusBadge({ row }: { row: Pick<ProblemCaseListRow, "status" | "overdue_count" | "oldest_overdue" | "next_due"> }) {
+/** A case's state at a glance: waiting to close, overdue (by how long), to do now, next due, closed. */
+export function CaseStatusBadge({ row }: { row: Pick<ProblemCaseListRow, "status" | "overdue_count" | "oldest_overdue" | "next_due" | "due_now"> }) {
   const { lang, tr } = useT();
   if (row.status === "ready_to_close") {
     return <span className="rounded-full bg-primary-tint px-2 py-0.5 text-xs font-semibold text-primary-ink">🏁 {tr("caseStatus_ready_to_close")}</span>;
@@ -25,9 +25,9 @@ export function CaseStatusBadge({ row }: { row: Pick<ProblemCaseListRow, "status
   }
   return (
     <span className="rounded-full bg-caution-tint px-2 py-0.5 text-xs font-semibold text-caution-ink">
-      {!row.next_due ? tr("caseStatus_open")
-        : row.next_due === todayBkk() ? tr("todoDueToday")
-        : tr("nextTodoOn", { date: formatDate(row.next_due, lang) })}
+      {row.due_now
+        ? row.due_now > todayBkk() ? tr("todoDoBy", { date: formatDate(row.due_now, lang) }) : tr("todoDueToday")
+        : row.next_due ? tr("nextTodoOn", { date: formatDate(row.next_due, lang) }) : tr("caseStatus_open")}
     </span>
   );
 }

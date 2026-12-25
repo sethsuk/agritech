@@ -85,7 +85,7 @@ export default function ProblemCasePage() {
             </p>
           </div>
           <div className="flex flex-col items-end gap-1">
-            <CaseStatusBadge row={{ status: c.status, overdue_count: d.todos.filter((x) => x.overdue).length, oldest_overdue: d.todos.find((x) => x.overdue)?.due_date ?? null, next_due: d.todos.find((x) => !x.done && !x.overdue)?.due_date ?? null }} />
+            <CaseStatusBadge row={{ status: c.status, overdue_count: d.todos.filter((x) => x.overdue).length, oldest_overdue: d.todos.find((x) => x.overdue)?.due_date ?? null, next_due: d.todos.find((x) => !x.done && !x.overdue)?.due_date ?? null, due_now: d.todos.find((x) => !x.done && x.due_today)?.due_date ?? null }} />
             {c.severity && <span className="rounded-full bg-warning-tint px-2 py-0.5 text-xs font-semibold text-warning-ink">{tr("severityLevel", { n: c.severity })}</span>}
           </div>
         </div>
