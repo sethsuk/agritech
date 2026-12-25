@@ -60,7 +60,8 @@ test("submitting before the page's code has loaded never puts the PIN in the add
   await page.locator("#login-password").fill("1111");
   await Promise.all([page.waitForEvent("request", (r) => r.isNavigationRequest()), page.locator('button[type="submit"]').click()]);
   await page.waitForLoadState();
-  expect(urls.filter((u) => /password=|username=|1111/.test(u))).toEqual([]);
+  // A whole parameter value, not "1111" anywhere: the dev server's ?v=<time> can contain it.
+  expect(urls.filter((u) => /password=|username=|=1111(&|#|$)/.test(u))).toEqual([]);
   expect(page.url()).toMatch(/\/login$/);
   await ctx.close();
 });

@@ -199,7 +199,8 @@ function Alerts() {
         <div className="rounded-lg border border-line bg-surface p-10 text-center text-muted">{tr("noAlertsAtAll")}</div>
       )}
 
-      {groups.filter((g) => g.rows.length > 0).map((g) => (
+      {/* Not before the work above it is in, or the list would jump down under a thumb. */}
+      {!loading && groups.filter((g) => g.rows.length > 0).map((g) => (
         <section key={g.key} data-testid={`bell-${g.key}`} className="mb-6">
           {g.title && <h2 className="mb-2 font-semibold text-ink">{g.title} <span className="text-sm font-normal text-muted">· {g.rows.length}</span></h2>}
           <ul className="space-y-3">
