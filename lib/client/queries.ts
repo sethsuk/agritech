@@ -194,7 +194,7 @@ export type AlertRow = DbAlert & {
   trees: { tree_id: string; zone: string; side: string } | null;
   workers: { worker_id: string; users: { display_name: string; display_name_en: string | null } | null } | null;
   /** The triggering log's problem case, if any — problem alerts open the case page. */
-  task_logs: { case_id: string | null } | null;
+  task_logs: { case_id: string | null; problem_report_reviews: { report_log_id: string } | null } | null;
   /** A fraud alert about the viewer's own work: only an owner can decide it (`own_alert`). */
   own: boolean;
 };
@@ -351,7 +351,7 @@ export function useProblemReports() {
 export interface ProblemReportDetail {
   report: ProblemReportInboxRow;
   review: { outcome: "cases" | "no_problem"; at: string; note: string | null; actor_name: string | null } | null;
-  cases: { case_id: string; problem_type_id: string }[];
+  cases: { case_id: string; problem_type_id: string; plan_started_at: string | null }[];
   liveCases: Pick<ProblemCaseState, "case_id" | "problem_type_id" | "name_th" | "name_my" | "name_en" | "icon" | "severity" | "status">[];
   problemTypes: Pick<DbProblemType, "problem_type_id" | "problem_group" | "name_th" | "name_my" | "name_en" | "icon">[];
   /** Every active problem's plan steps, in plan order — previewed under each picked problem. */

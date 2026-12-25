@@ -394,6 +394,7 @@ function PlanPanel({ plan, todos, treeId }: { plan: CarePlanState; todos: CareTo
       toast.success(tr("planCancelledToast"));
       queryClient.invalidateQueries({ queryKey: qk.tree(treeId) });
       queryClient.invalidateQueries({ queryKey: qk.plans });
+      queryClient.invalidateQueries({ queryKey: ["work"] });
     },
     onError: (err) => toast.error(errorMessage(errorBody(err), lang)),
   });
@@ -405,6 +406,7 @@ function PlanPanel({ plan, todos, treeId }: { plan: CarePlanState; todos: CareTo
       toast.success(tr(v.action === "confirm_clear" ? "planConfirmedToast" : "planRejectedToast"));
       queryClient.invalidateQueries({ queryKey: qk.tree(treeId) });
       queryClient.invalidateQueries({ queryKey: qk.plans });
+      queryClient.invalidateQueries({ queryKey: ["work"] });
     },
     onError: (err) => toast.error(errorMessage(errorBody(err), lang)),
   });

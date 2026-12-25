@@ -1,5 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 import { admin, freshTree, loginAs, rpcReportCase, rpcSubmit, th, workerId } from "./helpers";
+import { addDays, formatDate, todayBkk } from "@/lib/time";
 
 /**
  * The crew lead's side of problems (manager account, desktop): sort worker reports into
@@ -237,7 +238,7 @@ test("the case page lists the plan in step order: done steps first, overdue stil
   const rows = page.getByTestId("case-todo");
   await expect(rows.first()).toHaveAttribute("data-done", "true");
   await expect(rows.first()).toContainText(th("todoDone"));
-  const week2 = rows.filter({ hasText: th("dayN", { n: 7 }) }).first();
+  const week2 = rows.filter({ hasText: th("todoDueOn", { date: formatDate(addDays(todayBkk(), -3), "th") }) }).first();
   await expect(week2).toHaveAttribute("data-done", "false");
   await expect(week2).toHaveClass(/border-warning/);
   // Every done step comes before every open one.

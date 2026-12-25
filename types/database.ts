@@ -332,7 +332,7 @@ export interface DbProblemStep {
 }
 
 /** A plan step as the sorting page previews it (no `active`: only active steps are sent). */
-export type ProblemPlanStep = Omit<DbProblemStep, "active" | "grace_days">;
+export type ProblemPlanStep = Omit<DbProblemStep, "active">;
 
 /** problem_case_state — a case plus its derived severity, last outcome and counts. */
 export interface ProblemCaseState extends DbProblemCase {

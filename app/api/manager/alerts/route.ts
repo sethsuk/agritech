@@ -15,10 +15,10 @@ import { scopeOrFilter, treeInScope } from "@/lib/auth/scope";
 const CLOSED_LIMIT = 300;
 
 // task_logs(case_id): a problem alert links to its case page rather than the log; a new
-// report's alert (no case yet, 042) links to its sorting page.
-const SELECT = "*, trees(tree_id, zone, side), workers(worker_id, users!worker_id(display_name, display_name_en)), task_logs(case_id)";
+// report's alert (no case yet, 042) links to its sorting page. Its review = already sorted.
+const SELECT = "*, trees(tree_id, zone, side), workers(worker_id, users!worker_id(display_name, display_name_en)), task_logs(case_id, problem_report_reviews(report_log_id))";
 // The same, inner-joined on the tree — for a supervisor's zone filter on the tree.
-const SELECT_IN_TREES = "*, trees!inner(tree_id, zone, side), workers(worker_id, users!worker_id(display_name, display_name_en)), task_logs(case_id)";
+const SELECT_IN_TREES = "*, trees!inner(tree_id, zone, side), workers(worker_id, users!worker_id(display_name, display_name_en)), task_logs(case_id, problem_report_reviews(report_log_id))";
 
 export async function GET() {
   const gate = await requireStaff();
@@ -73,9 +73,20 @@ export async function PATCH(request: Request) {
   const parsed = PatchSchema.safeParse(body);
   if (!parsed.success) return NextResponse.json({ error: "bad_request" }, { status: 400 });
   const { alertId, status, notes } = parsed.data;
-  const { data: a } = await admin.from("alerts").select("tree_id, category, worker_id").eq("alert_id", alertId).maybeSingle();
+  const { data: a } = await admin.from("alerts").select("tree_id, category, worker_id, subtype, triggered_by_log_id").eq("alert_id", alertId).maybeSingle();
   if (!a || !(await treeInScope(admin, a.tree_id, scope))) return NextResponse.json({ error: "not_found" }, { status: 404 });
   if (isOwnFraudAlert(a, userId, role)) return NextResponse.json({ error: "own_alert" }, { status: 403 });
+
+  // A "new report" alert is about identifying the report: once that's done (sorted, or a pre-042
+  // report that opened its problem itself) reopening it would only put a finished job back in the bell.
+  if ((status === "open" || status === "reviewed") && a.subtype === "problem_reported" && a.triggered_by_log_id) {
+    const [log, review] = await Promise.all([
+      admin.from("task_logs").select("case_id").eq("log_id", a.triggered_by_log_id).maybeSingle(),
+      admin.from("problem_report_reviews").select("report_log_id").eq("report_log_id", a.triggered_by_log_id).maybeSingle(),
+    ]);
+    if (log.error || review.error) return NextResponse.json({ error: "server_error" }, { status: 500 });
+    if (log.data?.case_id || review.data) return NextResponse.json({ error: "report_already_sorted" }, { status: 409 });
+  }
 
   // Reopening clears the resolution so the alert reads as genuinely open again.
   const update = status === "open" || status === "reviewed"

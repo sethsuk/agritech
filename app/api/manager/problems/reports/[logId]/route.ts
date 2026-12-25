@@ -29,13 +29,13 @@ export async function GET(_request: Request, ctx: { params: Promise<{ logId: str
   const [review, linked, live, problemTypes, steps] = await Promise.all([
     admin.from("problem_report_reviews").select("outcome, at, note, users(display_name, display_name_en)")
       .eq("report_log_id", logId).maybeSingle(),
-    admin.from("problem_case_reports").select("case_id, problem_cases(problem_type_id)").eq("report_log_id", logId),
+    admin.from("problem_case_reports").select("case_id, problem_cases(problem_type_id, plan_started_at)").eq("report_log_id", logId),
     admin.from("problem_case_state").select("case_id, problem_type_id, name_th, name_my, name_en, icon, severity, status")
       .eq("tree_id", log.tree_id).in("status", ["open", "ready_to_close"]).order("opened_at")
       .returns<Pick<ProblemCaseState, "case_id" | "problem_type_id" | "name_th" | "name_my" | "name_en" | "icon" | "severity" | "status">[]>(),
     admin.from("problem_types").select("problem_type_id, problem_group, name_th, name_my, name_en, icon")
       .eq("active", true).order("sort_order"),
-    admin.from("problem_steps").select("step_id, problem_type_id, kind, day_offset, action_th, action_my, action_en, suggested_products, confirmed, no_product")
+    admin.from("problem_steps").select("step_id, problem_type_id, kind, day_offset, grace_days, action_th, action_my, action_en, suggested_products, confirmed, no_product")
       .eq("active", true).order("problem_type_id").order("day_offset").order("kind", { ascending: false })
       .returns<ProblemPlanStep[]>(),
   ]);
@@ -45,10 +45,10 @@ export async function GET(_request: Request, ctx: { params: Promise<{ logId: str
   return NextResponse.json({
     report: { ...log, severity } as ProblemReportInboxRow,
     review: r ? { outcome: r.outcome, at: r.at, note: r.note, actor_name: r.users ? personName(r.users) : null } : null,
-    cases: (linked.data ?? []).map((l) => ({
-      case_id: l.case_id as string,
-      problem_type_id: (l.problem_cases as unknown as { problem_type_id: string } | null)?.problem_type_id ?? "",
-    })),
+    cases: (linked.data ?? []).map((l) => {
+      const c = l.problem_cases as unknown as { problem_type_id: string; plan_started_at: string } | null;
+      return { case_id: l.case_id as string, problem_type_id: c?.problem_type_id ?? "", plan_started_at: c?.plan_started_at ?? null };
+    }),
     liveCases: live.data ?? [],
     problemTypes: problemTypes.data ?? [],
     steps: steps.data ?? [],

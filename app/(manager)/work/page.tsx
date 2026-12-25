@@ -13,15 +13,13 @@ import { addDays, formatDate, formatDateTime, formatTime, formatWeekdayDay, toda
 import { sprayKindIcon } from "@/lib/zoneSprayKinds";
 import { ErrorState, RefreshBar } from "@/components/QueryState";
 import { PeriodBar, ZonePills } from "@/components/manager/FilterGroups";
+import { ExpandList } from "@/components/manager/ExpandList";
 import { WorkSummaryCard } from "@/components/manager/WorkSummaryCard";
 import { summarizeWork } from "@/lib/derived/workSummary";
 import type { DictKey } from "@/lib/i18n/dictionary";
 
 type Span = "day" | "week";
 type Tr = (key: DictKey, vars?: Record<string, string | number>) => string;
-
-/** How many rows a list shows before "show all". */
-const LIST_PREVIEW = 5;
 
 export default function WorkPage() {
   return (
@@ -214,11 +212,10 @@ function ZoneCard({ zone: z, report, defs, lang, tr }: {
         {pending === 0 ? <p className="text-sm text-muted">{tr("workNothingPending")}</p> : (
           <div className="space-y-3">
             {caseTodos.length > 0 && (
-              <ExpandList
+              <TodoList
                 title={`🩺 ${tr("workProblemTodos")}`}
                 summary={summaryText(caseTodos.length, caseTodos.filter((c) => c.overdue).length, tr)}
                 items={caseTodos}
-                tr={tr}
                 render={(c) => (
                   <Link key={c.todo_key} href={`/problems/${c.case_id}`} className="flex items-center justify-between gap-2 rounded-md px-2 py-2 text-sm text-body active:bg-surface-alt">
                     <span className="min-w-0">
@@ -231,11 +228,10 @@ function ZoneCard({ zone: z, report, defs, lang, tr }: {
               />
             )}
             {careTodos.length > 0 && (
-              <ExpandList
+              <TodoList
                 title={`🌱 ${tr("workPlanTodos")}`}
                 summary={summaryText(careTodos.length, careTodos.filter((c) => c.overdue).length, tr)}
                 items={careTodos}
-                tr={tr}
                 render={(c) => (
                   <Link key={c.todo_key} href={`/trees/${encodeURIComponent(c.tree_id)}`} className="flex items-center justify-between gap-2 rounded-md px-2 py-2 text-sm text-body active:bg-surface-alt">
                     <span className="min-w-0">
@@ -374,20 +370,13 @@ function TreeWork({ logs, span, defs, lang, tr }: {
   );
 }
 
-function ExpandList<T>({ title, summary, items, render, tr }: {
-  title: string; summary: string; items: T[]; render: (item: T) => React.ReactNode; tr: Tr;
+function TodoList<T>({ title, summary, items, render }: {
+  title: string; summary: string; items: T[]; render: (item: T) => React.ReactNode;
 }) {
-  const [all, setAll] = useState(false);
-  const shown = all ? items : items.slice(0, LIST_PREVIEW);
   return (
     <div>
       <p className="text-sm font-semibold text-body">{title} <span className="font-normal text-muted">· {summary}</span></p>
-      <div className="mt-1">{shown.map(render)}</div>
-      {items.length > LIST_PREVIEW && (
-        <button type="button" onClick={() => setAll(!all)} className="mt-1 min-h-11 text-sm font-semibold text-primary-ink underline">
-          {all ? tr("workShowLess") : tr("workShowAll", { n: items.length })}
-        </button>
-      )}
+      <div className="mt-1"><ExpandList items={items} render={render} /></div>
     </div>
   );
 }

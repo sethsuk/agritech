@@ -107,6 +107,13 @@ export const dict = {
   statusOpen: { th: "เปิด", my: "ဖွင့်ထားသည်", en: "Open" },
   statusResolved: { th: "แก้ไขแล้ว", my: "ဖြေရှင်းပြီး", en: "Resolved" },
   statusDismissed: { th: "ไม่ต้องดำเนินการ", my: "လုပ်ရန်မလို", en: "No action needed" },
+  // The bell's Open tab (T-109): work first, then reports and alerts.
+  bellOverdueTitle: { th: "เลยกำหนด ยังไม่ได้ทำ", my: "နောက်ကျနေပြီ မလုပ်ရသေး", en: "Overdue, not done yet" },
+  bellTodayTitle: { th: "ต้องทำวันนี้", my: "ယနေ့ လုပ်ရန်", en: "Due today" },
+  bellWorkCount: { th: "{trees} ต้น · {n} งาน", my: "{trees} ပင် · အလုပ် {n} ခု", en: "{trees} trees · {n} jobs" },
+  bellReportsTitle: { th: "รายงานใหม่ รอระบุปัญหา", my: "တင်ပြချက်အသစ် — ပြဿနာသတ်မှတ်ရန် စောင့်နေသည်", en: "New reports waiting to be identified" },
+  bellOtherTitle: { th: "แจ้งเตือนอื่น ๆ", my: "အခြား သတိပေးချက်များ", en: "Other alerts" },
+  bellAllWork: { th: "ดูงานทั้งหมด รวมงานที่ยังมีเวลา", my: "အချိန်ကျန်သေးသည့် အလုပ်များအပါ အားလုံးကြည့်ရန်", en: "See all work, including work with days left" },
   noAlertsAtAll: { th: "ไม่มีการแจ้งเตือน", my: "သတိပေးချက် မရှိပါ", en: "No alerts" },
   dismissAction: { th: "ไม่ต้องดำเนินการ", my: "လုပ်ရန်မလို", en: "No action needed" },
   alertOwnNote: { th: "แจ้งเตือนเกี่ยวกับงานของคุณเอง — หัวหน้าคนอื่นหรือเจ้าของสวนเป็นผู้ตัดสิน", my: "သင့်ကိုယ်ပိုင်အလုပ်အကြောင်း သတိပေးချက် — အခြားကြီးကြပ်သူ သို့မဟုတ် ခြံပိုင်ရှင်က ဆုံးဖြတ်မည်", en: "About your own work — another supervisor or the owner decides it" },
@@ -743,7 +750,6 @@ export const dict = {
   casePlanTitle: { th: "แผนรักษาและงานติดตาม", my: "ကုသမှုအစီအစဉ်နှင့် နောက်ဆက်တွဲ", en: "Plan and to-dos" },
   help_casePlan: { th: "แต่ละขั้นนับจากวันที่ระบุปัญหา (หรือวันที่เริ่มแผนใหม่) หัวหน้าคนงานสั่งงานเองที่หน้างาน ขั้นที่ใช้ยามีรูปยาที่แนะนำ ขั้นที่ไม่ใช้ยาจะบอกไว้", my: "အဆင့်တစ်ခုစီကို ပြဿနာ သတ်မှတ်သည့်နေ့ (သို့မဟုတ် အစီအစဉ် ပြန်စသည့်နေ့) မှ ရေတွက်သည်။ ကြီးကြပ်သူက နေရာတွင် အလုပ်ခိုင်းသည်။ ဆေးသုံးသည့်အဆင့်တွင် အကြံပြုဆေးပုံ ပါသည်၊ ဆေးမသုံးသည့်အဆင့်ကို ဖော်ပြထားသည်", en: "Each step counts from the day the problem was identified (or the plan restarted). The supervisor directs the work in person. Steps that use medicine show the suggested products; steps that don't say so." },
   casePlanPaused: { th: "ไม่มีงาน — ปัญหานี้รอปิดหรือปิดแล้ว", my: "အလုပ်မရှိ — ပိတ်ရန်စောင့် သို့မဟုတ် ပိတ်ပြီး", en: "No to-dos — this problem is waiting to close or closed" },
-  dayN: { th: "วันที่ {n}", my: "နေ့ {n}", en: "day {n}" },
   photoCompareTitle: { th: "เทียบรูปก่อน/หลัง", my: "ယခင်/နောက် ဓာတ်ပုံ နှိုင်းယှဉ်", en: "Before / after photos" },
   photoBefore: { th: "รูปก่อน", my: "ယခင်ဓာတ်ပုံ", en: "Before" },
   photoAfter: { th: "รูปหลัง", my: "နောက်ဓာတ်ပုံ", en: "After" },
@@ -853,7 +859,7 @@ export const dict = {
   sortAlreadyLive: { th: "รักษาอยู่แล้ว", my: "ကုသဆဲ", en: "already being treated" },
   // A problem's plan and its medicine, shown as soon as it is picked (farm, Dec 2026).
   planPreviewTitle: { th: "แผนรักษาและยา", my: "ကုသမှုအစီအစဉ်နှင့် ဆေး", en: "Treatment plan and medicine" },
-  planPreviewChecks: { th: "ตรวจติดตาม {n} ครั้ง: วันที่ {days}", my: "နောက်ဆက်တွဲ စစ်ဆေးရန် {n} ကြိမ်: နေ့ {days}", en: "{n} follow-up checks: day {days}" },
+  planPreviewChecks: { th: "ตรวจติดตาม {n} ครั้ง: {dates}", my: "နောက်ဆက်တွဲ စစ်ဆေးရန် {n} ကြိမ်: {dates}", en: "Follow-up checks ({n}): {dates}" },
   planPreviewNone: { th: "ปัญหานี้ยังไม่มีแผนรักษา", my: "ဤပြဿနာအတွက် ကုသမှုအစီအစဉ် မရှိသေးပါ", en: "This problem has no plan yet" },
   seeCasePlan: { th: "ดูแผนรักษาและยาที่ทำอยู่ →", my: "လက်ရှိ ကုသမှုအစီအစဉ်နှင့် ဆေးကို ကြည့်ရန် →", en: "See its current plan and medicine →" },
   // One form for all of a tree's due treatments (045)
