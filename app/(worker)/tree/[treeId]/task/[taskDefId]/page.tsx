@@ -13,11 +13,14 @@ import { clearShareReport, saveShareReport } from "@/lib/client/shareReport";
 import { varietyName } from "@/lib/i18n/varieties";
 import { firstMissingRequiredField } from "@/lib/validation/fields";
 import { api, ApiError, errorBody } from "@/lib/client/api";
-import { qk, useTaskDefs, useWorkerTree } from "@/lib/client/queries";
+import { invalidateTreeLog, qk, useTaskDefs, useWorkerTree } from "@/lib/client/queries";
 import { scanFor } from "@/lib/client/scanContext";
 import { draftKey, readDraft, removeDraft, writeDraft } from "@/lib/client/drafts";
+import { submitForm } from "@/lib/client/submitForm";
+import { useGpsFix } from "@/lib/client/useGpsFix";
 import { usePhotoUploads } from "@/lib/client/usePhotoUploads";
 import { zoneKey } from "@/lib/treeId";
+import { GpsChip } from "@/components/worker/GpsChip";
 import { WorkerHeader } from "@/components/worker/WorkerHeader";
 import { TaskFormRenderer, fieldDomId } from "@/components/worker/TaskFormRenderer";
 import { PhotoCapture } from "@/components/worker/PhotoCapture";
@@ -32,8 +35,6 @@ interface StartLogResponse {
   /** The step uses no product (040): hide the product picker. */
   hideProduct?: boolean;
 }
-
-type GpsState = { status: "reading" } | { status: "ok"; lat: number; long: number; accuracy: number } | { status: "off" };
 
 export default function TaskFormPage() {
   return (
@@ -77,7 +78,6 @@ function TaskForm() {
   const [confirmExit, setConfirmExit] = useState(false);
   const formRef = useRef<HTMLFormElement>(null);
   const [fieldError, setFieldError] = useState<{ field: string; message: string } | null>(null);
-  const [gps, setGps] = useState<GpsState>({ status: "reading" });
   const submittedRef = useRef(false);
   const [draftRestored, setDraftRestored] = useState(false);
   const key = draftKey(treeId, taskDefId, caseId ?? planId ?? setParam, stepId ?? stageId);
@@ -121,38 +121,7 @@ function TaskForm() {
 
   const clearDraft = () => removeDraft(key);
 
-  // --- GPS: watched while the form is open, keeping the MOST ACCURATE fix (a phone's
-  // first fix is often ±30 m+ and sharpens over the next seconds). Its ± radius is sent
-  // with the log, so the server allows for it instead of flagging "too far". Shown, with
-  // a retry, when it fails (it used to fail silently → gps_missing). ---
-  const gpsRef = useRef<GpsState>({ status: "reading" });
-  const watchId = useRef<number | null>(null);
-  const readGps = useCallback(() => {
-    if (!navigator.geolocation) { setGps((gpsRef.current = { status: "off" })); return; }
-    if (watchId.current !== null) navigator.geolocation.clearWatch(watchId.current);
-    setGps((gpsRef.current = { status: "reading" }));
-    watchId.current = navigator.geolocation.watchPosition(
-      (pos) => {
-        const accuracy = Math.round(pos.coords.accuracy);
-        const prev = gpsRef.current;
-        if (prev.status === "ok" && prev.accuracy <= accuracy) return; // keep the sharper fix
-        setGps((gpsRef.current = { status: "ok", lat: pos.coords.latitude, long: pos.coords.longitude, accuracy }));
-      },
-      () => { if (gpsRef.current.status !== "ok") setGps((gpsRef.current = { status: "off" })); },
-      { enableHighAccuracy: true, timeout: 20_000, maximumAge: 0 },
-    );
-  }, []);
-  useEffect(() => {
-    readGps();
-    return () => { if (watchId.current !== null) navigator.geolocation?.clearWatch(watchId.current); };
-  }, [readGps]);
-  /** At submit: if the first fix hasn't arrived yet, wait a little for it (≤ 10 s). */
-  const settledGps = async (): Promise<GpsState> => {
-    for (let waited = 0; gpsRef.current.status === "reading" && waited < 10_000; waited += 250) {
-      await new Promise((r) => setTimeout(r, 250));
-    }
-    return gpsRef.current;
-  };
+  const { gps, readGps, settledGps } = useGpsFix();
 
   // --- Signed token + photo decision. Re-callable: an expired token is replaced
   // without losing what the worker has entered. ---
@@ -239,9 +208,7 @@ function TaskForm() {
           // flagged (owner's ruling, Dec 2026). A typed tree ID on the scan page is still
           // "manual entry", since it comes through the scan context.
           qrValue: scanFor(treeId)?.qrValue ?? null,
-          gpsLat: fix.status === "ok" ? fix.lat : null,
-          gpsLong: fix.status === "ok" ? fix.long : null,
-          gpsAccuracy: fix.status === "ok" ? fix.accuracy : null,
+          ...fix,
           formData,
           photoUrl,
           notesText: null,
@@ -253,12 +220,7 @@ function TaskForm() {
       if (taskDef.task_type === "problem_report") rememberReportForShare();
       else clearShareReport();
       if (data.validationFlags?.length) toast.success(tr("submitFlagged"));
-      // Every screen this record changes — a supervisor also has the case, their tree page,
-      // the problem list, the dashboard and the work report cached.
-      for (const queryKey of [qk.workerTree(treeId), qk.myLogs, qk.today, qk.tree(treeId), ["problem"],
-        qk.problems, qk.problemReports, qk.overview, ["work"], qk.bloom, qk.staffProgress, qk.alerts]) {
-        queryClient.invalidateQueries({ queryKey });
-      }
+      invalidateTreeLog(queryClient, treeId);
       // replace, not push: Back from the tree screen shouldn't reopen a submitted form.
       // ?saved=1 shows the "saved — scan the next tree" banner there.
       goToTree(true);
@@ -476,34 +438,4 @@ function TaskForm() {
       />
     </div>
   );
-}
-
-function GpsChip({ gps, onRetry }: { gps: GpsState; onRetry: () => void }) {
-  const { tr } = useT();
-  if (gps.status === "ok") {
-    return (
-      <p role="status" className="mb-4 inline-flex items-center gap-2 rounded-full bg-primary-tint px-3 py-1.5 text-sm font-semibold text-primary-ink">
-        📍 {tr("gpsFound", { m: gps.accuracy })}
-      </p>
-    );
-  }
-  if (gps.status === "reading") {
-    return <p role="status" className="mb-4 inline-flex items-center gap-2 rounded-full bg-surface-alt px-3 py-1.5 text-sm text-muted">📍 {tr("readingLocation")}</p>;
-  }
-  return (
-    <div role="alert" className="mb-4 flex items-center justify-between gap-2 rounded-lg border border-caution bg-caution-tint p-3 text-sm text-caution-ink">
-      <span>📍 {tr("gpsOffWarning")}</span>
-      <button type="button" onClick={onRetry} className="min-h-11 flex-shrink-0 rounded-lg bg-surface px-3 font-semibold text-body border border-line">
-        {tr("retryButton")}
-      </button>
-    </div>
-  );
-}
-
-/** form.requestSubmit() runs validation + onSubmit; iOS Safari < 16 lacks it, so fall back to a
- *  submit event (the handler does its own checks, so nothing is skipped). */
-function submitForm(form: HTMLFormElement | null) {
-  if (!form) return;
-  if (typeof form.requestSubmit === "function") form.requestSubmit();
-  else form.dispatchEvent(new Event("submit", { cancelable: true, bubbles: true }));
 }

@@ -838,6 +838,8 @@ export interface Database {
       growth_check_counts: { Args: { p_sides: string[] | null }; Returns: { zone: string; side: string; trees: number }[] };
       /** 041: ribbons — one log + group per colour, one transaction. */
       submit_ribbon_tags: { Args: { p: Record<string, unknown> }; Returns: RpcResult };
+      /** 045: one form for all of a tree's due treatments — one treat log per problem, all or nothing. */
+      submit_tree_treatments: { Args: { p: Record<string, unknown> }; Returns: RpcResult };
       manager_set_action: { Args: { p_set: string; p_actor: string; p_action: string; p_note?: string | null }; Returns: RpcResult };
       growth_nudges: { Args: { p_zones: string[] | null; p_limit: number }; Returns: { total: number; rows: GrowthNudgeTree[] } };
       correct_task_log: {

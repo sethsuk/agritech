@@ -423,6 +423,13 @@ lifecycle in `problem_cases`, everything else derived. At most one live case per
   `log_doers()` falls back to the recorder for old logs and zone-spray treatments. Each person
   named gets one job (`worker_jobs` view; Workers list and worker page). The rollups and
   `worker_stats` still credit the recorder, so record counts aren't inflated.
+- **One form for a whole tree** (`045`, farm usage Dec 2026: 53 untreated problems on 19 trees):
+  with two or more treatments due, the tree page's big button opens `/tree/[treeId]/treat` — tick
+  what was done, pick each one's product, and give the people, photo and note once. `start-log`
+  with `wholeTree` → `POST /api/submit-treatments` → `submit_tree_treatments`, which writes one
+  ordinary `problem_treat` log per problem through `submit_task_log`, all or nothing; a step
+  someone else has treated meanwhile is refused (`step_already_done`). What both submit routes
+  share (token and photo checks, the log row, error statuses) is `lib/server/logSubmission.ts`.
 - **Burmese** for problem names/symptoms/steps lives in `supabase/seed/04_problems_my.sql`
   (runs after `03`, which fills `_my` with Thai); machine-translated, a fix is a seed edit.
 - **Products** are the farm's register (58, `product_id` `R27` = register #27; seed `03`).

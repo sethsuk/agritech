@@ -50,6 +50,17 @@ export function invalidateSprayedTrees(queryClient: QueryClient) {
   }
 }
 
+/**
+ * After one or more records on a tree are saved: every screen they change — a supervisor also
+ * has the case, their tree page, the problem list, the dashboard and the work report cached.
+ */
+export function invalidateTreeLog(queryClient: QueryClient, treeId: string) {
+  for (const queryKey of [qk.workerTree(treeId), qk.myLogs, qk.today, qk.tree(treeId), ["problem"],
+    qk.problems, qk.problemReports, qk.overview, ["work"], qk.bloom, qk.staffProgress, qk.alerts]) {
+    queryClient.invalidateQueries({ queryKey });
+  }
+}
+
 // --- Shared ---
 
 export function useTaskDefs() {
