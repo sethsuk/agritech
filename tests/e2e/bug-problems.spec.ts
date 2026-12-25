@@ -1,4 +1,4 @@
-import { test, expect, type Browser, type Page } from "@playwright/test";
+import { test, expect, type Browser, type Locator, type Page } from "@playwright/test";
 import { admin, field, freshTree, go, loginAs, openTask, QUICK_TASK, QUICK_TASK_NAME, rpcReportCase, submitTask, th, workerId } from "./helpers";
 import { addDays, formatDate, todayBkk } from "@/lib/time";
 
@@ -545,4 +545,31 @@ test.describe("problems", () => {
     await expect(page.getByText(th("zoneSprayUndone"))).toBeVisible();
     await expect.poll(treatDone).toBe(false);
   });
+});
+
+test("Burmese on a narrow phone: the long date tag never squeezes the problem's name (T-111)", async ({ page }) => {
+  const treeId = await freshTree();
+  await rpcReportCase(treeId, await workerId("worker1"), "root_rot", 3);
+  await page.setViewportSize({ width: 375, height: 812 });
+  await loginAs(page, "manager");
+  await page.evaluate(() => localStorage.setItem("app_lang", "my"));
+
+  const check = async (row: Locator, name: Locator) => {
+    const badge = row.getByTestId("case-badge");
+    await expect(name).toContainText("အမြစ်ပုပ်ရောဂါ");
+    await expect(badge).toContainText("နောက်ဆုံးထား");
+    // The whole name shows: nothing cut off, and nothing on top of it.
+    expect(await name.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+    const [n, b, r] = [(await name.boundingBox())!, (await badge.boundingBox())!, (await row.boundingBox())!];
+    expect(b.y >= n.y + n.height || b.x >= n.x + n.width).toBe(true);
+    expect(n.width).toBeGreaterThan(150);
+    expect(b.x + b.width).toBeLessThanOrEqual(r.x + r.width);
+  };
+
+  await go(page, `/trees/${treeId}`);
+  const card = page.getByTestId("tree-problems").getByRole("link").first();
+  await check(card, card.getByTestId("tree-problem-name"));
+  await go(page, "/problems?zone=ZL");
+  const row = page.getByTestId("problem-row").filter({ hasText: treeId });
+  await check(row, row.getByTestId("problem-row-name"));
 });

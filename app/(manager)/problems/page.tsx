@@ -133,20 +133,23 @@ function Problems() {
           <li key={c.case_id}>
             <Link href={`/problems/${c.case_id}`} className="flex min-h-15 items-center gap-3 rounded-lg border border-line bg-surface px-4 py-3 active:bg-surface-alt" data-testid="problem-row">
               <span aria-hidden className="text-2xl">{c.icon}</span>
-              <div className="min-w-0 flex-1">
-                <p className="truncate font-semibold text-ink">
-                  {c.tree_id} · {t({ th: c.name_th, my: c.name_my, en: c.name_en }, lang)}
-                </p>
-                <p className="truncate text-xs text-muted">
-                  {isNewToday(c) && <span className="font-semibold text-status-ink">🆕 </span>}
-                  {zoneKey(c.zone, c.side)} · {tr("problemOpenedOn", { date: isNewToday(c) ? formatDateTime(c.opened_at, lang) : formatDate(c.opened_at, lang) })}
-                  {c.reported_by_name ? ` · ${c.reported_by_name}` : ""}
-                  {(c.report_count ?? 1) > 1 && <span className="font-semibold text-status-ink"> · 👥 {tr("reportedByCount", { n: c.report_count! })}</span>}
-                </p>
-              </div>
-              <div className="flex flex-shrink-0 flex-col items-end gap-1">
-                <CaseStatusBadge row={c} />
-                {c.severity && <span className="text-xs font-semibold text-warning-ink">{tr("severityLevel", { n: c.severity })}</span>}
+              {/* The badge drops under the name when both don't fit (Burmese dates on a phone). */}
+              <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1">
+                <div className="min-w-[6.5rem] flex-1">
+                  <p className="truncate font-semibold text-ink" data-testid="problem-row-name">
+                    {c.tree_id} · {t({ th: c.name_th, my: c.name_my, en: c.name_en }, lang)}
+                  </p>
+                  <p className="truncate text-xs text-muted">
+                    {isNewToday(c) && <span className="font-semibold text-status-ink">🆕 </span>}
+                    {zoneKey(c.zone, c.side)} · {tr("problemOpenedOn", { date: isNewToday(c) ? formatDateTime(c.opened_at, lang) : formatDate(c.opened_at, lang) })}
+                    {c.reported_by_name ? ` · ${c.reported_by_name}` : ""}
+                    {(c.report_count ?? 1) > 1 && <span className="font-semibold text-status-ink"> · 👥 {tr("reportedByCount", { n: c.report_count! })}</span>}
+                  </p>
+                </div>
+                <div className="ml-auto flex flex-shrink-0 flex-col items-end gap-1">
+                  <CaseStatusBadge row={c} />
+                  {c.severity && <span className="text-xs font-semibold text-warning-ink">{tr("severityLevel", { n: c.severity })}</span>}
+                </div>
               </div>
             </Link>
           </li>

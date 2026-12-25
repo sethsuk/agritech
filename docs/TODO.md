@@ -285,6 +285,12 @@ lead = a manager account, grouped problem list, fixed check days.
   - Files: `supabase/migrations/014_functions.sql`, `tests/sql/31_report_sorting.sql`
   - Blocked by: T-109
   - Done when: voiding a report that was never identified closes its `problem_reported` alert, whatever its tier.
+- [x] **T-111** In Burmese the "do by" badge squeezed the problem name on a phone `area:manager-ui` `size:S`
+  - Why: the Burmese badge is about 210 px wide; beside it the problem name was cut to a letter or two
+    on the supervisor's tree page, and shortened on `/problems`. Found while retaking the manual's pictures.
+  - Files: `app/(manager)/trees/[treeId]/page.tsx`, `app/(manager)/problems/page.tsx`,
+    `components/manager/CaseStatusBadge.tsx`, `tests/e2e/bug-problems.spec.ts`
+  - Done when: the badge moves under the name when both don't fit, in every language; the name is never cut off by it.
 - [ ] **T-039** Drop the unused `assignments` table (to-do assignment is `todo_assignments`) `area:sql` `size:S`
   - Blocked by: —
 
