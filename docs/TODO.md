@@ -297,6 +297,11 @@ lead = a manager account, grouped problem list, fixed check days.
   - Files: `components/manager/ManagerBottomNav.tsx`, `components/manager/MyWorkLink.tsx`, `app/(manager)/layout.tsx`,
     `lib/i18n/dictionary.ts`, `tests/e2e/bug-ux-heuristics.spec.ts`
   - Done when: labels are centred with their lines apart, and no page is wider than a 360 px phone, in every language.
+- [x] **T-113** In English, a bloom stage's warning box was headed "Avoid" even when it says what to do `area:worker-ui` `size:S`
+  - Why: the Thai and Burmese headings mean "take care". Under "Avoid", three stages read backwards, e.g.
+    "Cut damaged and bent fruit as the natural drop happens". Found while writing the blooming manual.
+  - Files: `lib/i18n/dictionary.ts`
+  - Done when: the English heading is "Take care"; the farm's own text is unchanged.
 - [ ] **T-039** Drop the unused `assignments` table (to-do assignment is `todo_assignments`) `area:sql` `size:S`
   - Blocked by: —
 
