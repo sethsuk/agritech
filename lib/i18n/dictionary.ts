@@ -817,7 +817,7 @@ export const dict = {
   stageLastRecorded: { th: "บันทึกล่าสุด", my: "နောက်ဆုံးမှတ်တမ်း", en: "Last recorded" },
   stageLooks: { th: "ลักษณะที่เห็น", my: "မြင်ရသည့်ပုံစံ", en: "What it looks like" },
   stageTodo: { th: "สิ่งที่ต้องทำ", my: "လုပ်ရမည့်အရာ", en: "What to do" },
-  stageCaution: { th: "ข้อควรระวัง", my: "သတိပြုရန်", en: "Avoid" },
+  stageCaution: { th: "ข้อควรระวัง", my: "သတိပြုရန်", en: "Take care" },
   stageDidThis: { th: "ทำแล้ว — บันทึก", my: "လုပ်ပြီးပြီ — မှတ်တမ်းတင်ရန်", en: "I did this — record it" },
   stageBack: { th: "เลือกใหม่", my: "ပြန်ရွေးရန်", en: "Pick again" },
   stageBloomDone: { th: "บันทึกดอกแรกบานแล้วเมื่อ {date}", my: "ပထမပန်းပွင့်ကို {date} တွင် မှတ်ပြီး", en: "First bloom already recorded on {date}" },
